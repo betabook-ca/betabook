@@ -76,7 +76,7 @@
   // apply must land first. CATALOG_EXPORTS holds the public catalog
   // snapshot; PROFILE_PHOTOS holds one square WebP per climber;
   // JOURNAL_PHOTOS holds journal photos, which browsers load through
-  // presigned URLs when the R2_PHOTO_* secrets are set.
+  // presigned URLs signed with the R2_PHOTO_* secrets.
   "r2_buckets": [
     {
       "binding": "CATALOG_EXPORTS",

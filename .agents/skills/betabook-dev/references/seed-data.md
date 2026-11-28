@@ -138,8 +138,8 @@ photos and leaves uploaded ones alone.
 - On the 2026-09-01 demo day, climbers 1, 3 and 6 have photos dev can see. Climber 2 keeps send
   commentary to themself, so dev's feed shows that send without its photo.
 
-Uploads work locally too: Wrangler simulates the `JOURNAL_PHOTOS` bucket and the Images binding,
-and without R2 credentials the Worker serves uploaded photos behind its own signed URLs.
+Uploading needs the `R2_PHOTO_*` credentials, so locally, where they are empty, the picker reports
+that photo uploads are unavailable. Seeded photos show regardless.
 
 ## Deleted sends
 

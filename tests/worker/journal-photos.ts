@@ -35,7 +35,12 @@ const jpeg = Buffer.from(
   "base64",
 );
 
-const BAD_SIGNATURE = "0".repeat(64);
+const PRESIGNED =
+  /^https:\/\/0123456789abcdef0123456789abcdef\.r2\.cloudflarestorage\.com\/betabook-journal-photos\/(photo-owner\/[a-f0-9]{32}\.webp)\?X-Amz-Algorithm=AWS4-HMAC-SHA256&.*&X-Amz-Expires=7200&X-Amz-SignedHeaders=host&X-Amz-Signature=[a-f0-9]{64}$/;
+
+function objectKey(url: string) {
+  return required(PRESIGNED.exec(url))[1];
+}
 
 export async function testJournalPhotos({
   server,
@@ -81,23 +86,17 @@ export async function testJournalPhotos({
   assert.ok(first.ok);
   assert.equal(first.value.width, 40);
   assert.equal(first.value.height, 30);
-  assert.match(
-    first.value.url,
-    /^\/api\/journal-photos\/photo-owner\/[a-f0-9]{32}\.webp\?expires=\d+&signature=[a-f0-9]{64}$/,
-  );
-
-  const photo = await server.fetch(first.value.url);
-  assert.equal(photo.status, 200);
-  assert.equal(photo.headers.get("content-type"), "image/webp");
-  assert.match(photo.headers.get("cache-control") ?? "", /^private, .*immutable/);
-  const stored = Buffer.from(await photo.arrayBuffer());
-  assert.equal(stored.toString("ascii", 8, 12), "WEBP");
+  async function storedWebp(url: string) {
+    const object = required(await bucket.get(objectKey(url)));
+    assert.equal(object.httpMetadata?.contentType, "image/webp");
+    assert.match(object.httpMetadata?.cacheControl ?? "", /^private, .*immutable/);
+    return Buffer.from(await object.arrayBuffer()).toString("ascii", 8, 12);
+  }
+  assert.equal(await storedWebp(first.value.url), "WEBP");
   const fromSafari = await upload(owner, jpeg, "image/jpeg");
   assert.ok(fromSafari.ok);
   assert.deepEqual([fromSafari.value.width, fromSafari.value.height], [40, 30]);
-  const converted = await server.fetch(fromSafari.value.url);
-  assert.equal(converted.headers.get("content-type"), "image/webp");
-  assert.equal(Buffer.from(await converted.arrayBuffer()).toString("ascii", 8, 12), "WEBP");
+  assert.equal(await storedWebp(fromSafari.value.url), "WEBP");
 
   // A header that parses on an image that doesn't decode.
   const uploadsUsed = () =>
@@ -112,9 +111,6 @@ export async function testJournalPhotos({
   const broken = await upload(owner, undecodable, "image/jpeg");
   assert.equal(broken.ok, false);
   assert.equal(await uploadsUsed(), usedBefore);
-
-  const tampered = first.value.url.replace(/signature=[a-f0-9]+/, `signature=${BAD_SIGNATURE}`);
-  assert.equal((await server.fetch(tampered)).status, 404);
 
   await db.prepare("UPDATE user SET email_verified = 0 WHERE id = 'photo-stranger'").run();
   const unverified = await upload(stranger);
@@ -145,15 +141,15 @@ export async function testJournalPhotos({
   const [saved] = own.entries;
   assert.equal(saved.photos.length, 1);
   assert.equal(saved.photos[0].id, first.value.id);
-  assert.equal((await server.fetch(saved.photos[0].url)).status, 200);
+  assert.equal(objectKey(saved.photos[0].url), objectKey(first.value.url));
 
   const asFriend = await apiJson(await journal(friend), "/api/users/{id}/journal");
   assert.equal(asFriend.entries[0].photos.length, 1, "a friend reads the photo with the entry");
   const asStranger = await journal(stranger);
   const strangerBody = await asStranger.text();
-  assert.doesNotMatch(strangerBody, /journal-photos/, "no URL reaches a reader without access");
+  assert.doesNotMatch(strangerBody, /cloudflarestorage/, "no URL reaches a reader without access");
 
-  const key = required(first.value.url.match(/journal-photos\/([^?]+)/))[1];
+  const key = objectKey(first.value.url);
   assert.ok(await bucket.head(key));
   assert.deepEqual(await postAction(server, owner, "deleteJournalEntry", saved.id), { ok: true });
   assert.equal(await bucket.head(key), null, "deleting the entry removes its photo object");
@@ -165,7 +161,7 @@ export async function testJournalPhotos({
 
   const stray = await upload(owner);
   assert.ok(stray.ok);
-  const strayKey = required(stray.value.url.match(/journal-photos\/([^?]+)/))[1];
+  const strayKey = objectKey(stray.value.url);
   await db
     .prepare("UPDATE journal_photos SET created_at = 0 WHERE id = ?")
     .bind(stray.value.id)

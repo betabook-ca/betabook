@@ -52,7 +52,6 @@ macro_rules! worker_routes {
             get "/api/terms/status" => auth::routes::terms_status;
             post "/api/terms/accept" => auth::routes::accept_terms;
             get "/api/avatars/{*key}" => routes::avatars::get_avatar;
-            get "/api/journal-photos/{*key}" => routes::journal_photos::get_photo;
             get "/api/catalog/export" => routes::catalog_export::download_catalog_export;
             get "/api/public/search/climbs" => routes::public_catalog::search_climbs;
             get "/api/public/search/areas" => routes::public_catalog::search_areas;

@@ -1289,7 +1289,7 @@ pub async fn dispatch_action(
                 },
             };
             if let Some(e) = entry.as_mut() {
-                super::journal_photos::sign_entries(&state, std::slice::from_mut(e))?;
+                super::journal_photos::sign_entries(&state, std::slice::from_mut(e));
             }
 
             Ok(action_value(json!({

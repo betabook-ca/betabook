@@ -1,11 +1,6 @@
 //! See docs/features/journal-photos.md.
 
-use axum::{
-    body::Body,
-    extract::{OriginalUri, Path, State},
-    http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Response},
-};
+use axum::{http::HeaderMap, response::Response};
 use betabook_db::feed::FeedPage;
 use betabook_db::journal::JournalEntry;
 use betabook_db::journal_photos::{
@@ -16,9 +11,8 @@ use betabook_domain::journal_photos::{
     ACCEPTED_JOURNAL_PHOTO_TYPES, JOURNAL_PHOTO_CACHE_CONTROL, JOURNAL_PHOTO_CONTENT_TYPE,
     JOURNAL_PHOTO_LONG_EDGE, JOURNAL_PHOTO_QUALITY, JOURNAL_PHOTO_UPLOADS_HINT_FROM,
     MAX_JOURNAL_PHOTO_UPLOAD_BYTES, MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH, PhotoUrlWindow,
-    R2ReadCredentials, UNATTACHED_PHOTO_TTL_MS, fallback_photo_url, is_journal_photo_key,
-    journal_photo_key, seed_photo_url, upload_dimensions, upload_month, verify_fallback_photo_url,
-    webp_dimensions,
+    R2ReadCredentials, UNATTACHED_PHOTO_TTL_MS, journal_photo_key, seed_photo_url,
+    upload_dimensions, upload_month, webp_dimensions,
 };
 use serde::Serialize;
 use worker::{Bucket, Env, HttpMetadata};
@@ -33,83 +27,78 @@ const UNAVAILABLE: &str = "Photo uploads are unavailable right now. Please try a
 const UNREADABLE: &str = "That file doesn't look like a photo we can read. Try another one.";
 const DRAIN_BATCH: usize = 500;
 
-/// With read-only R2 credentials the browser loads photos straight from R2;
-/// without them the Worker serves them behind an equivalent URL of its own.
+/// Browsers load photos straight from R2 through presigned URLs. Without the
+/// read-only credentials there is no URL to give, so uploaded photos are left
+/// out of responses and uploads are refused.
 pub(crate) struct PhotoSigner {
-    source: SignedSource,
+    r2: Option<R2ReadCredentials>,
     /// Seed data's placeholder photos are honoured only on a local origin.
     local: bool,
 }
 
-enum SignedSource {
-    R2(R2ReadCredentials),
-    Worker(String),
-}
-
 impl PhotoSigner {
-    pub(crate) fn for_state(state: &AppState) -> Result<Self, ApiError> {
-        let local = crate::middleware::local_auth_base(&state.auth_url());
-        let r2 = (
+    pub(crate) fn for_state(state: &AppState) -> Self {
+        let r2 = match (
             state.env_var("R2_ACCOUNT_ID"),
             state.env_var("R2_PHOTO_ACCESS_KEY_ID"),
             state.env_var("R2_PHOTO_SECRET_ACCESS_KEY"),
-        );
-        let source = if let (Some(account_id), Some(access_key_id), Some(secret_access_key)) = r2 {
-            SignedSource::R2(R2ReadCredentials {
-                account_id,
-                bucket: BUCKET_NAME.to_string(),
-                access_key_id,
-                secret_access_key,
-            })
-        } else {
-            SignedSource::Worker(state.auth_secret()?)
+        ) {
+            (Some(account_id), Some(access_key_id), Some(secret_access_key)) => {
+                Some(R2ReadCredentials {
+                    account_id,
+                    bucket: BUCKET_NAME.to_string(),
+                    access_key_id,
+                    secret_access_key,
+                })
+            }
+            _ => None,
         };
-        Ok(Self { source, local })
+        Self {
+            r2,
+            local: crate::middleware::local_auth_base(&state.auth_url()),
+        }
     }
 
-    fn sign(&self, key: &str, window: PhotoUrlWindow) -> String {
+    fn url(&self, key: &str, window: PhotoUrlWindow) -> Option<String> {
         if self.local
             && let Some(url) = seed_photo_url(key)
         {
-            return url.to_string();
+            return Some(url.to_string());
         }
-        match &self.source {
-            SignedSource::R2(creds) => creds.presigned_get(key, window),
-            SignedSource::Worker(secret) => fallback_photo_url(key, window, secret),
-        }
+        self.r2
+            .as_ref()
+            .map(|creds| creds.presigned_get(key, window))
     }
 
-    fn sign_all<'a>(&self, now_ms: i64, photos: impl Iterator<Item = &'a mut JournalPhoto>) {
-        let window = PhotoUrlWindow::at(now_ms);
-        for photo in photos {
-            photo.url = self.sign(&photo.key, window);
-        }
+    fn sign(&self, window: PhotoUrlWindow, photos: &mut Vec<JournalPhoto>) {
+        photos.retain_mut(|photo| match self.url(&photo.key, window) {
+            Some(url) => {
+                photo.url = url;
+                true
+            }
+            None => false,
+        });
     }
 }
 
-pub(crate) fn sign_entries(state: &AppState, entries: &mut [JournalEntry]) -> Result<(), ApiError> {
+pub(crate) fn sign_entries(state: &AppState, entries: &mut [JournalEntry]) {
     if entries.iter().all(|e| e.photos.is_empty()) {
-        return Ok(());
+        return;
     }
-    PhotoSigner::for_state(state)?.sign_all(
-        state.now_ms(),
-        entries.iter_mut().flat_map(|e| e.photos.iter_mut()),
-    );
-    Ok(())
+    let signer = PhotoSigner::for_state(state);
+    let window = PhotoUrlWindow::at(state.now_ms());
+    for entry in entries {
+        signer.sign(window, &mut entry.photos);
+    }
 }
 
-pub(crate) fn sign_feed(state: &AppState, page: &mut FeedPage) -> Result<(), ApiError> {
-    let mut photos = page
-        .days
-        .iter_mut()
-        .flat_map(|d| d.activities.iter_mut())
-        .flat_map(|a| a.photos.iter_mut())
-        .peekable();
-    if photos.peek().is_none() {
-        return Ok(());
+pub(crate) fn sign_feed(state: &AppState, page: &mut FeedPage) {
+    let activities = page.days.iter_mut().flat_map(|d| d.activities.iter_mut());
+    let signer = PhotoSigner::for_state(state);
+    let window = PhotoUrlWindow::at(state.now_ms());
+    for activity in activities.filter(|a| !a.photos.is_empty()) {
+        signer.sign(window, &mut activity.photos);
     }
-    PhotoSigner::for_state(state)?.sign_all(state.now_ms(), photos);
-    Ok(())
 }
 
 #[derive(Serialize)]
@@ -242,7 +231,8 @@ pub(crate) async fn handle_upload(
     if let Some(refusal) = standing.refusal() {
         return Ok(action_err(refusal.message()));
     }
-    let Ok(bucket) = state.env().bucket(BUCKET_BINDING) else {
+    let signer = PhotoSigner::for_state(state);
+    let (Ok(bucket), true) = (state.env().bucket(BUCKET_BINDING), signer.r2.is_some()) else {
         return Ok(action_err(UNAVAILABLE));
     };
     if !allow_rate_limit(state, "JOURNAL_PHOTO_RATE_LIMITER", owner).await {
@@ -253,7 +243,7 @@ pub(crate) async fn handle_upload(
     let Some(used) = reserve_upload(state.db(), owner, &month).await? else {
         return Ok(action_err(UploadRefusal::MonthlyLimit.message()));
     };
-    let mut photo = match store_photo(state, &bucket, owner, &data, source, now).await {
+    let photo = match store_photo(state, &bucket, owner, &data, source, now).await {
         Ok(Ok(photo)) => photo,
         Ok(Err(message)) => {
             let _ = release_upload(state.db(), owner, &month).await;
@@ -264,71 +254,17 @@ pub(crate) async fn handle_upload(
             return Err(err);
         }
     };
-    PhotoSigner::for_state(state)?.sign_all(now, std::iter::once(&mut photo));
+    let url = signer
+        .url(&photo.key, PhotoUrlWindow::at(now))
+        .unwrap_or_default();
     let left = MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH - used;
     Ok(action_value(UploadedJournalPhoto {
         id: photo.id,
-        url: photo.url,
+        url,
         width: photo.width,
         height: photo.height,
         uploads_left: (used >= JOURNAL_PHOTO_UPLOADS_HINT_FROM).then_some(left),
     }))
-}
-
-fn not_found() -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        [(header::CACHE_CONTROL, "private, no-store")],
-        Body::from("Not found"),
-    )
-        .into_response()
-}
-
-/// Serves a photo behind a Worker-signed URL when R2 credentials aren't set.
-/// The signature is the whole authorization, exactly as with a presigned R2
-/// URL: the read that signed it already checked the viewer's access.
-#[worker::send]
-pub async fn get_photo(
-    State(state): State<AppState>,
-    Path(key): Path<String>,
-    OriginalUri(uri): OriginalUri,
-) -> Result<Response, ApiError> {
-    if !is_journal_photo_key(&key) {
-        return Ok(not_found());
-    }
-    let mut expires = None;
-    let mut signature = None;
-    for (name, value) in url::form_urlencoded::parse(uri.query().unwrap_or("").as_bytes()) {
-        match name.as_ref() {
-            "expires" => expires = value.parse::<i64>().ok(),
-            "signature" => signature = Some(value.into_owned()),
-            _ => {}
-        }
-    }
-    let (Some(expires), Some(signature)) = (expires, signature) else {
-        return Ok(not_found());
-    };
-    let secret = state.auth_secret()?;
-    if !verify_fallback_photo_url(&key, expires, &signature, &secret, state.now_ms()) {
-        return Ok(not_found());
-    }
-    let Ok(bucket) = state.env().bucket(BUCKET_BINDING) else {
-        return Ok(not_found());
-    };
-    let Some(object) = bucket.get(&key).execute().await? else {
-        return Ok(not_found());
-    };
-    let Some(body) = object.body() else {
-        return Ok(not_found());
-    };
-    let bytes = body.bytes().await?;
-    Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, JOURNAL_PHOTO_CONTENT_TYPE)
-        .header(header::CACHE_CONTROL, JOURNAL_PHOTO_CACHE_CONTROL)
-        .header(header::CONTENT_LENGTH, bytes.len().to_string())
-        .body(Body::from(bytes))
-        .map_err(ApiError::internal)
 }
 
 async fn delete_keys(bucket: &Bucket, keys: Vec<String>) -> Result<(), worker::Error> {

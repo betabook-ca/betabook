@@ -447,11 +447,6 @@ pub(super) fn register(api: &mut ApiSpec) {
     api.operation("/api/avatars/{key}","get",json!({"operationId":"avatar","parameters":[{"in":"header","name":"If-None-Match","schema":{"type":"string"}}],"responses":{
         "200":{"description":"Avatar image","headers":{"ETag":{"schema":{"type":"string"}}},"content":{"image/webp":{"schema":{"type":"string","format":"binary"}}}},
         "304":{"description":"Unchanged"},"404":{"description":"Avatar unavailable"} }}));
-    api.operation("/api/journal-photos/{key}","get",json!({"operationId":"journalPhoto","security":[],"parameters":[
-        {"in":"query","name":"expires","required":true,"schema":{"type":"integer"}},
-        {"in":"query","name":"signature","required":true,"schema":{"type":"string"}}],"responses":{
-        "200":{"description":"A journal photo behind a Worker-signed URL, used when R2 read credentials are not configured","content":{"image/webp":{"schema":{"type":"string","format":"binary"}}}},
-        "404":{"description":"Unknown, expired or wrongly signed URL"} }}));
     let snapshot = api.schema::<CatalogSnapshot>();
     api.operation("/api/catalog/export","get",json!({"operationId":"catalogExport","security":[{"session":[]}],"responses":{
         "200":{"description":"Stream the most recent catalog snapshot","headers":{"Content-Disposition":{"schema":{"type":"string"}}},"content":{"application/json":{"schema":snapshot}}},

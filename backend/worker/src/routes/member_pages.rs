@@ -334,7 +334,7 @@ pub async fn feed_api(
         prefs,
     )
     .await?;
-    super::journal_photos::sign_feed(&state, &mut page)?;
+    super::journal_photos::sign_feed(&state, &mut page);
     Ok(no_store_json(
         StatusCode::OK,
         serde_json::to_value(page).map_err(ApiError::internal)?,
@@ -583,7 +583,7 @@ pub async fn user_journal_api(
         JOURNAL_PAGE_SIZE,
     )
     .await?;
-    super::journal_photos::sign_entries(&state, &mut page.entries)?;
+    super::journal_photos::sign_entries(&state, &mut page.entries);
     let area_ids: Vec<i64> = page.entries.iter().filter_map(|e| e.area_id).collect();
     let area_breadcrumbs = get_area_breadcrumbs(state.db(), &area_ids, 2).await?;
 
@@ -625,7 +625,7 @@ pub async fn feed_page_loader(
         prefs,
     )
     .await?;
-    super::journal_photos::sign_feed(&state, &mut page)?;
+    super::journal_photos::sign_feed(&state, &mut page);
     let friends = get_friends_page(state.db(), &session.user.id, false, 0).await?;
     Ok(no_store_json(
         StatusCode::OK,
@@ -778,7 +778,7 @@ async fn load_journal_view_data(
         JOURNAL_PAGE_SIZE,
     )
     .await?;
-    super::journal_photos::sign_entries(state, &mut first_page.entries)?;
+    super::journal_photos::sign_entries(state, &mut first_page.entries);
     let filtered_climb_name = match filter.climb_id {
         Some(cid) => get_climb_by_id(state.db(), cid).await?.map(|c| c.name),
         None => None,
@@ -1137,7 +1137,7 @@ pub async fn climb_page_loader(
         CLIMB_JOURNAL_ENTRY_LIMIT,
     )
     .await?;
-    super::journal_photos::sign_entries(&state, &mut journal_entries)?;
+    super::journal_photos::sign_entries(&state, &mut journal_entries);
     let videos = get_climb_videos(state.db(), climb.id, Some(viewer_id), CLIMB_VIDEO_LIMIT).await?;
     let sends_page = get_sends_for_climb(
         state.db(),

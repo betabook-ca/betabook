@@ -56,7 +56,7 @@ async fn views(
         );
     }
     let mut rows = trips::day_rows(state.db(), owner, reader).await?;
-    super::journal_photos::sign_entries(state, &mut rows.entries)?;
+    super::journal_photos::sign_entries(state, &mut rows.entries);
     let area_ids = rows
         .sends
         .iter()

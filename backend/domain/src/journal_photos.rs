@@ -2,7 +2,6 @@
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};
-use subtle::ConstantTimeEq;
 use time::OffsetDateTime;
 
 pub const MAX_JOURNAL_PHOTOS_PER_ENTRY: usize = 4;
@@ -27,16 +26,10 @@ pub const PHOTO_URL_WINDOW_SECONDS: i64 = 3600;
 pub const PHOTO_URL_LIFETIME_SECONDS: i64 = 2 * PHOTO_URL_WINDOW_SECONDS;
 pub const JOURNAL_PHOTO_CACHE_CONTROL: &str = "private, max-age=7200, immutable";
 
-pub const JOURNAL_PHOTO_FALLBACK_PATH: &str = "/api/journal-photos/";
-
 type HmacSha256 = Hmac<Sha256>;
 
 pub fn journal_photo_key(user_id: &str, random: &[u8]) -> String {
     crate::profile_photo::profile_photo_key(user_id, random)
-}
-
-pub fn is_journal_photo_key(key: &str) -> bool {
-    crate::profile_photo::is_profile_photo_key(key)
 }
 
 /// Local seed data stores `seed:` and a public placeholder image's URL in
@@ -268,40 +261,6 @@ fn uri_encode(value: &str, keep_slash: bool) -> String {
     out
 }
 
-/// Without R2 credentials (local development, workerd tests, or before the
-/// token is provisioned) the Worker serves photos itself behind a URL carrying
-/// the same expiry, signed with the session secret.
-pub fn fallback_photo_url(key: &str, window: PhotoUrlWindow, secret: &str) -> String {
-    let signature = fallback_signature(key, window.expires_at, secret);
-    format!(
-        "{JOURNAL_PHOTO_FALLBACK_PATH}{key}?expires={}&signature={signature}",
-        window.expires_at
-    )
-}
-
-pub fn verify_fallback_photo_url(
-    key: &str,
-    expires_at: i64,
-    signature: &str,
-    secret: &str,
-    now_ms: i64,
-) -> bool {
-    if now_ms.div_euclid(1000) >= expires_at
-        || expires_at - now_ms.div_euclid(1000) > PHOTO_URL_LIFETIME_SECONDS
-    {
-        return false;
-    }
-    let expected = fallback_signature(key, expires_at, secret);
-    expected.as_bytes().ct_eq(signature.as_bytes()).into()
-}
-
-fn fallback_signature(key: &str, expires_at: i64, secret: &str) -> String {
-    hex::encode(hmac(
-        secret.as_bytes(),
-        format!("journal-photo\n{key}\n{expires_at}").as_bytes(),
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,53 +294,6 @@ mod tests {
         assert_eq!(a, b);
         assert_ne!(a, c);
         assert_eq!(a.expires_at - a.signed_at, 7200);
-        assert_eq!(
-            fallback_photo_url("u/k.webp", a, "s"),
-            fallback_photo_url("u/k.webp", b, "s")
-        );
-    }
-
-    #[test]
-    fn fallback_signature_checks_key_expiry_and_secret() {
-        let now = 1_795_885_200_000;
-        let window = PhotoUrlWindow::at(now);
-        let url = fallback_photo_url("u/k.webp", window, "secret");
-        let signature = url.rsplit_once("signature=").map(|(_, s)| s).unwrap_or("");
-        assert!(verify_fallback_photo_url(
-            "u/k.webp",
-            window.expires_at,
-            signature,
-            "secret",
-            now
-        ));
-        assert!(!verify_fallback_photo_url(
-            "u/other.webp",
-            window.expires_at,
-            signature,
-            "secret",
-            now
-        ));
-        assert!(!verify_fallback_photo_url(
-            "u/k.webp",
-            window.expires_at,
-            signature,
-            "other",
-            now
-        ));
-        assert!(!verify_fallback_photo_url(
-            "u/k.webp",
-            window.expires_at,
-            signature,
-            "secret",
-            window.expires_at * 1000
-        ));
-        assert!(!verify_fallback_photo_url(
-            "u/k.webp",
-            window.expires_at + 3600,
-            signature,
-            "secret",
-            now
-        ));
     }
 
     #[test]

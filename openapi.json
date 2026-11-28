@@ -14567,54 +14567,6 @@
         ]
       }
     },
-    "/api/journal-photos/{key}": {
-      "get": {
-        "operationId": "journalPhoto",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "expires",
-            "required": true,
-            "schema": {
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "signature",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "key",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "image/webp": {
-                "schema": {
-                  "format": "binary",
-                  "type": "string"
-                }
-              }
-            },
-            "description": "A journal photo behind a Worker-signed URL, used when R2 read credentials are not configured"
-          },
-          "404": {
-            "description": "Unknown, expired or wrongly signed URL"
-          }
-        },
-        "security": []
-      }
-    },
     "/api/notifications": {
       "get": {
         "operationId": "notifications",
