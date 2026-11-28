@@ -83,6 +83,12 @@
           "notifications": {
             "$ref": "#/components/schemas/NotificationPreferences"
           },
+          "pushPublicKey": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "sendCommentVisibility": {
             "$ref": "#/components/schemas/CommentAudience"
           },
@@ -114,6 +120,7 @@
           "climbListVisibility",
           "gradePreferences",
           "notifications",
+          "pushPublicKey",
           "shareUrl",
           "turnstileSiteKey",
           "catalogExport",
@@ -3291,12 +3298,16 @@
           "friendRequestEmails": {
             "type": "boolean"
           },
+          "friendRequestPush": {
+            "type": "boolean"
+          },
           "friendSends": {
             "type": "boolean"
           }
         },
         "required": [
           "friendRequestEmails",
+          "friendRequestPush",
           "friendSends"
         ],
         "type": "object"
@@ -6988,6 +6999,88 @@
         ]
       }
     },
+    "/api/actions/deletePushSubscription": {
+      "post": {
+        "operationId": "deletePushSubscription",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "args": {
+                    "items": false,
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "prefixItems": [
+                      {
+                        "title": "endpoint",
+                        "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "args"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "ok": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Action success or a handled validation or permission error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/actions/deleteSend": {
       "post": {
         "operationId": "deleteSend",
@@ -10275,6 +10368,104 @@
         ]
       }
     },
+    "/api/actions/savePushSubscription": {
+      "post": {
+        "operationId": "savePushSubscription",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "args": {
+                    "items": false,
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "prefixItems": [
+                      {
+                        "properties": {
+                          "auth": {
+                            "type": "string"
+                          },
+                          "endpoint": {
+                            "type": "string"
+                          },
+                          "p256dh": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "endpoint",
+                          "p256dh",
+                          "auth"
+                        ],
+                        "title": "subscription",
+                        "type": "object"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "args"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "ok": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Action success or a handled validation or permission error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/actions/saveTrip": {
       "post": {
         "operationId": "saveTrip",
@@ -10763,12 +10954,16 @@
                           "friendRequestEmails": {
                             "type": "boolean"
                           },
+                          "friendRequestPush": {
+                            "type": "boolean"
+                          },
                           "friendSends": {
                             "type": "boolean"
                           }
                         },
                         "required": [
                           "friendRequestEmails",
+                          "friendRequestPush",
                           "friendSends"
                         ],
                         "title": "preferences",

@@ -1,10 +1,110 @@
 use super::{migrated_db, run_async};
 use betabook_db::{
     DbError, DbExecutor,
-    send_alerts::{alerts_for_day, fan_out, mark_read, unread_count},
-    social::{friend_request_email_address, get_account_user, update_notification_preferences},
+    send_alerts::{
+        PushSummary, PushTarget, alerts_for_day, delete_push_subscription, fan_out,
+        forget_push_endpoint, friend_request_push_targets, mark_read, push_summary, push_targets,
+        save_push_subscription, unread_count,
+    },
+    social::{
+        NotificationPreferences, friend_request_email_address, get_account_user,
+        update_notification_preferences,
+    },
     sqlite::SqliteDb,
 };
+
+fn device(endpoint: &str) -> PushTarget {
+    PushTarget {
+        endpoint: endpoint.to_owned(),
+        p256dh: "B".repeat(87),
+        auth: "a".repeat(22),
+    }
+}
+
+#[test]
+fn devices_follow_their_latest_account_and_only_owners_unsubscribe() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let phone = device("https://push.example/phone");
+        save_push_subscription(&db, "friend", &phone).await?;
+        save_push_subscription(&db, "quiet", &device("https://push.example/laptop")).await?;
+        assert_eq!(
+            push_targets(&db, &["friend".to_owned()]).await?,
+            std::slice::from_ref(&phone)
+        );
+
+        save_push_subscription(&db, "quiet", &phone).await?;
+        assert!(push_targets(&db, &["friend".to_owned()]).await?.is_empty());
+        delete_push_subscription(&db, "friend", &phone.endpoint).await?;
+        assert_eq!(push_targets(&db, &["quiet".to_owned()]).await?.len(), 2);
+        delete_push_subscription(&db, "quiet", &phone.endpoint).await?;
+        forget_push_endpoint(&db, "https://push.example/laptop").await?;
+        assert!(push_targets(&db, &["quiet".to_owned()]).await?.is_empty());
+
+        assert!(
+            save_push_subscription(&db, "friend", &device("http://push.example/plain"))
+                .await
+                .is_err()
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn friend_request_pushes_follow_the_recipient_setting() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let phone = device("https://push.example/phone");
+        save_push_subscription(&db, "friend", &phone).await?;
+        assert_eq!(
+            friend_request_push_targets(&db, "friend").await?,
+            std::slice::from_ref(&phone)
+        );
+        assert!(friend_request_push_targets(&db, "quiet").await?.is_empty());
+
+        update_notification_preferences(&db, "friend", prefs(true, false, true), 2).await?;
+        assert!(friend_request_push_targets(&db, "friend").await?.is_empty());
+        assert_eq!(push_targets(&db, &["friend".to_owned()]).await?.len(), 1);
+        let account = get_account_user(&db, "friend")
+            .await?
+            .ok_or(DbError::Query("missing account".into()))?;
+        assert!(!account.push_friend_requests);
+        assert!(account.email_friend_requests);
+        Ok(())
+    })
+}
+
+#[test]
+fn summarizes_the_day_by_its_latest_send() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        send(&db, 2, DAY).await?;
+        send(&db, 3, DAY).await?;
+        let summary = PushSummary {
+            name: "Climber".to_owned(),
+            sends: 3,
+            latest_climb: "Mid".to_owned(),
+        };
+        assert_eq!(push_summary(&db, "climber", DAY).await?, Some(summary));
+        assert_eq!(push_summary(&db, "climber", TODAY).await?, None);
+        Ok(())
+    })
+}
+
+fn prefs(
+    friend_request_emails: bool,
+    friend_request_push: bool,
+    friend_sends: bool,
+) -> NotificationPreferences {
+    NotificationPreferences {
+        friend_request_emails,
+        friend_request_push,
+        friend_sends,
+    }
+}
 
 const DAY: &str = "2026-03-01";
 const TODAY: &str = "2026-03-02";
@@ -36,7 +136,7 @@ async fn fixture(db: &SqliteDb) -> Result<(), DbError> {
         &[],
     )
     .await?;
-    update_notification_preferences(db, "quiet", true, false, 1).await?;
+    update_notification_preferences(db, "quiet", prefs(true, true, false), 1).await?;
     send(db, 1, DAY).await
 }
 
@@ -116,9 +216,9 @@ fn reads_hide_alerts_once_permissions_or_sends_change() -> Result<(), DbError> {
         assert_eq!(visible().await?, 0);
         db.execute("UPDATE user SET is_private=0 WHERE id='climber'", &[])
             .await?;
-        update_notification_preferences(&db, "friend", true, false, 4).await?;
+        update_notification_preferences(&db, "friend", prefs(true, true, false), 4).await?;
         assert_eq!(visible().await?, 0);
-        update_notification_preferences(&db, "friend", true, true, 5).await?;
+        update_notification_preferences(&db, "friend", prefs(true, true, true), 5).await?;
         assert_eq!(visible().await?, 1);
 
         mark_read(&db, "climber", 6).await?;
@@ -146,7 +246,7 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
                 .as_deref(),
             Some("friend@example.test")
         );
-        update_notification_preferences(&db, "friend", false, true, 2).await?;
+        update_notification_preferences(&db, "friend", prefs(false, false, true), 2).await?;
         assert_eq!(friend_request_email_address(&db, "friend").await?, None);
         let account = get_account_user(&db, "friend")
             .await?

@@ -5,6 +5,7 @@ import { RouterProvider } from "react-aria-components";
 
 import { SendAlertsProvider } from "@/components/feed/send-alerts-provider";
 import { FriendRequestsProvider } from "@/components/friends/friend-requests-provider";
+import { useReleaseForeignPush } from "@/hooks/use-release-foreign-push";
 import { useRouter } from "@/spa/lib/navigation";
 
 export function Providers({ children }: { children: React.ReactNode }) {
@@ -14,6 +15,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // calling it here too keeps it mounted (and applied) on every page, not
   // just while the account page happens to be on screen.
   useTheme("system");
+  useReleaseForeignPush();
   return (
     <RouterProvider navigate={router.push}>
       <FriendRequestsProvider>

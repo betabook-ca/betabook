@@ -36,6 +36,7 @@ export function AccountSettings({
   climbListVisibility,
   gradePreferences,
   notifications,
+  pushPublicKey,
   shareUrl,
   turnstileSiteKey,
   catalogExport,
@@ -49,6 +50,8 @@ export function AccountSettings({
   climbListVisibility: SharingAudience;
   gradePreferences: GradePreferences;
   notifications: NotificationPreferences;
+  /** Null where web push isn't configured. */
+  pushPublicKey: string | null;
   /** Null while the profile is private. */
   shareUrl: string | null;
   turnstileSiteKey?: string | null;
@@ -86,7 +89,7 @@ export function AccountSettings({
       </SettingsSection>
 
       <SettingsSection id="notifications" title="Notifications">
-        <NotificationControls initial={notifications} />
+        <NotificationControls initial={notifications} pushPublicKey={pushPublicKey} />
       </SettingsSection>
 
       <SettingsSection id="sends" title="Sends">

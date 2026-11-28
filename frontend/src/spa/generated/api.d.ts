@@ -272,6 +272,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/actions/deletePushSubscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deletePushSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/actions/deleteSend": {
         parameters: {
             query?: never;
@@ -714,6 +730,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["saveProductTourStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/actions/savePushSubscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["savePushSubscription"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2194,6 +2226,7 @@ export interface components {
             isPrivate: boolean;
             journalVisibility: components["schemas"]["SharingAudience"];
             notifications: components["schemas"]["NotificationPreferences"];
+            pushPublicKey: string | null;
             sendCommentVisibility: components["schemas"]["CommentAudience"];
             shareUrl: string | null;
             tripVisibility: components["schemas"]["SharingAudience"];
@@ -2943,6 +2976,7 @@ export interface components {
         };
         NotificationPreferences: {
             friendRequestEmails: boolean;
+            friendRequestPush: boolean;
             friendSends: boolean;
         };
         PendingFriendCount: {
@@ -4068,6 +4102,42 @@ export interface operations {
                 "application/json": {
                     args: [
                         number
+                    ];
+                };
+            };
+        };
+        responses: {
+            /** @description Action success or a handled validation or permission error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    } | {
+                        error: string;
+                        /** @constant */
+                        ok: false;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    args: [
+                        string
                     ];
                 };
             };
@@ -5275,6 +5345,46 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    savePushSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    args: [
+                        {
+                            auth: string;
+                            endpoint: string;
+                            p256dh: string;
+                        }
+                    ];
+                };
+            };
+        };
+        responses: {
+            /** @description Action success or a handled validation or permission error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    } | {
+                        error: string;
+                        /** @constant */
+                        ok: false;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     saveTrip: {
         parameters: {
             query?: never;
@@ -5476,6 +5586,7 @@ export interface operations {
                     args: [
                         {
                             friendRequestEmails: boolean;
+                            friendRequestPush: boolean;
                             friendSends: boolean;
                         }
                     ];
