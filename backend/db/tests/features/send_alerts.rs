@@ -1,7 +1,8 @@
 use super::{migrated_db, run_async};
 use betabook_db::{
     DbError, DbExecutor,
-    send_alerts::{alerts_for_day, fan_out, mark_read, unread_count, update_preferences},
+    send_alerts::{alerts_for_day, fan_out, mark_read, unread_count},
+    social::{friend_request_email_address, get_account_user, update_notification_preferences},
     sqlite::SqliteDb,
 };
 
@@ -35,7 +36,7 @@ async fn fixture(db: &SqliteDb) -> Result<(), DbError> {
         &[],
     )
     .await?;
-    update_preferences(db, "quiet", true, false, 1).await?;
+    update_notification_preferences(db, "quiet", true, false, 1).await?;
     send(db, 1, DAY).await
 }
 
@@ -79,7 +80,7 @@ fn alerts_accepted_friends_who_opted_in_and_batches_one_day() -> Result<(), DbEr
 }
 
 #[test]
-fn skips_old_sends_private_climbers_and_opted_out_climbers() -> Result<(), DbError> {
+fn skips_old_sends_and_private_climbers() -> Result<(), DbError> {
     for (day, alerts) in [
         ("2026-02-23", true),
         ("2026-02-22", false),
@@ -94,9 +95,6 @@ fn skips_old_sends_private_climbers_and_opted_out_climbers() -> Result<(), DbErr
         fixture(&db).await?;
         assert!(fan_out(&db, "climber", "2026-02-20", 1).await?.is_empty());
 
-        update_preferences(&db, "climber", false, true, 1).await?;
-        assert!(fan_out(&db, "climber", DAY, 1).await?.is_empty());
-        update_preferences(&db, "climber", true, true, 1).await?;
         db.execute("UPDATE user SET is_private=1 WHERE id='climber'", &[])
             .await?;
         assert!(fan_out(&db, "climber", DAY, 1).await?.is_empty());
@@ -118,12 +116,9 @@ fn reads_hide_alerts_once_permissions_or_sends_change() -> Result<(), DbError> {
         assert_eq!(visible().await?, 0);
         db.execute("UPDATE user SET is_private=0 WHERE id='climber'", &[])
             .await?;
-        update_preferences(&db, "climber", false, true, 2).await?;
+        update_notification_preferences(&db, "friend", true, false, 4).await?;
         assert_eq!(visible().await?, 0);
-        update_preferences(&db, "climber", true, true, 3).await?;
-        update_preferences(&db, "friend", true, false, 4).await?;
-        assert_eq!(visible().await?, 0);
-        update_preferences(&db, "friend", true, true, 5).await?;
+        update_notification_preferences(&db, "friend", true, true, 5).await?;
         assert_eq!(visible().await?, 1);
 
         mark_read(&db, "climber", 6).await?;
@@ -136,6 +131,34 @@ fn reads_hide_alerts_once_permissions_or_sends_change() -> Result<(), DbError> {
         db.execute("DELETE FROM friendships WHERE friend_id='friend'", &[])
             .await?;
         assert_eq!(visible().await?, 0);
+        Ok(())
+    })
+}
+
+#[test]
+fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        assert_eq!(
+            friend_request_email_address(&db, "friend")
+                .await?
+                .as_deref(),
+            Some("friend@example.test")
+        );
+        update_notification_preferences(&db, "friend", false, true, 2).await?;
+        assert_eq!(friend_request_email_address(&db, "friend").await?, None);
+        let account = get_account_user(&db, "friend")
+            .await?
+            .ok_or(DbError::Query("missing account".into()))?;
+        assert!(!account.email_friend_requests);
+        assert!(account.receive_friend_send_alerts);
+        assert_eq!(
+            friend_request_email_address(&db, "stranger")
+                .await?
+                .as_deref(),
+            Some("stranger@example.test")
+        );
         Ok(())
     })
 }

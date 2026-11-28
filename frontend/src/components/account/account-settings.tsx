@@ -6,14 +6,14 @@ import { DeleteAccountButton } from "@/components/account/delete-account-button"
 import { DisplayNameForm } from "@/components/account/display-name-form";
 import { ExportSendsButton } from "@/components/account/export-sends-button";
 import { GradeScaleControls } from "@/components/account/grade-scale-controls";
+import {
+  NotificationControls,
+  type NotificationPreferences,
+} from "@/components/account/notification-controls";
 import { PrivacyControls } from "@/components/account/privacy-controls";
 import { PrivacyDetails } from "@/components/account/privacy-fields";
 import { ProfilePhotoSettings } from "@/components/account/profile-photo-settings";
 import { ResetPasswordButton } from "@/components/account/reset-password-button";
-import {
-  SendAlertControls,
-  type SendAlertPreferences,
-} from "@/components/account/send-alert-controls";
 import { ShareProfileControls } from "@/components/account/share-profile-controls";
 import { ThemeSelect } from "@/components/account/theme-select";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -35,7 +35,7 @@ export function AccountSettings({
   tripVisibility,
   climbListVisibility,
   gradePreferences,
-  sendAlerts,
+  notifications,
   shareUrl,
   turnstileSiteKey,
   catalogExport,
@@ -48,7 +48,7 @@ export function AccountSettings({
   tripVisibility: SharingAudience;
   climbListVisibility: SharingAudience;
   gradePreferences: GradePreferences;
-  sendAlerts: SendAlertPreferences;
+  notifications: NotificationPreferences;
   /** Null while the profile is private. */
   shareUrl: string | null;
   turnstileSiteKey?: string | null;
@@ -82,8 +82,11 @@ export function AccountSettings({
           initialTripVisibility={tripVisibility}
           initialClimbListVisibility={climbListVisibility}
         />
-        <SendAlertControls initial={sendAlerts} />
         <PrivacyDetails />
+      </SettingsSection>
+
+      <SettingsSection id="notifications" title="Notifications">
+        <NotificationControls initial={notifications} />
       </SettingsSection>
 
       <SettingsSection id="sends" title="Sends">

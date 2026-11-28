@@ -75,9 +75,9 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   await waitForUnread();
 
   assert.deepEqual(
-    await postAction(server, friend, "setSendAlertPreferences", {
-      shareWithFriends: true,
-      receive: false,
+    await postAction(server, friend, "setNotificationPreferences", {
+      friendRequestEmails: false,
+      friendSends: false,
     }),
     { ok: true },
   );
@@ -86,11 +86,11 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
     await server.fetch("/api/pages/account", { headers: { cookie: friend } }),
     "/api/pages/account",
   );
-  assert.deepEqual(account.sendAlerts, { shareWithFriends: true, receive: false });
+  assert.deepEqual(account.notifications, { friendRequestEmails: false, friendSends: false });
   assert.equal(
     (
-      await postAction(server, friend, "setSendAlertPreferences", {
-        shareWithFriends: true,
+      await postAction(server, friend, "setNotificationPreferences", {
+        friendSends: true,
       } as never)
     ).ok,
     false,

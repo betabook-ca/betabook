@@ -80,8 +80,8 @@
           "journalVisibility": {
             "$ref": "#/components/schemas/SharingAudience"
           },
-          "sendAlerts": {
-            "$ref": "#/components/schemas/SendAlertPreferences"
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationPreferences"
           },
           "sendCommentVisibility": {
             "$ref": "#/components/schemas/CommentAudience"
@@ -113,7 +113,7 @@
           "tripVisibility",
           "climbListVisibility",
           "gradePreferences",
-          "sendAlerts",
+          "notifications",
           "shareUrl",
           "turnstileSiteKey",
           "catalogExport",
@@ -3286,6 +3286,21 @@
         ],
         "type": "object"
       },
+      "NotificationPreferences": {
+        "properties": {
+          "friendRequestEmails": {
+            "type": "boolean"
+          },
+          "friendSends": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "friendRequestEmails",
+          "friendSends"
+        ],
+        "type": "object"
+      },
       "PendingFriendCount": {
         "properties": {
           "count": {
@@ -4165,21 +4180,6 @@
           "french"
         ],
         "type": "string"
-      },
-      "SendAlertPreferences": {
-        "properties": {
-          "receive": {
-            "type": "boolean"
-          },
-          "shareWithFriends": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "shareWithFriends",
-          "receive"
-        ],
-        "type": "object"
       },
       "SendsResponse": {
         "properties": {
@@ -10744,9 +10744,9 @@
         ]
       }
     },
-    "/api/actions/setSendAlertPreferences": {
+    "/api/actions/setNotificationPreferences": {
       "post": {
-        "operationId": "setSendAlertPreferences",
+        "operationId": "setNotificationPreferences",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -10760,16 +10760,16 @@
                     "prefixItems": [
                       {
                         "properties": {
-                          "receive": {
+                          "friendRequestEmails": {
                             "type": "boolean"
                           },
-                          "shareWithFriends": {
+                          "friendSends": {
                             "type": "boolean"
                           }
                         },
                         "required": [
-                          "shareWithFriends",
-                          "receive"
+                          "friendRequestEmails",
+                          "friendSends"
                         ],
                         "title": "preferences",
                         "type": "object"

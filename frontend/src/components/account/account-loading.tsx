@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 const SECTIONS = [
   { id: "profile", rows: 2 },
   { id: "privacy", rows: 4 },
+  { id: "notifications", rows: 1 },
   { id: "sends", rows: 2 },
   { id: "catalog", rows: 1 },
   { id: "preferences", rows: 2 },

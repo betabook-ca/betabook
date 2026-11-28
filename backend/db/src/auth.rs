@@ -82,7 +82,6 @@ pub struct ShareLinkOwner {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReferrerInfo {
     pub id: String,
-    pub email: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -671,7 +670,7 @@ pub async fn get_referrer_for_user<D: DbExecutor>(
 ) -> Result<Option<ReferrerInfo>, DbError> {
     let Some(row) = db
         .query_one(
-            "SELECT r.id, r.email
+            "SELECT r.id
              FROM user invited
              INNER JOIN user r ON r.id = invited.referred_by
              WHERE invited.id = ?",
@@ -683,7 +682,6 @@ pub async fn get_referrer_for_user<D: DbExecutor>(
     };
     Ok(Some(ReferrerInfo {
         id: row.get_string("id")?,
-        email: row.get_string("email")?,
     }))
 }
 

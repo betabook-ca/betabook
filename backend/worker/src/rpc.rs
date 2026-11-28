@@ -68,7 +68,7 @@ rpc_names! {
     SetClimbListVisibility => "setClimbListVisibility",
     SetGradePreferences => "setGradePreferences",
     SetJournalVisibility => "setJournalVisibility",
-    SetSendAlertPreferences => "setSendAlertPreferences",
+    SetNotificationPreferences => "setNotificationPreferences",
     SetSendCommentVisibility => "setSendCommentVisibility",
     SetTripVisibility => "setTripVisibility",
     SetUserPrivate => "setUserPrivate",

@@ -25,8 +25,9 @@ use betabook_db::sends::{
 };
 use betabook_db::social::{
     FriendshipEndOp, VisibilityColumn, accept_friend_request, dismiss_feature_announcement,
-    end_friendship_relationship, get_friendship_status, get_user_profile, replace_user_image,
-    reset_profile_share_link, update_user_display_name, update_user_grade_preferences,
+    end_friendship_relationship, friend_request_email_address, get_friendship_status,
+    get_user_profile, replace_user_image, reset_profile_share_link,
+    update_notification_preferences, update_user_display_name, update_user_grade_preferences,
     update_user_private, update_user_visibility, upsert_product_tour_status,
 };
 use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_problem};
@@ -933,11 +934,10 @@ pub async fn dispatch_action(
             }
             let inserted = insert_friend_request(state.db(), &session.user.id, &target_id).await?;
             let status = if inserted {
-                if let (Ok(Some(req_user)), Ok(Some(rec_user))) = (
+                if let (Ok(Some(req_user)), Ok(Some(to))) = (
                     get_user_by_id(state.db(), &session.user.id).await,
-                    get_user_by_id(state.db(), &target_id).await,
-                ) && let Err(err) =
-                    send_friend_request_email(&state, &rec_user.email, &req_user.name).await
+                    friend_request_email_address(state.db(), &target_id).await,
+                ) && let Err(err) = send_friend_request_email(&state, &to, &req_user.name).await
                 {
                     crate::observability::background_error("friend_request_email", err);
                 }
@@ -1089,23 +1089,22 @@ pub async fn dispatch_action(
             .await?;
             Ok(action_ok())
         }
-        Action::SetSendAlertPreferences => {
+        Action::SetNotificationPreferences => {
             let session = match require_member_session(&state, &headers).await {
                 Ok(s) => s,
                 Err(err) => return crate::routes::actions::session_error(err),
             };
             let obj = call.args.first().and_then(Value::as_object);
             let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
-            let (Some(share), Some(receive)) = (flag("shareWithFriends"), flag("receive")) else {
-                return Ok(action_err(
-                    "Choose whether to send and receive send alerts.",
-                ));
+            let (Some(emails), Some(sends)) = (flag("friendRequestEmails"), flag("friendSends"))
+            else {
+                return Ok(action_err("Reload the page and try again."));
             };
-            send_alerts::update_preferences(
+            update_notification_preferences(
                 state.db(),
                 &session.user.id,
-                share,
-                receive,
+                emails,
+                sends,
                 state.now_ms(),
             )
             .await?;

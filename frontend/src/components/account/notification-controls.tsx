@@ -5,25 +5,25 @@ import { useState, useTransition } from "react";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { SETTINGS_ROW_CLASS, SettingsSwitch } from "@/components/ui/settings";
 import type { components } from "@/spa/generated/api";
-import { setSendAlertPreferences } from "@/spa/lib/actions-client";
+import { setNotificationPreferences } from "@/spa/lib/actions-client";
 
-export type SendAlertPreferences = components["schemas"]["SendAlertPreferences"];
+export type NotificationPreferences = components["schemas"]["NotificationPreferences"];
 
-const SAVE_ERROR = "Couldn't save send alerts. Try again.";
+const SAVE_ERROR = "Couldn't save notification settings. Try again.";
 
-export function SendAlertControls({ initial }: { initial: SendAlertPreferences }) {
+export function NotificationControls({ initial }: { initial: NotificationPreferences }) {
   const [preferences, setPreferences] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  function change(key: keyof SendAlertPreferences, value: boolean) {
+  function change(key: keyof NotificationPreferences, value: boolean) {
     const previous = preferences;
     const next = { ...preferences, [key]: value };
     setPreferences(next);
     setError(null);
     startTransition(async () => {
       try {
-        const result = await setSendAlertPreferences(next);
+        const result = await setNotificationPreferences(next);
         if (!result.ok) {
           setPreferences(previous);
           setError(result.error);
@@ -38,18 +38,18 @@ export function SendAlertControls({ initial }: { initial: SendAlertPreferences }
   return (
     <div className={`flex flex-col gap-3 ${SETTINGS_ROW_CLASS}`}>
       <SettingsSwitch
-        label="Alert friends when I log a send"
-        description="Friends see your new sends under Notifications."
-        isSelected={preferences.shareWithFriends}
+        label="Email me about friend requests"
+        description="When someone asks to be your friend."
+        isSelected={preferences.friendRequestEmails}
         isDisabled={isPending}
-        onChange={(value) => change("shareWithFriends", value)}
+        onChange={(value) => change("friendRequestEmails", value)}
       />
       <SettingsSwitch
-        label="Get alerts when friends log sends"
-        description="Turn off to stop every send alert."
-        isSelected={preferences.receive}
+        label="Alert me when friends log sends"
+        description="A badge on your Feed for each friend's new sends."
+        isSelected={preferences.friendSends}
         isDisabled={isPending}
-        onChange={(value) => change("receive", value)}
+        onChange={(value) => change("friendSends", value)}
       />
       {error && <InlineAlert>{error}</InlineAlert>}
     </div>

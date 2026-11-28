@@ -46,7 +46,16 @@ One thing does not travel: companion tags, because they name third parties who d
 
 A new dated send logged through `createJournalEntry` alerts the climber's accepted friends: `send_alerts` (migration 0058) holds one row per recipient, climber and send date, and later sends that day refresh the row and mark it unread. Repeats, sessions, edits, undated sends, imports and moderation moves alert no one, and neither does a send dated more than `SEND_ALERT_WINDOW_DAYS` before the UTC date (or more than a day after it). The fan-out runs in `waitUntil` after the response, so a failure leaves the send committed.
 
-Rows store no send facts. `backend/db/src/send_alerts.rs` applies every condition again on each read: an accepted friendship, a public profile, the climber's `send_alerts_to_friends`, the recipient's `receive_friend_send_alerts`, and at least one send still dated that day. Unfriending, going private, switching either setting off or deleting the day's sends hides an alert at once. Unread alerts have no list of their own: like pending friend requests, they add to the Community badge and badge the Feed tab, and opening the Feed marks them all read (`markNotificationsRead`). Both settings default to on and live in Account › Privacy.
+Rows store no send facts. `backend/db/src/send_alerts.rs` applies every condition again on each read: an accepted friendship, a public profile, the recipient's `receive_friend_send_alerts`, and at least one send still dated that day. Unfriending, going private, switching the setting off or deleting the day's sends hides an alert at once. A climber has no separate switch for alerting friends: a public profile already shows those sends on friends' feeds, and a private one stops the alerts. Unread alerts have no list of their own: like pending friend requests, they add to the Community badge and badge the Feed tab, and opening the Feed marks them all read (`markNotificationsRead`).
+
+## Notification settings
+
+Account › Notifications holds what a climber receives, saved together by `setNotificationPreferences`, and both settings default to on:
+
+- **Email me about friend requests** (`user.email_friend_requests`). `friend_request_email_address` returns an address only while it is on. Both senders check it: a direct request and the request a share link's owner gets from a new account. Each email links to `/account#notifications`.
+- **Alert me when friends log sends** (`user.receive_friend_send_alerts`), described above.
+
+What others see about a climber stays under Privacy.
 
 ## Friendships and avatars
 

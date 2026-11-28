@@ -1,7 +1,7 @@
 //! Friend send alerts: one row per recipient, climber and send date.
 //!
 //! Rows carry no send facts. Every read joins the climber's current sends,
-//! the accepted friendship, profile privacy and both alert settings, so an
+//! the accepted friendship, profile privacy and the recipient's setting, so an
 //! alert disappears as soon as any of them stops allowing it.
 use betabook_domain::sends::days_between;
 
@@ -18,8 +18,7 @@ pub fn alerts_for_day(day: &str, today: &str) -> bool {
 
 fn alert_allowed_sql(actor: &str, recipient: &str, day: &str) -> String {
     format!(
-        "{actor}.is_private = 0 AND {actor}.send_alerts_to_friends = 1
-         AND {recipient}.receive_friend_send_alerts = 1
+        "{actor}.is_private = 0 AND {recipient}.receive_friend_send_alerts = 1
          AND EXISTS (SELECT 1 FROM sends s WHERE s.user_id = {actor}.id AND s.date_sent = {day})"
     )
 }
@@ -94,27 +93,6 @@ pub async fn mark_read<D: DbExecutor>(
     db.execute(
         "UPDATE send_alerts SET read_at = ? WHERE recipient_id = ? AND read_at IS NULL",
         &[DbParam::Int(now_ms), DbParam::Text(recipient_id.to_owned())],
-    )
-    .await?;
-    Ok(())
-}
-
-pub async fn update_preferences<D: DbExecutor>(
-    db: &D,
-    user_id: &str,
-    share_with_friends: bool,
-    receive: bool,
-    now_ms: i64,
-) -> Result<(), DbError> {
-    db.execute(
-        "UPDATE user SET send_alerts_to_friends = ?, receive_friend_send_alerts = ?, updated_at = ?
-         WHERE id = ?",
-        &[
-            DbParam::Int(i64::from(share_with_friends)),
-            DbParam::Int(i64::from(receive)),
-            DbParam::Int(now_ms),
-            DbParam::Text(user_id.to_owned()),
-        ],
     )
     .await?;
     Ok(())

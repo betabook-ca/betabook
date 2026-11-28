@@ -332,9 +332,12 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             enumeration(&["everyone", "public", "friends", "private"]),
         )]),
         SetGradePreferences => args([("scales", grade_preferences())]),
-        SetSendAlertPreferences => args([(
+        SetNotificationPreferences => args([(
             "preferences",
-            record([("shareWithFriends", boolean()), ("receive", boolean())]),
+            record([
+                ("friendRequestEmails", boolean()),
+                ("friendSends", boolean()),
+            ]),
         )]),
         SetUserPrivate => args([("isPrivate", boolean())]),
         ShareClimbList | ShareProject | ShareTrip => args([
@@ -454,7 +457,7 @@ fn result(api: &mut ApiSpec, action: Action) -> Value {
         | SetClimbListVisibility
         | SetGradePreferences
         | SetJournalVisibility
-        | SetSendAlertPreferences
+        | SetNotificationPreferences
         | SetSendCommentVisibility
         | SetTripVisibility
         | SetUserPrivate

@@ -800,7 +800,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/actions/setSendAlertPreferences": {
+    "/api/actions/setNotificationPreferences": {
         parameters: {
             query?: never;
             header?: never;
@@ -809,7 +809,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["setSendAlertPreferences"];
+        post: operations["setNotificationPreferences"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2193,7 +2193,7 @@ export interface components {
             isAdmin: boolean;
             isPrivate: boolean;
             journalVisibility: components["schemas"]["SharingAudience"];
-            sendAlerts: components["schemas"]["SendAlertPreferences"];
+            notifications: components["schemas"]["NotificationPreferences"];
             sendCommentVisibility: components["schemas"]["CommentAudience"];
             shareUrl: string | null;
             tripVisibility: components["schemas"]["SharingAudience"];
@@ -2941,6 +2941,10 @@ export interface components {
         NewClimbPage: {
             selectedArea: components["schemas"]["AreaChoice"] | null;
         };
+        NotificationPreferences: {
+            friendRequestEmails: boolean;
+            friendSends: boolean;
+        };
         PendingFriendCount: {
             /** Format: int64 */
             count: number;
@@ -3139,10 +3143,6 @@ export interface components {
         };
         /** @enum {string} */
         RopeScale: "yds" | "french";
-        SendAlertPreferences: {
-            receive: boolean;
-            shareWithFriends: boolean;
-        };
         SendsResponse: {
             areaBreadcrumbs: {
                 [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
@@ -5463,7 +5463,7 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
-    setSendAlertPreferences: {
+    setNotificationPreferences: {
         parameters: {
             query?: never;
             header?: never;
@@ -5475,8 +5475,8 @@ export interface operations {
                 "application/json": {
                     args: [
                         {
-                            receive: boolean;
-                            shareWithFriends: boolean;
+                            friendRequestEmails: boolean;
+                            friendSends: boolean;
                         }
                     ];
                 };
