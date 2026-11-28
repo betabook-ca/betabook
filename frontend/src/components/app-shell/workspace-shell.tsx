@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { useSendAlertCount } from "@/components/feed/send-alerts-provider";
 import { FriendRequestBadge } from "@/components/friends/friend-request-badge";
 import { useFriendRequestCount } from "@/components/friends/friend-requests-provider";
 import { SectionNavigation } from "@/components/ui/section-navigation";
@@ -22,12 +23,17 @@ export function WorkspaceShell({
 }) {
   const pathname = usePathname();
   const requestCount = useFriendRequestCount();
+  const sendCount = useSendAlertCount();
+  const badges: Record<string, ReactNode> =
+    area === "community"
+      ? {
+          "/feed": sendCount > 0 && <FriendRequestBadge count={sendCount} noun="new send" />,
+          "/friends": requestCount > 0 && <FriendRequestBadge count={requestCount} />,
+        }
+      : {};
   const tabs = workspaceTabs(area, userId).map((tab) => ({
     ...tab,
-    badge:
-      area === "community" && tab.href === "/friends" && requestCount > 0 ? (
-        <FriendRequestBadge count={requestCount} />
-      ) : undefined,
+    badge: badges[tab.href],
     current:
       pathname === tab.href || tab.roots.includes(pathname) || pathname.startsWith(`${tab.href}/`),
   }));

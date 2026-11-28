@@ -1,7 +1,14 @@
 import { formatCount } from "@/lib/format";
 
-export function withRequestCount(label: string, count: number) {
-  return count > 0 ? `${label}, ${formatCount(count, "pending friend request")}` : label;
+/** Names the visible badge total first, so the label contains the badge text (WCAG 2.5.3). */
+export function withRequestCount(label: string, count: number, sends = 0) {
+  const requests = formatCount(count, "pending friend request");
+  const news = formatCount(sends, "new send");
+  if (count > 0 && sends > 0) {
+    return `${label}, ${formatCount(count + sends, "update")}: ${requests} and ${news}`;
+  }
+  if (count > 0) return `${label}, ${requests}`;
+  return sends > 0 ? `${label}, ${news}` : label;
 }
 
 export function FriendRequestDot({ className = "" }: { className?: string }) {
@@ -16,11 +23,13 @@ export function FriendRequestDot({ className = "" }: { className?: string }) {
 /** `decorative` for a control whose own label already names the count (see withRequestCount). */
 export function FriendRequestBadge({
   count,
+  noun = "pending friend request",
   decorative = false,
   compact = false,
   className = "",
 }: {
   count: number | null;
+  noun?: string;
   decorative?: boolean;
   compact?: boolean;
   className?: string;
@@ -29,7 +38,7 @@ export function FriendRequestBadge({
   return (
     <span
       role={decorative ? undefined : "status"}
-      aria-label={decorative ? undefined : formatCount(count, "pending friend request")}
+      aria-label={decorative ? undefined : formatCount(count, noun)}
       aria-hidden={decorative || undefined}
       className={`inline-flex items-center justify-center rounded-full bg-accent font-semibold text-accent-foreground ${compact ? "h-4 min-w-4 px-1 text-[10px] leading-none" : "min-w-5 px-1.5 py-0.5 text-xs"} ${className}`}
     >

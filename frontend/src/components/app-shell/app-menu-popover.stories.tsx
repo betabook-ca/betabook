@@ -12,6 +12,7 @@ const meta = {
   args: {
     account: { id: "sample", name: "Alex Morgan", isAdmin: false },
     requestCount: 3,
+    sendCount: 2,
     showPrimary: false,
     isOpen: false,
     triggerRef: { current: null },

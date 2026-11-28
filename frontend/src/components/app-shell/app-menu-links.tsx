@@ -37,6 +37,7 @@ function menuClasses(sidebar: boolean, collapsed: boolean) {
 export function AppMenuLinks({
   account,
   requestCount = 0,
+  sendCount = 0,
   canInstall = false,
   collapsed = false,
   surface = "popover",
@@ -46,6 +47,7 @@ export function AppMenuLinks({
 }: {
   account: MenuAccount | null;
   requestCount?: number;
+  sendCount?: number;
   canInstall?: boolean;
   collapsed?: boolean;
   surface?: "sidebar" | "popover";
@@ -77,6 +79,7 @@ export function AppMenuLinks({
                 appearance={styles.appearance}
                 collapsed={collapsed}
                 requestCount={requestCount}
+                sendCount={sendCount}
                 onNavigate={onNavigate}
               />
             ))}

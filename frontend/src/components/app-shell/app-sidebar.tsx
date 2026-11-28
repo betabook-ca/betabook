@@ -7,6 +7,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 
 import { AppMenuLinks, type MenuAccount } from "@/components/app-shell/app-menu-links";
 import { MENU_TRIGGER_CLASS } from "@/components/app-shell/nav-link";
+import { useSendAlertCount } from "@/components/feed/send-alerts-provider";
 import { useFriendRequestCount } from "@/components/friends/friend-requests-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClientSession } from "@/hooks/use-client-session";
@@ -14,10 +15,12 @@ import { useClientSession } from "@/hooks/use-client-session";
 export function AppSidebar({ children }: { children: ReactNode }) {
   const session = useClientSession();
   const requestCount = useFriendRequestCount();
+  const sendCount = useSendAlertCount();
   return (
     <SidebarLayout
       account={session && { ...session.user, isAdmin: session.user.role === "admin" }}
       requestCount={requestCount}
+      sendCount={sendCount}
     >
       {children}
     </SidebarLayout>
@@ -28,11 +31,13 @@ export function AppSidebar({ children }: { children: ReactNode }) {
 export function SidebarLayout({
   account,
   requestCount = 0,
+  sendCount = 0,
   showToggle = true,
   children,
 }: {
   account: MenuAccount | null | undefined;
   requestCount?: number;
+  sendCount?: number;
   showToggle?: boolean;
   children: ReactNode;
 }) {
@@ -50,6 +55,7 @@ export function SidebarLayout({
           <AppMenuLinks
             account={account}
             requestCount={requestCount}
+            sendCount={sendCount}
             collapsed={collapsed}
             surface="sidebar"
           />

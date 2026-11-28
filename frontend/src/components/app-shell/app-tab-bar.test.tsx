@@ -52,3 +52,15 @@ it("names pending friend requests on the Community tab", () => {
   expect(link(html, "/feed")).toMatch(/>3</);
   expect(renderToStaticMarkup(<AppTabs account={account} />)).not.toContain("aria-label");
 });
+
+it("adds friends' new sends to the Community badge", () => {
+  const html = renderToStaticMarkup(<AppTabs account={account} requestCount={1} sendCount={2} />);
+
+  expect(link(html, "/feed")).toContain(
+    'aria-label="Community, 3 updates: 1 pending friend request and 2 new sends"',
+  );
+  expect(link(html, "/feed")).toMatch(/>3</);
+  expect(
+    link(renderToStaticMarkup(<AppTabs account={account} sendCount={1} />), "/feed"),
+  ).toContain('aria-label="Community, 1 new send"');
+});

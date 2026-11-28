@@ -1,9 +1,12 @@
+import { useEffect } from "react";
 import { useSearchParams } from "react-router";
 
 import { CurrentPageAuthCallout } from "@/components/auth/current-page-auth-callout";
 import { FeedActivityNav } from "@/components/feed/feed-activity-nav";
 import { FeedList } from "@/components/feed/feed-list";
+import { useSendAlerts } from "@/components/feed/send-alerts-provider";
 import { parseFeedView } from "@/lib/feed";
+import { markNotificationsRead } from "@/spa/lib/actions-client";
 import { fetchApi } from "@/spa/lib/api";
 import { useRouter } from "@/spa/lib/navigation";
 import { useRetainedPage } from "@/spa/lib/use-retained-page";
@@ -23,6 +26,16 @@ export default function FeedRoute({ viewerId }: { viewerId: string | null }) {
       page: await fetchApi("/api/feed", { query: { view }, signal, sessionEvents: true }),
     }),
   });
+  const { userId, count, refresh } = useSendAlerts();
+  const loaded = Boolean(data);
+  const unread = Boolean(viewerId && userId === viewerId && count);
+  useEffect(() => {
+    if (!loaded || !unread) return;
+    void markNotificationsRead().then(
+      () => refresh(),
+      () => {},
+    );
+  }, [loaded, unread, refresh]);
   if (!viewerId) return <CurrentPageAuthCallout />;
   return (
     <FeedList

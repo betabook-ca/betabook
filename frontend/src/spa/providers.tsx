@@ -3,6 +3,7 @@
 import { useTheme } from "@heroui/react";
 import { RouterProvider } from "react-aria-components";
 
+import { SendAlertsProvider } from "@/components/feed/send-alerts-provider";
 import { FriendRequestsProvider } from "@/components/friends/friend-requests-provider";
 import { useRouter } from "@/spa/lib/navigation";
 
@@ -15,7 +16,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useTheme("system");
   return (
     <RouterProvider navigate={router.push}>
-      <FriendRequestsProvider>{children}</FriendRequestsProvider>
+      <FriendRequestsProvider>
+        <SendAlertsProvider>{children}</SendAlertsProvider>
+      </FriendRequestsProvider>
     </RouterProvider>
   );
 }
