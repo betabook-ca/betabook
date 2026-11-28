@@ -74,6 +74,12 @@ function pick(count: number) {
   fireEvent.change(screen.getByTestId("journal-photo-input"), { target: { files } });
 }
 
+/** A refused save shows its alert a moment before the form stops being
+ * pending, and a disabled form ignores clicks. */
+async function formIdle() {
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save entry" })).toBeEnabled());
+}
+
 function photoFields(form: FormData) {
   return Array.from(form.entries()).filter(([key]) => key === "photo" || key === "photosChanged");
 }
@@ -149,6 +155,7 @@ it("keeps a refused photo on its thumbnail and blocks Save until it is retried o
     "1 photo didn't upload. Retry it or remove it.",
   );
   expect(onSave).not.toHaveBeenCalled();
+  await formIdle();
 
   await user.click(retry);
   await waitFor(() => expect(screen.getByRole("img", { name: "Photo 1" })).toBeInTheDocument());
@@ -176,6 +183,7 @@ it("uploads a photo again when a save finds it expired", async () => {
     "A photo had expired and is uploading again. Save once it finishes.",
   );
   await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+  await formIdle();
 
   await user.click(screen.getByRole("button", { name: "Save entry" }));
   await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
