@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import type { ActionResult } from "@/lib/action-result";
 import { saveTripNotes } from "@/spa/lib/actions-client";
@@ -28,9 +28,24 @@ function Example({ notes = STORED, canEdit = true }: { notes?: string | null; ca
 }
 
 const editor = () => screen.getByRole("dialog", { name: "Edit trip notes" });
-const field = () => within(editor()).getByRole("textbox", { name: /trip notes/i });
+const field = () => within(editor()).findByRole("textbox", { name: /trip notes/i });
 const closed = () => waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
+// ProseMirror measures the caret when typing, which jsdom does not lay out.
+beforeAll(() => {
+  Object.defineProperty(Range.prototype, "getClientRects", {
+    configurable: true,
+    value: () => [],
+  });
+  Object.defineProperty(Range.prototype, "getBoundingClientRect", {
+    configurable: true,
+    value: () => new DOMRect(),
+  });
+});
+afterAll(() => {
+  Reflect.deleteProperty(Range.prototype, "getClientRects");
+  Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
+});
 afterEach(() => vi.unstubAllGlobals());
 
 beforeEach(() => {
@@ -39,7 +54,7 @@ beforeEach(() => {
   refresh.mockReset();
 });
 
-it("renders the notes and opens the editor with the Markdown source", async () => {
+it("renders the notes and opens the editor with formatted notes", async () => {
   const user = userEvent.setup();
   render(<Example />);
 
@@ -48,7 +63,8 @@ it("renders the notes and opens the editor with the Markdown source", async () =
 
   await user.click(screen.getByRole("button", { name: "Edit trip notes" }));
 
-  expect(field()).toHaveValue(STORED);
+  expect(within(await field()).getByRole("heading", { name: "Day one" })).toBeInTheDocument();
+  expect(within(await field()).getByText("Sent").tagName).toBe("STRONG");
   expect(screen.getByText("Rendered on the server.")).toBeInTheDocument();
 });
 
@@ -107,7 +123,7 @@ it("offers to write notes when a trip has none", async () => {
   expect(screen.queryByText(/how it went/i)).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Write trip notes" }));
-  expect(field()).toHaveValue("");
+  expect(await field()).toHaveAttribute("contenteditable", "true");
 });
 
 it("labels the field with no extra hint", async () => {
@@ -116,21 +132,24 @@ it("labels the field with no extra hint", async () => {
 
   await user.click(screen.getByRole("button", { name: "Edit trip notes" }));
 
-  expect(field()).toBeInTheDocument();
+  expect(await field()).toBeInTheDocument();
   expect(within(editor()).queryByRole("button", { name: /^About/ })).not.toBeInTheDocument();
   expect(editor()).not.toHaveTextContent(/friends can read/i);
 });
 
-it("saves the draft and closes the editor", async () => {
+it("saves visual formatting as Markdown and closes the editor", async () => {
   const user = userEvent.setup();
   render(<Example notes={null} />);
 
   await user.click(screen.getByRole("button", { name: "Write trip notes" }));
-  await user.type(field(), "Camped at the Pit.");
+  const textbox = await field();
+  await user.click(within(editor()).getByRole("button", { name: "Heading" }));
+  await waitFor(() => expect(textbox).toHaveFocus());
+  await user.keyboard("Camped at the Pit.");
   await user.click(within(editor()).getByRole("button", { name: "Save notes" }));
 
   await waitFor(() =>
-    expect(saveTripNotes).toHaveBeenCalledExactlyOnceWith(TRIP, "Camped at the Pit."),
+    expect(saveTripNotes).toHaveBeenCalledExactlyOnceWith(TRIP, "## Camped at the Pit."),
   );
   await closed();
   expect(refresh).not.toHaveBeenCalled();
@@ -142,11 +161,16 @@ it("keeps the draft and shows the error when saving fails", async () => {
   render(<Example />);
 
   await user.click(screen.getByRole("button", { name: "Edit trip notes" }));
-  await user.type(field(), " More.");
+  const textbox = await field();
+  textbox.focus();
+  const selection = window.getSelection();
+  selection?.selectAllChildren(textbox.querySelector("p")!);
+  selection?.collapseToEnd();
+  await user.keyboard(" More.");
   await user.click(within(editor()).getByRole("button", { name: "Save notes" }));
 
   expect(await within(editor()).findByRole("alert")).toHaveTextContent("Those notes are too long.");
-  expect(field()).toHaveValue(`${STORED} More.`);
+  expect(await field()).toHaveTextContent("the project. More.");
   expect(refresh).not.toHaveBeenCalled();
 });
 
@@ -176,45 +200,26 @@ it("discards the draft on cancel", async () => {
   render(<Example />);
 
   await user.click(screen.getByRole("button", { name: "Edit trip notes" }));
-  await user.type(field(), " Never mind.");
+  (await field()).focus();
+  await user.keyboard(" Never mind.");
   await user.click(within(editor()).getByRole("button", { name: "Cancel" }));
   await closed();
 
   expect(saveTripNotes).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Edit trip notes" }));
-  expect(field()).toHaveValue(STORED);
+  expect(within(await field()).getByText("Sent")).toBeInTheDocument();
+  expect(await field()).not.toHaveTextContent("Never mind.");
 });
 
-it("previews the draft in place of the field", async () => {
+it("preserves source that the visual editor cannot round-trip", async () => {
   const user = userEvent.setup();
-  render(<Example />);
+  const source = "![Topo](https://example.com/topo.jpg)";
+  render(<Example notes={source} />);
 
   await user.click(screen.getByRole("button", { name: "Edit trip notes" }));
-  await user.click(within(editor()).getByRole("button", { name: "Preview" }));
-
-  const preview = within(editor()).getByRole("region", { name: "Trip notes preview" });
-  expect(await within(preview).findByRole("heading", { name: "Day one" })).toBeInTheDocument();
-  expect(within(preview).getByText("Sent").tagName).toBe("STRONG");
-  expect(within(editor()).queryByRole("textbox")).not.toBeInTheDocument();
-
-  await user.click(within(editor()).getByRole("button", { name: "Edit" }));
-  expect(screen.queryByRole("region", { name: "Trip notes preview" })).not.toBeInTheDocument();
-  expect(field()).toHaveValue(STORED);
-});
-
-it("keeps the draft after previewing", async () => {
-  const user = userEvent.setup();
-  render(<Example notes={null} />);
-
-  await user.click(screen.getByRole("button", { name: "Write trip notes" }));
-  await user.type(field(), "Camped at the Pit.");
-  await user.click(within(editor()).getByRole("button", { name: "Preview" }));
-  const preview = within(editor()).getByRole("region", { name: "Trip notes preview" });
-  expect(await within(preview).findByText("Camped at the Pit.")).toBeInTheDocument();
-
-  await user.click(within(editor()).getByRole("button", { name: "Edit" }));
-  await user.type(field(), " Showers in town.");
-  expect(field()).toHaveValue("Camped at the Pit. Showers in town.");
+  expect(await field()).toHaveValue(source);
+  await user.click(within(editor()).getByRole("button", { name: "Save notes" }));
+  await waitFor(() => expect(saveTripNotes).toHaveBeenCalledExactlyOnceWith(TRIP, source));
 });
 
 it("opens as a modal on desktop", async () => {

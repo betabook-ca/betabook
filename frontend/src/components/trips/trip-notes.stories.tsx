@@ -8,14 +8,16 @@ import { TRIP_NOTES } from "@/stories/fixtures/trips";
 
 import { TripNotes } from "./trip-notes";
 
+const notes = TRIP_NOTES.replace("Bring more tape", "<u>Bring more tape</u>");
+
 const meta = {
   title: "Components/Trips/Trip notes",
   component: TripNotes,
   args: {
     tripId: 2,
-    notes: TRIP_NOTES,
+    notes,
     canEdit: true,
-    children: <Markdown>{TRIP_NOTES}</Markdown>,
+    children: <Markdown tripUnderline>{notes}</Markdown>,
   },
   decorators: [
     (Story) => (
@@ -43,15 +45,8 @@ async function openEditor(canvasElement: HTMLElement) {
 
 export const Editing: Story = {
   play: async ({ canvasElement }) => {
-    await openEditor(canvasElement);
-  },
-};
-
-export const Previewing: Story = {
-  play: async ({ canvasElement }) => {
     const editor = await openEditor(canvasElement);
-    await userEvent.click(editor.getByRole("button", { name: "Preview" }));
-    await editor.findByRole("heading", { name: "Highlights" });
+    await editor.findByRole("button", { name: "Bold" });
   },
 };
 

@@ -128,18 +128,62 @@ const COMPONENTS: Record<HeadingLevel, Components> = {
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 
-/** The only renderer for user-written text. Raw HTML stays escaped and images
- * become links. Never add `rehype-raw`. */
+type MarkdownNode = {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+  tagName?: string;
+  properties?: Record<string, unknown>;
+};
+
+/** Constructs underline elements from exact, balanced inline markers. All
+ * other raw nodes still go through ReactMarkdown's escaping path. */
+function rehypeTripUnderline() {
+  function transform(node: MarkdownNode) {
+    if (!node.children) return;
+    const groups: MarkdownNode[][] = [[]];
+    for (const child of node.children) {
+      const current = groups[groups.length - 1];
+      if (child.type === "raw" && child.value === "<u>") {
+        groups.push([]);
+      } else if (child.type === "raw" && child.value === "</u>" && groups.length > 1) {
+        groups.pop();
+        groups[groups.length - 1].push({
+          type: "element",
+          tagName: "u",
+          properties: {},
+          children: current,
+        });
+      } else {
+        transform(child);
+        current.push(child);
+      }
+    }
+    while (groups.length > 1) {
+      const unclosed = groups.pop() ?? [];
+      groups[groups.length - 1].push({ type: "raw", value: "<u>" }, ...unclosed);
+    }
+    node.children = groups[0];
+  }
+  return transform;
+}
+
+const TRIP_REHYPE_PLUGINS = [rehypeTripUnderline];
+
+/** Renders user-written Markdown. Images become links, and raw HTML stays
+ * escaped except for the exact paired underline markers in trip notes. */
 export function Markdown({
   children,
   headingLevel = 3,
   className,
+  tripUnderline = false,
 }: {
   children: string;
   /** Heading level to use for `#`, so headings nest under the page's own
    * heading. */
   headingLevel?: HeadingLevel;
   className?: string;
+  tripUnderline?: boolean;
 }) {
   return (
     // Uses block layout instead of a flex column, so text can wrap around a
@@ -147,6 +191,7 @@ export function Markdown({
     <div className={clsx("space-y-3 text-sm leading-relaxed break-words", className)}>
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={tripUnderline ? TRIP_REHYPE_PLUGINS : undefined}
         components={COMPONENTS[headingLevel]}
         urlTransform={linkUrl}
       >

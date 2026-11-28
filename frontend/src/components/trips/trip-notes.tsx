@@ -1,12 +1,10 @@
 "use client";
 
-import { Button, Label, TextArea, TextField, useOverlayState } from "@heroui/react";
-import { clsx } from "clsx";
+import { Button, useOverlayState } from "@heroui/react";
 import { Pencil } from "lucide-react";
 import { lazy, Suspense, useState, useTransition, type ReactNode } from "react";
 
 import { cardClass } from "@/components/ui/card";
-import { FieldFeedback, FieldHeader } from "@/components/ui/field-support";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { DialogActions, ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,13 +12,7 @@ import { SectionHeading } from "@/components/ui/typography";
 import { MAX_TRIP_NOTES } from "@/lib/trips";
 import { saveTripNotes } from "@/spa/lib/actions-client";
 
-// Loaded on demand. Notes are rendered on the server, so the Markdown parser is
-// only downloaded when someone previews a draft.
-const MarkdownPreview = lazy(() =>
-  import("@/components/ui/markdown").then(({ Markdown: defaultExport }) => ({
-    default: defaultExport,
-  })),
-);
+const TripNotesEditor = lazy(() => import("./trip-notes-editor"));
 
 /** Same line length as the journal, at the notes' text size. */
 const MEASURE_CLASS = "max-w-[65ch] text-sm";
@@ -43,19 +35,19 @@ export function TripNotes({
 }) {
   const editor = useOverlayState();
   const [draft, setDraft] = useState("");
-  const [previewing, setPreviewing] = useState(false);
+  const [initial, setInitial] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   function startEditing() {
     setDraft(notes ?? "");
-    setPreviewing(false);
+    setInitial(notes ?? "");
     setError(null);
     editor.open();
   }
 
   function handleSave() {
-    if (pending || tripId === undefined) return;
+    if (pending || draft.length > MAX_TRIP_NOTES || tripId === undefined) return;
     setError(null);
     startTransition(async () => {
       const result = await saveTripNotes(tripId, draft);
@@ -106,79 +98,34 @@ export function TripNotes({
           title="Edit trip notes"
           size="lg"
           presentation="fullscreen"
+          mobileActionHeaderTitle="Trip notes"
           isPending={pending}
           footer={
-            <DialogActions
-              leading={
-                <Button
-                  variant="ghost"
-                  isDisabled={pending}
-                  onPress={() => setPreviewing((wasPreviewing) => !wasPreviewing)}
-                >
-                  {previewing ? "Edit" : "Preview"}
-                </Button>
-              }
-            >
+            <DialogActions>
               <Button variant="ghost" isDisabled={pending} onPress={editor.close}>
                 Cancel
               </Button>
-              <Button isDisabled={pending} onPress={handleSave}>
-                Save notes
+              <Button
+                aria-label="Save notes"
+                isDisabled={pending || draft.length > MAX_TRIP_NOTES}
+                onPress={handleSave}
+              >
+                <span>
+                  Save<span className="max-md:hidden"> notes</span>
+                </span>
               </Button>
             </DialogActions>
           }
         >
-          <div className="flex flex-col gap-3">
-            {/* The preview is layered over the field instead of replacing it, so
-             * the dialog keeps its height and the toggle button doesn't move. */}
-            <div className="relative">
-              <div
-                aria-hidden={previewing || undefined}
-                className={clsx(previewing && "invisible")}
-              >
-                <TextField
-                  className="w-full"
-                  value={draft}
-                  onChange={setDraft}
-                  maxLength={MAX_TRIP_NOTES}
-                  isDisabled={pending}
-                >
-                  <FieldHeader
-                    usage={{ used: draft.length, limit: MAX_TRIP_NOTES, unit: "characters" }}
-                  >
-                    <Label>Trip notes</Label>
-                  </FieldHeader>
-                  <TextArea
-                    rows={14}
-                    placeholder="Plans, conditions, highlights, what to come back for…"
-                  />
-                  <FieldFeedback helper="Format with **bold**, *italic*, # headings and - lists. Links you paste become clickable." />
-                </TextField>
-              </div>
-              {/* The scroll region needs a tab stop so keyboard users can scroll the preview. */}
-              {/* oxlint-disable jsx-a11y/no-noninteractive-tabindex */}
-              {previewing && (
-                <div
-                  role="region"
-                  aria-label="Trip notes preview"
-                  tabIndex={0}
-                  // The dialog body uses muted text. Use the normal text color,
-                  // as on the page.
-                  className={`absolute inset-0 overflow-y-auto text-foreground focus-visible:status-focused ${cardClass("fluid", "bordered")}`}
-                >
-                  <div className={MEASURE_CLASS}>
-                    {draft.trim() ? (
-                      <Suspense fallback={<Skeleton className="h-24 w-full" />}>
-                        <MarkdownPreview>{draft}</MarkdownPreview>
-                      </Suspense>
-                    ) : (
-                      <p className="text-muted">Nothing to preview yet.</p>
-                    )}
-                  </div>
-                </div>
-              )}
-              {/* oxlint-enable jsx-a11y/no-noninteractive-tabindex */}
-            </div>
+          <div className="flex flex-col gap-3 max-md:h-full max-md:min-h-0">
+            <Suspense fallback={<Skeleton className="h-64 w-full" />}>
+              <TripNotesEditor
+                initial={initial}
+                draft={draft}
+                onChange={setDraft}
+                pending={pending}
+              />
+            </Suspense>
             {error && <InlineAlert>{error}</InlineAlert>}
           </div>
         </ResponsiveDialog>
