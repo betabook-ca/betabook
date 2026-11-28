@@ -71,6 +71,7 @@ export function TourExperience({
   const redirect = useEffectEvent((path: string) => router.replace(path));
 
   useEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent -- redirects a step this tour version no longer has.
     if (index < 0 && PRODUCT_TOUR_STEPS[tour.id].some((step) => pathname.endsWith(`/${step.id}`))) {
       redirect(firstPath);
     }

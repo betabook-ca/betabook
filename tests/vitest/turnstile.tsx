@@ -20,6 +20,7 @@ export default function ReadyScript({
   onError?: (error: Error) => void;
 }) {
   useEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-data-to-parent -- stands in for the script loader, which reports its load result to the caller.
     if (turnstileScript.blocked) onError?.(new Error("blocked"));
     else onReady?.();
   }, [onReady, onError]);

@@ -9,6 +9,7 @@ export function useChartWidth() {
     const element = ref.current;
     if (!element) return;
     const measure = () => setWidth(Math.max(240, element.clientWidth));
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-external-store-subscription -- the measured element exists only after commit.
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);

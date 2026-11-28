@@ -1,3 +1,4 @@
+import reactYouMightNotNeedAnEffect from "eslint-plugin-react-you-might-not-need-an-effect";
 import { defineConfig } from "oxlint";
 
 export default defineConfig({
@@ -13,7 +14,7 @@ export default defineConfig({
     "promise",
     "node",
   ],
-  jsPlugins: ["oxlint-tailwindcss"],
+  jsPlugins: ["oxlint-tailwindcss", "eslint-plugin-react-you-might-not-need-an-effect"],
   categories: {
     // Automatically enforces correctness, performance, and suspicious bug-prevention rules.
     correctness: "error",
@@ -104,6 +105,12 @@ export default defineConfig({
     "react/static-components": "error",
     "react/unsupported-syntax": "error",
     "react/use-memo": "error",
+
+    // Effects that derive state, chain updates or relay data to a parent (react.dev/learn/you-might-not-need-an-effect).
+    ...reactYouMightNotNeedAnEffect.configs.strict.rules,
+    // Flags any effect that reacts to a prop or state change, including the
+    // DOM, widget and router synchronization that effects exist for.
+    "react-you-might-not-need-an-effect/no-event-handler": "off",
 
     // --- Rules intentionally disabled globally ---
 

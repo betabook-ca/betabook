@@ -14,6 +14,7 @@ export function KayaImportProgress({ progress }: { progress: ImportProgress }) {
   useEffect(() => {
     if (retryAt === undefined) return;
     const tick = () => setNow(Date.now());
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-external-store-subscription, react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- a countdown clock that only runs while a retry is scheduled.
     tick();
     const interval = setInterval(tick, 1_000);
     return () => clearInterval(interval);
