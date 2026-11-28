@@ -149,6 +149,61 @@ export async function testJournalPhotos({
   const strangerBody = await asStranger.text();
   assert.doesNotMatch(strangerBody, /cloudflarestorage/, "no URL reaches a reader without access");
 
+  await db
+    .prepare("UPDATE user SET send_comment_visibility = 'friends' WHERE id = 'photo-owner'")
+    .run();
+  const area = required(
+    await db
+      .prepare("INSERT INTO areas(name) VALUES ('Photo crag') RETURNING id")
+      .first<number>("id"),
+  );
+  const climbId = required(
+    await db
+      .prepare(
+        "INSERT INTO climbs(area_id,name,type,grade) VALUES(?,'Photo problem','boulder',4) RETURNING id",
+      )
+      .bind(area)
+      .first<number>("id"),
+  );
+  const sendPhoto = await upload(owner);
+  assert.ok(sendPhoto.ok);
+  assert.deepEqual(
+    await postAction(server, owner, "createJournalEntry", {
+      __formData: [
+        ["kind", "session"],
+        ["climbId", String(climbId)],
+        ["sent", "on"],
+        ["suggestedGrade", "4"],
+        ["ascentStyle", "redpoint"],
+        ["entryDate", "2025-02-04"],
+        ["photosChanged", "true"],
+        ["photo", String(sendPhoto.value.id)],
+      ],
+    }),
+    { ok: true },
+  );
+  const sendPhotoKey = objectKey(sendPhoto.value.url);
+  const read = (path: string, cookie: string) => server.fetch(path, { headers: { cookie } });
+  const climbSends = (cookie: string) => read(`/api/climbs/${climbId}/sends`, cookie);
+  const climbPage = (cookie: string) => read(`/api/pages/climbs/${climbId}`, cookie);
+  const userSends = (cookie: string) => read("/api/users/photo-owner/sends", cookie);
+  const signedKeys = (sends: { photos: { url: string }[] }[]) =>
+    sends.flatMap((send) => send.photos.map((photo) => objectKey(photo.url)));
+
+  const listed = await apiJson(await climbSends(friend), "/api/climbs/{id}/sends");
+  assert.deepEqual(signedKeys(listed.sends), [sendPhotoKey], "a climb's send list signs photos");
+  const page = await apiJson(await climbPage(friend), "/api/pages/climbs/{id}");
+  assert.deepEqual(signedKeys(page.sendsPage.sends), [sendPhotoKey]);
+  const tab = await apiJson(await userSends(friend), "/api/users/{id}/sends");
+  assert.deepEqual(signedKeys(tab.sends), [sendPhotoKey], "the Sends tab signs photos");
+  for (const response of [
+    await climbSends(stranger),
+    await climbPage(stranger),
+    await userSends(stranger),
+  ]) {
+    assert.doesNotMatch(await response.text(), /cloudflarestorage/);
+  }
+
   const key = objectKey(first.value.url);
   assert.ok(await bucket.head(key));
   assert.deepEqual(await postAction(server, owner, "deleteJournalEntry", saved.id), { ok: true });

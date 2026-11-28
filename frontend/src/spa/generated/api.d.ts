@@ -2395,6 +2395,8 @@ export interface components {
             gradeFeel: components["schemas"]["GradeFeel"];
             /** Format: int64 */
             id: number;
+            /** @description The ascent entry's photos. Empty on anonymized rows. */
+            photos: components["schemas"]["JournalPhoto"][];
             /** Format: int64 */
             rating: number | null;
             /** Format: int64 */
@@ -3472,6 +3474,8 @@ export interface components {
             gradeFeel: components["schemas"]["GradeFeel"];
             /** Format: int64 */
             id: number;
+            /** @description The ascent entry's photos. Share links, trips and the export carry none. */
+            photos: components["schemas"]["JournalPhoto"][];
             /** Format: int64 */
             rating: number | null;
             /** Format: int64 */

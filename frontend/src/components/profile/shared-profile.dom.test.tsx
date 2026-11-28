@@ -24,6 +24,7 @@ function send(id: number, climbName: string, comment: string | null = null): Use
     gradeFeel: "solid",
     comment,
     videos: null,
+    photos: [],
   };
 }
 

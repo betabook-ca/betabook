@@ -22,6 +22,7 @@ function send(name: string, id: number) {
     gradeFeel: "solid",
     comment: null,
     videos: null,
+    photos: [],
   };
 }
 

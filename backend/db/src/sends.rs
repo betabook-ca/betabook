@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use betabook_domain::grades::{ClimbType, GradePreferences, format_grade};
 use betabook_domain::public_catalog::MAX_RATING;
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::content_access::{opt_text, send_comment_visible_sql};
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::fts::{clamp_page_size, discipline_grade_conditions, to_fts_prefix_query};
+use crate::journal_photos::{JournalPhoto, visible_photos};
 use crate::member_catalog::{area_id_condition, area_name_condition};
 use crate::social::get_climb_send_stats;
 
@@ -120,6 +121,8 @@ pub struct ClimbSendRow {
     )]
     pub grade_feel: String,
     pub videos: Option<Vec<String>>,
+    /// The ascent entry's photos. Empty on anonymized rows.
+    pub photos: Vec<JournalPhoto>,
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -184,6 +187,8 @@ pub struct UserSendRow {
     pub grade_feel: String,
     pub comment: Option<String>,
     pub videos: Option<Vec<String>>,
+    /// The ascent entry's photos. Share links, trips and the export carry none.
+    pub photos: Vec<JournalPhoto>,
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -347,7 +352,7 @@ pub async fn get_sends_for_climb<D: DbExecutor>(
 
     let rows = db.query_all(&sql, &params).await?;
     let has_more = rows.len() > limit;
-    let sends = rows
+    let mut sends = rows
         .into_iter()
         .take(limit)
         .map(|row| {
@@ -364,11 +369,36 @@ pub async fn get_sends_for_climb<D: DbExecutor>(
                 suggested_grade: row.get_opt_i64("suggestedGrade")?,
                 grade_feel: row.get_string("gradeFeel")?,
                 videos,
+                photos: Vec::new(),
             })
         })
         .collect::<Result<Vec<_>, DbError>>()?;
+    let ascents = sends
+        .iter()
+        .filter_map(|s| Some((s.user_id.clone()?, climb_id)))
+        .collect();
+    let mut photos = ascent_photos(db, viewer_id, ascents).await?;
+    for send in &mut sends {
+        if let Some(user_id) = send.user_id.clone() {
+            send.photos = photos.remove(&(user_id, climb_id)).unwrap_or_default();
+        }
+    }
 
     Ok(ClimbSendsPage { sends, has_more })
+}
+
+/// No viewer means a share link, whose consent copy doesn't cover photos.
+async fn ascent_photos<D: DbExecutor>(
+    db: &D,
+    viewer_id: Option<&str>,
+    ascents: Vec<(String, i64)>,
+) -> Result<HashMap<(String, i64), Vec<JournalPhoto>>, DbError> {
+    let Some(viewer) = viewer_id else {
+        return Ok(HashMap::new());
+    };
+    Ok(visible_photos(db, Some(viewer), &[], &ascents)
+        .await?
+        .by_ascent)
 }
 
 pub async fn get_climb_send_summary<D: DbExecutor>(
@@ -505,6 +535,7 @@ pub(crate) fn row_to_user_send(row: &crate::executor::DbRow) -> Result<UserSendR
         grade_feel: row.get_string("gradeFeel")?,
         comment: row.get_opt_string("comment")?,
         videos,
+        photos: Vec::new(),
     })
 }
 
@@ -607,11 +638,21 @@ pub async fn get_sends_for_user_page<D: DbExecutor>(
 
     let rows = db.query_all(&sql, &params).await?;
     let has_more = rows.len() > limit;
-    let sends = rows
+    let mut sends = rows
         .iter()
         .take(limit)
         .map(row_to_user_send)
         .collect::<Result<Vec<_>, DbError>>()?;
+    let ascents = sends
+        .iter()
+        .map(|s| (user_id.to_string(), s.climb_id))
+        .collect();
+    let mut photos = ascent_photos(db, viewer_id, ascents).await?;
+    for send in &mut sends {
+        send.photos = photos
+            .remove(&(user_id.to_string(), send.climb_id))
+            .unwrap_or_default();
+    }
     Ok(UserSendsPage { sends, has_more })
 }
 

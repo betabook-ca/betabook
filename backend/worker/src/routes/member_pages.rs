@@ -385,7 +385,7 @@ pub async fn climb_sends_api(
             json!({ "sends": [], "hasMore": false }),
         ));
     };
-    let page = get_sends_for_climb(
+    let mut page = get_sends_for_climb(
         state.db(),
         climb.id,
         offset,
@@ -393,6 +393,7 @@ pub async fn climb_sends_api(
         Some(&session.user.id),
     )
     .await?;
+    super::journal_photos::sign_climb_sends(&state, &mut page.sends);
     let has_more = page.has_more && offset + CLIMB_SENDS_PAGE_SIZE <= MAX_PAGINATION_OFFSET;
     Ok(no_store_json(
         StatusCode::OK,
@@ -447,7 +448,7 @@ pub async fn user_sends_api(
         ));
     };
     let filter = parse_user_sends_filter(raw_query);
-    let page = get_sends_for_user_page(
+    let mut page = get_sends_for_user_page(
         state.db(),
         &user_id,
         &filter,
@@ -456,6 +457,7 @@ pub async fn user_sends_api(
         Some(&session.user.id),
     )
     .await?;
+    super::journal_photos::sign_user_sends(&state, &mut page.sends);
     let area_ids: Vec<i64> = page.sends.iter().map(|s| s.area_id).collect();
     let area_breadcrumbs = get_area_breadcrumbs(state.db(), &area_ids, 2).await?;
     let has_more = page.has_more && offset + USER_SENDS_PAGE_SIZE <= MAX_PAGINATION_OFFSET;
@@ -823,7 +825,7 @@ async fn load_sends_view_data(
 ) -> Result<SendsView, ApiError> {
     let filter = parse_user_sends_filter(raw_query);
     let has_sends = has_user_sends(state.db(), owner_id).await?;
-    let first_page = get_sends_for_user_page(
+    let mut first_page = get_sends_for_user_page(
         state.db(),
         owner_id,
         &filter,
@@ -832,6 +834,7 @@ async fn load_sends_view_data(
         Some(viewer_id),
     )
     .await?;
+    super::journal_photos::sign_user_sends(state, &mut first_page.sends);
     let tags = get_user_hashtags(state.db(), owner_id, Some(viewer_id), true, false).await?;
     let area_ids: Vec<i64> = first_page.sends.iter().map(|s| s.area_id).collect();
     let area_breadcrumbs = get_area_breadcrumbs(state.db(), &area_ids, 2).await?;
@@ -1139,7 +1142,7 @@ pub async fn climb_page_loader(
     .await?;
     super::journal_photos::sign_entries(&state, &mut journal_entries);
     let videos = get_climb_videos(state.db(), climb.id, Some(viewer_id), CLIMB_VIDEO_LIMIT).await?;
-    let sends_page = get_sends_for_climb(
+    let mut sends_page = get_sends_for_climb(
         state.db(),
         climb.id,
         0,
@@ -1147,6 +1150,7 @@ pub async fn climb_page_loader(
         Some(viewer_id),
     )
     .await?;
+    super::journal_photos::sign_climb_sends(&state, &mut sends_page.sends);
 
     Ok(no_store_json(
         StatusCode::OK,

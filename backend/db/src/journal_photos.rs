@@ -304,9 +304,11 @@ pub struct VisiblePhotos {
     pub by_ascent: HashMap<(String, i64), Vec<JournalPhoto>>,
 }
 
-/// Only for entries the caller's own read already showed the viewer. The
-/// commentary audience check lives in this statement rather than the feed's,
-/// which is near D1's subquery limit.
+/// Only for entries, or sends' ascents, whose note the caller's own read
+/// already showed the viewer. The commentary audience check lives in this
+/// statement rather than the feed's, which is near D1's subquery limit. Each
+/// branch starts from its id list so photos are found by index, never by
+/// scanning `journal_photos`; UNION drops a photo both branches find.
 pub async fn visible_photos<D: DbExecutor>(
     db: &D,
     viewer_id: Option<&str>,
@@ -317,21 +319,27 @@ pub async fn visible_photos<D: DbExecutor>(
     if entry_ids.is_empty() && ascents.is_empty() {
         return Ok(out);
     }
-    let mut params = vec![
-        DbParam::Text(serde_json::to_string(entry_ids)?),
-        DbParam::Text(serde_json::to_string(ascents)?),
-    ];
-    let vis = send_comment_visible_sql(viewer_id, "j.user_id", &mut params);
+    let columns = "p.entry_id AS entryId, j.user_id AS userId, j.climb_id AS climbId,
+           j.is_ascent AS isAscent, p.id AS id, p.width AS width, p.height AS height,
+           p.object_key AS objectKey";
+    let mut params = vec![DbParam::Text(serde_json::to_string(entry_ids)?)];
+    let entry_vis = send_comment_visible_sql(viewer_id, "j.user_id", &mut params);
+    params.push(DbParam::Text(serde_json::to_string(ascents)?));
+    let ascent_vis = send_comment_visible_sql(viewer_id, "j.user_id", &mut params);
     let sql = format!(
-        "SELECT p.entry_id AS entryId, j.user_id AS userId, j.climb_id AS climbId,
-           j.is_ascent AS isAscent, p.id, p.width, p.height, p.object_key AS objectKey
-         FROM journal_photos p JOIN journal_entries j ON j.id = p.entry_id
-         WHERE (j.id IN (SELECT value FROM json_each(?1))
-             OR (j.is_ascent = 1 AND EXISTS (
-               SELECT 1 FROM json_each(?2) pair
-               WHERE pair.value->>0 = j.user_id AND pair.value->>1 = j.climb_id)))
-           AND (j.is_send_comment = 0 OR {vis})
-         ORDER BY p.entry_id, p.id"
+        "SELECT {columns}
+         FROM json_each(?) listed
+         JOIN journal_entries j ON j.id = listed.value
+         JOIN journal_photos p ON p.entry_id = j.id
+         WHERE j.is_send_comment = 0 OR {entry_vis}
+         UNION
+         SELECT {columns}
+         FROM json_each(?) pair
+         JOIN journal_entries j ON j.user_id = pair.value->>0
+           AND j.climb_id = pair.value->>1 AND j.is_ascent = 1
+         JOIN journal_photos p ON p.entry_id = j.id
+         WHERE j.is_send_comment = 0 OR {ascent_vis}
+         ORDER BY entryId, id"
     );
     for row in db.query_all(&sql, &params).await? {
         let photo = JournalPhoto {

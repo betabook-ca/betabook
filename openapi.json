@@ -655,6 +655,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "photos": {
+            "description": "The ascent entry's photos. Empty on anonymized rows.",
+            "items": {
+              "$ref": "#/components/schemas/JournalPhoto"
+            },
+            "type": "array"
+          },
           "rating": {
             "format": "int64",
             "type": [
@@ -708,7 +715,8 @@
           "rating",
           "suggestedGrade",
           "gradeFeel",
-          "videos"
+          "videos",
+          "photos"
         ],
         "type": "object"
       },
@@ -5304,6 +5312,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "photos": {
+            "description": "The ascent entry's photos. Share links, trips and the export carry none.",
+            "items": {
+              "$ref": "#/components/schemas/JournalPhoto"
+            },
+            "type": "array"
+          },
           "rating": {
             "format": "int64",
             "type": [
@@ -5342,7 +5357,8 @@
           "suggestedGrade",
           "gradeFeel",
           "comment",
-          "videos"
+          "videos",
+          "photos"
         ],
         "type": "object"
       },

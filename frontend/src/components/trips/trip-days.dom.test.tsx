@@ -28,6 +28,7 @@ const SEND: UserSendRow = {
   gradeFeel: "solid",
   comment: null,
   videos: null,
+  photos: [],
 };
 
 function entry(id: number, props: Partial<JournalEntry> & { entryDate: string }): JournalEntry {
