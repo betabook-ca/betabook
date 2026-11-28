@@ -5,3 +5,6 @@
 # Browsers check for a new service worker on navigation; never serve a stale one.
 /sw.js
   Cache-Control: no-cache
+
+/build-id.txt
+  Cache-Control: no-store

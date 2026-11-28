@@ -191,6 +191,10 @@ async fn catalog_response(
 
 fn entry_response(html: String) -> Response {
     let mut response = html_response(StatusCode::OK, html);
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        http::HeaderValue::from_static("no-cache"),
+    );
     response
         .headers_mut()
         .insert(header::VARY, http::HeaderValue::from_static("Cookie"));

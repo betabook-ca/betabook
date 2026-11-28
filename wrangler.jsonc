@@ -50,6 +50,7 @@
       "!/openapi.json",
       "!/license.txt",
       "!/sw.js",
+      "!/build-id.txt",
     ],
     "not_found_handling": "none",
   },
