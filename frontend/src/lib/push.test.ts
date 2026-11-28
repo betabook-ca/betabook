@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { claimPushSubscription, enablePush, pushSupport, releaseForeignPush } from "@/lib/push";
+import {
+  claimPushSubscription,
+  disablePush,
+  enablePush,
+  pushSupport,
+  releaseForeignPush,
+} from "@/lib/push";
 import { savePushSubscription } from "@/spa/lib/actions-client";
 
 vi.mock("@/spa/lib/actions-client", () => ({
@@ -82,10 +88,16 @@ function browserWith(subscription: { key: number[] } | null) {
 }
 
 it("re-saves this browser's subscription for the account that turned it on", async () => {
-  vi.mocked(savePushSubscription).mockResolvedValue({ ok: true, value: undefined });
+  vi.mocked(savePushSubscription).mockResolvedValue({
+    ok: true,
+    value: { friendRequestPush: true, friendSendPush: false },
+  });
   const unsubscribe = browserWith({ key: [4, 1, 2] });
   localStorage.setItem("betabook.push-owner", "climber");
-  expect(await claimPushSubscription("climber", KEY)).toBe(true);
+  expect(await claimPushSubscription("climber", KEY)).toEqual({
+    friendRequestPush: true,
+    friendSendPush: false,
+  });
   expect(savePushSubscription).toHaveBeenCalledOnce();
   expect(unsubscribe).not.toHaveBeenCalled();
 });
@@ -112,4 +124,36 @@ it("keeps the signed-in account's own subscription", async () => {
   localStorage.setItem("betabook.push-owner", "climber");
   await releaseForeignPush("climber");
   expect(unsubscribe).not.toHaveBeenCalled();
+});
+
+it("restores this account's choices on a replacement endpoint after disabling push", async () => {
+  browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  const choices = { friendRequestPush: false, friendSendPush: true };
+  vi.mocked(savePushSubscription).mockResolvedValue({ ok: true, value: choices });
+  await claimPushSubscription("climber", KEY);
+  await disablePush();
+  const endpoint = "https://fcm.googleapis.com/fcm/send/replacement";
+  const pushManager = {
+    getSubscription: async () => null,
+    subscribe: async () => ({
+      toJSON: () => ({ endpoint, keys: { p256dh: "key", auth: "auth" } }),
+    }),
+  };
+  vi.stubGlobal("navigator", { serviceWorker: { register: async () => ({ pushManager }) } });
+  vi.stubGlobal("Notification", { requestPermission: async () => "granted" });
+  expect(await enablePush("climber", KEY)).toEqual({ ok: true, choices });
+  expect(savePushSubscription).toHaveBeenLastCalledWith({
+    endpoint,
+    p256dh: "key",
+    auth: "auth",
+    choices,
+  });
+  await enablePush("another-climber", KEY);
+  expect(savePushSubscription).toHaveBeenLastCalledWith({
+    endpoint,
+    p256dh: "key",
+    auth: "auth",
+    choices: { friendRequestPush: false, friendSendPush: false },
+  });
 });

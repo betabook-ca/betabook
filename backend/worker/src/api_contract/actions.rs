@@ -41,6 +41,12 @@ fn nullable(schema: Value) -> Value {
 fn array(items: Value) -> Value {
     json!({"type":"array","items":items})
 }
+fn push_choices() -> Value {
+    record([
+        ("friendRequestPush", boolean()),
+        ("friendSendPush", boolean()),
+    ])
+}
 fn date() -> Value {
     json!({"type":"string","format":"date"})
 }
@@ -330,11 +336,15 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
         SaveTripNotes => args([("tripId", id()), ("notes", string())]),
         SavePushSubscription => args([(
             "subscription",
-            record([
-                ("endpoint", string()),
-                ("p256dh", string()),
-                ("auth", string()),
-            ]),
+            object(
+                [
+                    ("endpoint", string()),
+                    ("p256dh", string()),
+                    ("auth", string()),
+                    ("choices", push_choices()),
+                ],
+                &["endpoint", "p256dh", "auth"],
+            ),
         )]),
         DeletePushSubscription => args([("endpoint", string())]),
         SetClimbListVisibility | SetJournalVisibility | SetTripVisibility => {
@@ -347,11 +357,15 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
         SetGradePreferences => args([("scales", grade_preferences())]),
         SetNotificationPreferences => args([(
             "preferences",
-            record([
-                ("friendRequestEmails", boolean()),
-                ("friendRequestPush", boolean()),
-                ("friendSendPush", boolean()),
-            ]),
+            object(
+                [
+                    ("friendRequestEmails", boolean()),
+                    ("friendRequestPush", boolean()),
+                    ("friendSendPush", boolean()),
+                    ("endpoint", string()),
+                ],
+                &[],
+            ),
         )]),
         SetUserPrivate => args([("isPrivate", boolean())]),
         ShareClimbList | ShareProject | ShareTrip => args([
@@ -407,6 +421,7 @@ fn candidate(api: &mut ApiSpec) -> Value {
 fn result(api: &mut ApiSpec, action: Action) -> Value {
     use Action::*;
     let value = match action {
+        SavePushSubscription => Some(push_choices()),
         GetSendEditorData => Some(record([
             ("send", api.schema::<EditableSend>()),
             ("entry", nullable(api.schema::<JournalEntry>())),
@@ -474,7 +489,6 @@ fn result(api: &mut ApiSpec, action: Action) -> Value {
         | SaveAnalyticsLayout
         | SaveClimbListEdits
         | SaveProductTourStatus
-        | SavePushSubscription
         | SaveTripNotes
         | SetClimbListVisibility
         | SetGradePreferences

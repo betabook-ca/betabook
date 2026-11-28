@@ -8,6 +8,9 @@ import {
   disablePush,
   enablePush,
   pushSupport,
+  PUSH_OFF,
+  saveDeviceChoices,
+  type PushChoices,
   type PushSupport,
 } from "@/lib/push";
 
@@ -34,14 +37,18 @@ function initialState(publicKey: string | null): PushDeviceState {
  * call it straight from the tap: Safari only prompts during one. */
 export function usePushDevice(publicKey: string | null) {
   const [state, setState] = useState<PushDeviceState>(() => initialState(publicKey));
+  const [choices, setChoices] = useState(PUSH_OFF);
   const userId = useClientSession()?.user.id;
 
   useEffect(() => {
     if (state !== "checking" || !userId || !publicKey) return;
     let active = true;
     async function check(owner: string, key: string) {
-      const claimed = await claimPushSubscription(owner, key).catch(() => false);
-      if (active) setState(claimed ? "on" : "off");
+      const claimed = await claimPushSubscription(owner, key).catch(() => false as const);
+      if (active) {
+        setChoices(claimed || PUSH_OFF);
+        setState(claimed ? "on" : "off");
+      }
     }
     void check(userId, publicKey);
     return () => {
@@ -53,8 +60,10 @@ export function usePushDevice(publicKey: string | null) {
     if (!userId || !publicKey) return { ok: false, error: "Reload the page and try again." };
     try {
       const result = await enablePush(userId, publicKey);
-      if (result.ok) setState("on");
-      else if (result.error === null) setState("blocked");
+      if (result.ok) {
+        setChoices(result.choices);
+        setState("on");
+      } else if (result.error === null) setState("blocked");
       return result;
     } catch {
       return { ok: false, error: "Couldn't turn on notifications. Try again." };
@@ -71,5 +80,12 @@ export function usePushDevice(publicKey: string | null) {
     }
   }
 
-  return { state, enable, disable };
+  async function updateChoices(next: PushChoices) {
+    if (!userId || state !== "on") return "Turn on notifications on this device first.";
+    const error = await saveDeviceChoices(userId, next);
+    if (!error) setChoices(next);
+    return error;
+  }
+
+  return { state, choices, updateChoices, enable, disable };
 }

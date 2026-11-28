@@ -1,10 +1,48 @@
 import { detectMobilePlatform } from "@/lib/mobile-detection";
-import { deletePushSubscription, savePushSubscription } from "@/spa/lib/actions-client";
+import {
+  deletePushSubscription,
+  savePushSubscription,
+  setNotificationPreferences,
+} from "@/spa/lib/actions-client";
 
 export type PushSupport = "supported" | "install" | "unsupported";
 
 /** The account that turned push on in this browser. */
 const OWNER_KEY = "betabook.push-owner";
+
+export type PushChoices = { friendRequestPush: boolean; friendSendPush: boolean };
+export const PUSH_OFF: PushChoices = { friendRequestPush: false, friendSendPush: false };
+
+function choiceKey(userId: string) {
+  return `betabook.push-choices.${userId}`;
+}
+
+function rememberedChoices(userId: string): PushChoices {
+  try {
+    const stored = JSON.parse(localStorage.getItem(choiceKey(userId)) ?? "null");
+    return {
+      friendRequestPush: stored?.friendRequestPush === true,
+      friendSendPush: stored?.friendSendPush === true,
+    };
+  } catch {
+    return PUSH_OFF;
+  }
+}
+
+function remember(userId: string, choices: PushChoices) {
+  localStorage.setItem(choiceKey(userId), JSON.stringify(choices));
+}
+
+export async function saveDeviceChoices(userId: string, choices: PushChoices) {
+  const subscription = await currentPushSubscription();
+  if (!subscription || localStorage.getItem(OWNER_KEY) !== userId) {
+    return "Turn on push notifications on this device first.";
+  }
+  const result = await setNotificationPreferences({ endpoint: subscription.endpoint, ...choices });
+  if (!result.ok) return result.error;
+  remember(userId, choices);
+  return null;
+}
 
 /** iOS and iPadOS offer web push only to a site added to the Home Screen. */
 export function pushSupport(): PushSupport {
@@ -56,7 +94,10 @@ export async function releaseForeignPush(userId: string): Promise<void> {
 
 /** Saves this browser's subscription for its own account again. False when
  * there is none, or when it was made with an old VAPID key and is dropped. */
-export async function claimPushSubscription(userId: string, publicKey: string): Promise<boolean> {
+export async function claimPushSubscription(
+  userId: string,
+  publicKey: string,
+): Promise<PushChoices | false> {
   const subscription = await currentPushSubscription();
   if (!subscription) return false;
   if (
@@ -67,14 +108,18 @@ export async function claimPushSubscription(userId: string, publicKey: string): 
     return false;
   }
   const keys = savable(subscription);
-  return keys ? (await savePushSubscription(keys)).ok : false;
+  if (!keys) return false;
+  const result = await savePushSubscription(keys);
+  if (!result.ok) return false;
+  remember(userId, result.value);
+  return result.value;
 }
 
 /** A null error means permission was denied. */
 export async function enablePush(
   userId: string,
   publicKey: string,
-): Promise<{ ok: true } | { ok: false; error: string | null }> {
+): Promise<{ ok: true; choices: PushChoices } | { ok: false; error: string | null }> {
   const permission = await Notification.requestPermission();
   if (permission === "denied") return { ok: false, error: null };
   if (permission !== "granted") {
@@ -93,13 +138,13 @@ export async function enablePush(
     await subscription.unsubscribe();
     return { ok: false, error: "This browser's notifications aren't supported." };
   }
-  const result = await savePushSubscription(keys);
+  const result = await savePushSubscription({ ...keys, choices: rememberedChoices(userId) });
   if (!result.ok) {
     await subscription.unsubscribe();
     return { ok: false, error: result.error };
   }
   localStorage.setItem(OWNER_KEY, userId);
-  return { ok: true };
+  return { ok: true, choices: result.value };
 }
 
 export async function disablePush(): Promise<void> {

@@ -64,6 +64,10 @@ const config: StorybookConfig = {
       resolve: {
         alias: [
           {
+            find: /^@\/hooks\/use-push-device$/,
+            replacement: fileURLToPath(new URL("./mocks/use-push-device.ts", import.meta.url)),
+          },
+          {
             find: /^@\/spa\/lib\/actions-client$/,
             replacement: fileURLToPath(new URL("./mocks/actions.ts", import.meta.url)),
           },

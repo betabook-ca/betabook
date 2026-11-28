@@ -2,7 +2,14 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { claimPushSubscription, disablePush, enablePush, pushSupport } from "@/lib/push";
+import {
+  claimPushSubscription,
+  disablePush,
+  enablePush,
+  pushSupport,
+  saveDeviceChoices,
+  PUSH_OFF,
+} from "@/lib/push";
 import { setNotificationPreferences } from "@/spa/lib/actions-client";
 
 import { NotificationControls, type NotificationPreferences } from "./notification-controls";
@@ -11,8 +18,10 @@ vi.mock("@/spa/lib/actions-client", () => ({
   setNotificationPreferences: vi.fn<(preferences: NotificationPreferences) => Promise<unknown>>(),
 }));
 vi.mock("@/lib/push", () => ({
+  PUSH_OFF: { friendRequestPush: false, friendSendPush: false },
+  saveDeviceChoices: vi.fn<typeof saveDeviceChoices>(),
   pushSupport: vi.fn<() => string>(),
-  claimPushSubscription: vi.fn<(userId: string, key: string) => Promise<boolean>>(),
+  claimPushSubscription: vi.fn<typeof claimPushSubscription>(),
   enablePush: vi.fn<(userId: string, key: string) => Promise<unknown>>(),
   disablePush: vi.fn<() => Promise<void>>(),
 }));
@@ -42,6 +51,7 @@ function renderControls(initial = DEFAULTS, pushPublicKey: string | null = "serv
 
 beforeEach(() => {
   vi.stubGlobal("Notification", { permission: "default" });
+  vi.mocked(saveDeviceChoices).mockResolvedValue(null);
   support.mockReturnValue("supported");
   claim.mockResolvedValue(false);
   save.mockResolvedValue({ ok: true, value: undefined });
@@ -52,18 +62,36 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it("sets up this device when a Push switch is turned on, asking permission first", async () => {
+it("requires explicit device opt-in before enabling push event switches", async () => {
   const user = userEvent.setup();
-  enable.mockResolvedValue({ ok: true });
+  enable.mockResolvedValue({ ok: true, choices: PUSH_OFF });
   renderControls();
-  await waitFor(() => expect(sendPush()).toBeEnabled());
+  expect(sendPush()).toBeDisabled();
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
+  );
+  expect(save).not.toHaveBeenCalled();
+  expect(sendPush()).toBeEnabled();
 
   await user.click(sendPush());
 
   expect(enable).toHaveBeenCalledWith("climber", "server-key");
-  await waitFor(() => expect(save).toHaveBeenCalledWith({ ...DEFAULTS, friendSendPush: true }));
-  expect(enable.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
-  expect(await screen.findByText("Notifications are on for this device.")).toBeInTheDocument();
+  await waitFor(() =>
+    expect(saveDeviceChoices).toHaveBeenCalledWith("climber", {
+      ...PUSH_OFF,
+      friendSendPush: true,
+    }),
+  );
+  expect(save).not.toHaveBeenCalled();
+  expect(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: true,
+    }),
+  ).toBeInTheDocument();
   expect(sendPush()).toBeChecked();
 });
 
@@ -71,9 +99,12 @@ it("leaves the switch off and explains when the browser refuses permission", asy
   const user = userEvent.setup();
   enable.mockResolvedValue({ ok: false, error: null });
   renderControls();
-  await waitFor(() => expect(requestPush()).toBeEnabled());
-
-  await user.click(requestPush());
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
+  );
 
   expect(await screen.findByText(/blocked for Betabook/)).toBeInTheDocument();
   expect(requestPush()).not.toBeChecked();
@@ -85,9 +116,12 @@ it("shows the push error and leaves the switch off when setup fails", async () =
   const user = userEvent.setup();
   enable.mockResolvedValue({ ok: false, error: "This browser's notifications aren't supported." });
   renderControls();
-  await waitFor(() => expect(requestPush()).toBeEnabled());
-
-  await user.click(requestPush());
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
+  );
 
   expect(
     await screen.findByText("This browser's notifications aren't supported."),
@@ -98,42 +132,83 @@ it("shows the push error and leaves the switch off when setup fails", async () =
 
 it("warns when push is on for the account but not on this device", async () => {
   const user = userEvent.setup();
-  enable.mockResolvedValue({ ok: true });
+  enable.mockResolvedValue({ ok: true, choices: PUSH_OFF });
   renderControls({ ...DEFAULTS, friendSendPush: true });
 
-  await user.click(await screen.findByRole("button", { name: "Turn on notifications here" }));
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
+  );
 
   expect(enable).toHaveBeenCalledWith("climber", "server-key");
-  expect(await screen.findByText("Notifications are on for this device.")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Turn on notifications here" })).toBeNull();
+  expect(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: true,
+    }),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
+  ).toBeNull();
   expect(save).not.toHaveBeenCalled();
 });
 
 it("saves without asking again on a device that already has push", async () => {
   const user = userEvent.setup();
-  claim.mockResolvedValue(true);
+  claim.mockResolvedValue({ ...PUSH_OFF, friendSendPush: true });
   renderControls({ ...DEFAULTS, friendSendPush: true });
-  expect(await screen.findByText("Notifications are on for this device.")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: true,
+    }),
+  ).toBeInTheDocument();
 
   await user.click(requestPush());
 
   expect(enable).not.toHaveBeenCalled();
-  expect(save).toHaveBeenCalledWith({ ...DEFAULTS, friendRequestPush: true, friendSendPush: true });
+  expect(saveDeviceChoices).toHaveBeenCalledWith("climber", {
+    friendRequestPush: true,
+    friendSendPush: true,
+  });
 });
 
 it("turns push off for this device alone", async () => {
   const user = userEvent.setup();
-  claim.mockResolvedValue(true);
+  claim.mockResolvedValue({ ...PUSH_OFF, friendSendPush: true });
   disable.mockResolvedValue();
   renderControls({ ...DEFAULTS, friendSendPush: true });
 
-  await user.click(await screen.findByRole("button", { name: "Turn off for this device" }));
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: true,
+    }),
+  );
 
   expect(disable).toHaveBeenCalled();
   expect(
-    await screen.findByRole("button", { name: "Turn on notifications here" }),
+    await screen.findByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
   ).toBeInTheDocument();
+  expect(sendPush()).not.toBeChecked();
+  expect(sendPush()).toBeDisabled();
+  enable.mockResolvedValue({ ok: true, choices: { ...PUSH_OFF, friendSendPush: true } });
+  await user.click(
+    screen.getByRole("switch", {
+      name: "Enable push notifications on this device",
+      checked: false,
+    }),
+  );
   expect(sendPush()).toBeChecked();
+  expect(requestPush()).not.toBeChecked();
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -160,7 +235,9 @@ it("lists only the email and push channels, since in-app badges have no setting"
     "Push",
   ]);
   expect(
-    screen.getAllByRole("switch").map((control) => control.getAttribute("aria-label")),
+    screen
+      .getAllByRole("switch", { name: /Email me|Push me/ })
+      .map((control) => control.getAttribute("aria-label")),
   ).toEqual([
     "Email me about friend requests",
     "Push me about friend requests",
@@ -168,7 +245,7 @@ it("lists only the email and push channels, since in-app badges have no setting"
   ]);
 });
 
-it("saves every setting together when one switch changes", async () => {
+it("saves email independently of device choices", async () => {
   const user = userEvent.setup();
   renderControls({ ...DEFAULTS, friendSendPush: true }, null);
 
@@ -176,8 +253,6 @@ it("saves every setting together when one switch changes", async () => {
 
   expect(save).toHaveBeenCalledWith({
     friendRequestEmails: false,
-    friendRequestPush: false,
-    friendSendPush: true,
   });
   await waitFor(() => expect(emails()).toBeEnabled());
   expect(emails()).not.toBeChecked();

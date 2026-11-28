@@ -5403,6 +5403,10 @@ export interface operations {
                     args: [
                         {
                             auth: string;
+                            choices?: {
+                                friendRequestPush: boolean;
+                                friendSendPush: boolean;
+                            };
                             endpoint: string;
                             p256dh: string;
                         }
@@ -5420,6 +5424,10 @@ export interface operations {
                     "application/json": {
                         /** @constant */
                         ok: true;
+                        value: {
+                            friendRequestPush: boolean;
+                            friendSendPush: boolean;
+                        };
                     } | {
                         error: string;
                         /** @constant */
@@ -5630,9 +5638,10 @@ export interface operations {
                 "application/json": {
                     args: [
                         {
-                            friendRequestEmails: boolean;
-                            friendRequestPush: boolean;
-                            friendSendPush: boolean;
+                            endpoint?: string;
+                            friendRequestEmails?: boolean;
+                            friendRequestPush?: boolean;
+                            friendSendPush?: boolean;
                         }
                     ];
                 };
