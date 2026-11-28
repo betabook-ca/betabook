@@ -101,31 +101,48 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   assert.deepEqual(await send(await climb("Second problem"), today), { ok: true });
   await waitForUnread();
 
+  const notifications = async () =>
+    (
+      await apiJson(
+        await server.fetch("/api/pages/account", { headers: { cookie: friend } }),
+        "/api/pages/account",
+      )
+    ).notifications;
+  assert.deepEqual(
+    await notifications(),
+    {
+      friendRequestEmails: true,
+      friendRequestPush: false,
+      friendSendPush: false,
+    },
+    "push starts off until a device turns it on",
+  );
   assert.deepEqual(
     await postAction(server, friend, "setNotificationPreferences", {
       friendRequestEmails: false,
-      friendRequestPush: false,
-      friendSends: false,
+      friendRequestPush: true,
+      friendSendPush: true,
     }),
     { ok: true },
   );
-  assert.equal(await unreadCount(), 0);
-  const account = await apiJson(
-    await server.fetch("/api/pages/account", { headers: { cookie: friend } }),
-    "/api/pages/account",
-  );
-  assert.deepEqual(account.notifications, {
+  assert.equal(await unreadCount(), 1, "the badge has no setting");
+  assert.deepEqual(await notifications(), {
     friendRequestEmails: false,
-    friendRequestPush: false,
-    friendSends: false,
+    friendRequestPush: true,
+    friendSendPush: true,
   });
   assert.equal(
     (
       await postAction(server, friend, "setNotificationPreferences", {
-        friendSends: true,
+        friendRequestEmails: false,
+        friendRequestPush: false,
       } as never)
     ).ok,
     false,
+  );
+  const account = await apiJson(
+    await server.fetch("/api/pages/account", { headers: { cookie: friend } }),
+    "/api/pages/account",
   );
 
   assert.equal(

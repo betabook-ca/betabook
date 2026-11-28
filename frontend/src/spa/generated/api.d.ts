@@ -2977,7 +2977,7 @@ export interface components {
         NotificationPreferences: {
             friendRequestEmails: boolean;
             friendRequestPush: boolean;
-            friendSends: boolean;
+            friendSendPush: boolean;
         };
         PendingFriendCount: {
             /** Format: int64 */
@@ -5587,7 +5587,7 @@ export interface operations {
                         {
                             friendRequestEmails: boolean;
                             friendRequestPush: boolean;
-                            friendSends: boolean;
+                            friendSendPush: boolean;
                         }
                     ];
                 };

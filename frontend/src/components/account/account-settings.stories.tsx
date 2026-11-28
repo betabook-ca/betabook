@@ -15,8 +15,13 @@ const meta = {
     tripVisibility: "friends",
     climbListVisibility: "friends",
     gradePreferences: { boulder: "hueco", rope: "yds" },
-    notifications: { friendRequestEmails: true, friendRequestPush: true, friendSends: true },
-    pushPublicKey: null,
+    notifications: {
+      friendRequestEmails: true,
+      friendRequestPush: false,
+      friendSendPush: false,
+    },
+    pushPublicKey:
+      "BH9MkD1BON_nyRcBzc8TTk9f-vpJdMVfsPt4_mKG3ot-WTrXOyYasmMIe5S3gJlBpp0xXfJAJ6-uL75g1OuHxfI",
     shareUrl: `https://betabook.ca/users/${USER_ID}?share=4f9c2a7e1b8d6035c9e4a1f7b2d80e36`,
     turnstileSiteKey: null,
     catalogExport: {

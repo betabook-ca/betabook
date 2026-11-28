@@ -3,8 +3,8 @@ use betabook_db::{
     DbError, DbExecutor,
     send_alerts::{
         PushSummary, PushTarget, alerts_for_day, delete_push_subscription, fan_out,
-        forget_push_endpoint, friend_request_push_targets, mark_read, push_summary, push_targets,
-        save_push_subscription, unread_count,
+        forget_push_endpoint, friend_request_push_targets, mark_read, push_summary,
+        save_push_subscription, send_push_targets, unread_count,
     },
     social::{
         NotificationPreferences, friend_request_email_address, get_account_user,
@@ -22,25 +22,48 @@ fn device(endpoint: &str) -> PushTarget {
 }
 
 #[test]
+fn push_starts_off_while_emails_start_on() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let account = get_account_user(&db, "stranger")
+            .await?
+            .ok_or(DbError::Query("missing account".into()))?;
+        assert!(!account.push_friend_requests);
+        assert!(!account.push_friend_sends);
+        assert!(account.email_friend_requests);
+
+        save_push_subscription(&db, "stranger", &device("https://push.example/phone")).await?;
+        assert!(
+            friend_request_push_targets(&db, "stranger")
+                .await?
+                .is_empty()
+        );
+        Ok(())
+    })
+}
+
+#[test]
 fn devices_follow_their_latest_account_and_only_owners_unsubscribe() -> Result<(), DbError> {
     let db = migrated_db();
     run_async(async {
         fixture(&db).await?;
+        update_notification_preferences(&db, "quiet", prefs(true, true, false), 2).await?;
         let phone = device("https://push.example/phone");
         save_push_subscription(&db, "friend", &phone).await?;
         save_push_subscription(&db, "quiet", &device("https://push.example/laptop")).await?;
         assert_eq!(
-            push_targets(&db, &["friend".to_owned()]).await?,
+            friend_request_push_targets(&db, "friend").await?,
             std::slice::from_ref(&phone)
         );
 
         save_push_subscription(&db, "quiet", &phone).await?;
-        assert!(push_targets(&db, &["friend".to_owned()]).await?.is_empty());
+        assert!(friend_request_push_targets(&db, "friend").await?.is_empty());
         delete_push_subscription(&db, "friend", &phone.endpoint).await?;
-        assert_eq!(push_targets(&db, &["quiet".to_owned()]).await?.len(), 2);
+        assert_eq!(friend_request_push_targets(&db, "quiet").await?.len(), 2);
         delete_push_subscription(&db, "quiet", &phone.endpoint).await?;
         forget_push_endpoint(&db, "https://push.example/laptop").await?;
-        assert!(push_targets(&db, &["quiet".to_owned()]).await?.is_empty());
+        assert!(friend_request_push_targets(&db, "quiet").await?.is_empty());
 
         assert!(
             save_push_subscription(&db, "friend", &device("http://push.example/plain"))
@@ -66,12 +89,50 @@ fn friend_request_pushes_follow_the_recipient_setting() -> Result<(), DbError> {
 
         update_notification_preferences(&db, "friend", prefs(true, false, true), 2).await?;
         assert!(friend_request_push_targets(&db, "friend").await?.is_empty());
-        assert_eq!(push_targets(&db, &["friend".to_owned()]).await?.len(), 1);
+        assert_eq!(send_push_targets(&db, "climber", DAY).await?.len(), 1);
         let account = get_account_user(&db, "friend")
             .await?
             .ok_or(DbError::Query("missing account".into()))?;
         assert!(!account.push_friend_requests);
         assert!(account.email_friend_requests);
+        Ok(())
+    })
+}
+
+#[test]
+fn send_pushes_follow_the_recipient_push_setting() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let phone = device("https://push.example/phone");
+        let laptop = device("https://push.example/laptop");
+        save_push_subscription(&db, "friend", &phone).await?;
+        save_push_subscription(&db, "quiet", &laptop).await?;
+        for other in ["pending", "stranger"] {
+            update_notification_preferences(&db, other, prefs(true, true, true), 2).await?;
+            save_push_subscription(
+                &db,
+                other,
+                &device(&format!("https://push.example/{other}")),
+            )
+            .await?;
+        }
+        assert_eq!(
+            send_push_targets(&db, "climber", DAY).await?,
+            std::slice::from_ref(&phone)
+        );
+
+        update_notification_preferences(&db, "friend", prefs(true, false, false), 3).await?;
+        update_notification_preferences(&db, "quiet", prefs(true, false, true), 3).await?;
+        assert_eq!(
+            send_push_targets(&db, "climber", DAY).await?,
+            std::slice::from_ref(&laptop)
+        );
+
+        assert!(send_push_targets(&db, "climber", TODAY).await?.is_empty());
+        db.execute("UPDATE user SET is_private=1 WHERE id='climber'", &[])
+            .await?;
+        assert!(send_push_targets(&db, "climber", DAY).await?.is_empty());
         Ok(())
     })
 }
@@ -97,12 +158,12 @@ fn summarizes_the_day_by_its_latest_send() -> Result<(), DbError> {
 fn prefs(
     friend_request_emails: bool,
     friend_request_push: bool,
-    friend_sends: bool,
+    friend_send_push: bool,
 ) -> NotificationPreferences {
     NotificationPreferences {
         friend_request_emails,
         friend_request_push,
-        friend_sends,
+        friend_send_push,
     }
 }
 
@@ -136,7 +197,7 @@ async fn fixture(db: &SqliteDb) -> Result<(), DbError> {
         &[],
     )
     .await?;
-    update_notification_preferences(db, "quiet", prefs(true, true, false), 1).await?;
+    update_notification_preferences(db, "friend", prefs(true, true, true), 1).await?;
     send(db, 1, DAY).await
 }
 
@@ -153,20 +214,32 @@ async fn send(db: &SqliteDb, climb: i64, day: &str) -> Result<(), DbError> {
 }
 
 #[test]
-fn alerts_accepted_friends_who_opted_in_and_batches_one_day() -> Result<(), DbError> {
+fn alerts_every_accepted_friend_and_batches_one_day() -> Result<(), DbError> {
     let db = migrated_db();
     run_async(async {
         fixture(&db).await?;
-        assert_eq!(fan_out(&db, "climber", DAY, 10).await?, ["friend"]);
+        db.execute(
+            "UPDATE user SET receive_friend_send_alerts = 0 WHERE id = 'quiet'",
+            &[],
+        )
+        .await?;
+        let mut alerted = fan_out(&db, "climber", DAY, 10).await?;
+        alerted.sort();
+        assert_eq!(alerted, ["friend", "quiet"], "the badge has no setting");
         assert_eq!(unread_count(&db, "friend").await?, 1);
-        for other in ["quiet", "pending", "stranger", "climber"] {
+        assert_eq!(unread_count(&db, "quiet").await?, 1);
+        for other in ["pending", "stranger", "climber"] {
             assert_eq!(unread_count(&db, other).await?, 0, "{other}");
         }
 
         mark_read(&db, "friend", 20).await?;
         assert_eq!(unread_count(&db, "friend").await?, 0);
         send(&db, 2, DAY).await?;
-        assert_eq!(fan_out(&db, "climber", DAY, 30).await?, ["friend"]);
+        assert!(
+            fan_out(&db, "climber", DAY, 30)
+                .await?
+                .contains(&"friend".to_owned())
+        );
         assert_eq!(
             unread_count(&db, "friend").await?,
             1,
@@ -216,9 +289,6 @@ fn reads_hide_alerts_once_permissions_or_sends_change() -> Result<(), DbError> {
         assert_eq!(visible().await?, 0);
         db.execute("UPDATE user SET is_private=0 WHERE id='climber'", &[])
             .await?;
-        update_notification_preferences(&db, "friend", prefs(true, true, false), 4).await?;
-        assert_eq!(visible().await?, 0);
-        update_notification_preferences(&db, "friend", prefs(true, true, true), 5).await?;
         assert_eq!(visible().await?, 1);
 
         mark_read(&db, "climber", 6).await?;
@@ -246,13 +316,12 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
                 .as_deref(),
             Some("friend@example.test")
         );
-        update_notification_preferences(&db, "friend", prefs(false, false, true), 2).await?;
+        update_notification_preferences(&db, "friend", prefs(false, false, false), 2).await?;
         assert_eq!(friend_request_email_address(&db, "friend").await?, None);
         let account = get_account_user(&db, "friend")
             .await?
             .ok_or(DbError::Query("missing account".into()))?;
         assert!(!account.email_friend_requests);
-        assert!(account.receive_friend_send_alerts);
         assert_eq!(
             friend_request_email_address(&db, "stranger")
                 .await?
