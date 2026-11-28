@@ -14,7 +14,7 @@ use betabook_db::journal_photos::{
     NewPhoto, UploadRefusal, insert_unattached, read_photo_selection, reserve_upload,
     sweep_unattached,
 };
-use betabook_db::sends::MutationError;
+use betabook_db::sends::{MutationError, get_sends_for_climb, get_sends_for_user_page};
 use betabook_db::sqlite::SqliteDb;
 use betabook_domain::grades::{ClimbType, GradePreferences};
 use betabook_domain::journal_photos::MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH;
@@ -383,6 +383,132 @@ fn readers_see_photos_only_where_they_see_the_entry_text() {
                 .expect("json")
                 .contains("owner/"),
             "keys never serialize"
+        );
+    });
+}
+
+async fn send_with_photo(db: &SqliteDb, user: &str, key: &str) -> i64 {
+    let photo = upload(db, user, key, 10, 1).await.expect("upload");
+    let ascent = validate_journal_input(
+        Some("session"),
+        Some("2"),
+        Some("true"),
+        Some("2026-11-02"),
+        Some("Sent it"),
+        &[],
+        "2026-11-26",
+    )
+    .expect("valid ascent");
+    let send = validate_send_input(
+        ClimbType::Boulder,
+        Some("redpoint"),
+        Some("2026-11-02"),
+        Some("Sent it"),
+        None,
+        Some("5"),
+        Some("solid"),
+        None,
+        "2026-11-26",
+    )
+    .expect("valid send");
+    create_journal_entry_with_sync(
+        db,
+        user,
+        &ascent,
+        Some(&send),
+        true,
+        None,
+        Some(&[photo]),
+        1,
+    )
+    .await
+    .expect("ascent");
+    photo
+}
+
+async fn climb_send_photos(db: &SqliteDb, viewer: Option<&str>) -> Vec<(Option<String>, Vec<i64>)> {
+    let mut rows: Vec<_> = get_sends_for_climb(db, 2, 0, 10, viewer)
+        .await
+        .expect("climb sends")
+        .sends
+        .into_iter()
+        .map(|s| (s.user_id, s.photos.iter().map(|p| p.id).collect()))
+        .collect();
+    rows.sort();
+    rows
+}
+
+async fn user_send_photos(db: &SqliteDb, viewer: Option<&str>) -> Vec<i64> {
+    get_sends_for_user_page(db, "owner", &Default::default(), 0, 10, viewer)
+        .await
+        .expect("user sends")
+        .sends
+        .iter()
+        .flat_map(|s| s.photos.iter().map(|p| p.id))
+        .collect()
+}
+
+#[test]
+fn send_lists_carry_each_ascent_photos_for_its_commentary_readers() {
+    let db = migrated_db();
+    run_async(async {
+        seed(&db).await;
+        let owners = send_with_photo(&db, "owner", "owner/a.webp").await;
+        let friends = send_with_photo(&db, "friend", "friend/a.webp").await;
+        let owner = || Some("owner".to_string());
+        let friend = || Some("friend".to_string());
+
+        assert_eq!(
+            climb_send_photos(&db, Some("friend")).await,
+            vec![(friend(), vec![friends]), (owner(), vec![owners])]
+        );
+        assert_eq!(user_send_photos(&db, Some("friend")).await, vec![owners]);
+
+        db.execute(
+            "UPDATE user SET send_comment_visibility='everyone' WHERE id='owner'",
+            &[],
+        )
+        .await
+        .expect("widen commentary");
+        assert!(
+            climb_send_photos(&db, None)
+                .await
+                .iter()
+                .all(|(_, photos)| photos.is_empty()),
+            "a signed-out read carries no photos"
+        );
+        assert!(
+            user_send_photos(&db, None).await.is_empty(),
+            "a share link's read carries no photos"
+        );
+
+        db.execute(
+            "UPDATE user SET send_comment_visibility='private' WHERE id='owner'",
+            &[],
+        )
+        .await
+        .expect("narrow commentary");
+        assert_eq!(
+            climb_send_photos(&db, Some("friend")).await,
+            vec![(friend(), vec![friends]), (owner(), vec![])]
+        );
+        assert!(user_send_photos(&db, Some("friend")).await.is_empty());
+        assert_eq!(user_send_photos(&db, Some("owner")).await, vec![owners]);
+
+        db.execute(
+            "UPDATE user SET send_comment_visibility='public', is_private=1 WHERE id='owner'",
+            &[],
+        )
+        .await
+        .expect("private profile");
+        assert_eq!(
+            climb_send_photos(&db, Some("friend")).await,
+            vec![(None, vec![]), (friend(), vec![friends])],
+            "an anonymized row carries no photos"
+        );
+        assert_eq!(
+            climb_send_photos(&db, Some("owner")).await,
+            vec![(friend(), vec![friends]), (owner(), vec![owners])]
         );
     });
 }

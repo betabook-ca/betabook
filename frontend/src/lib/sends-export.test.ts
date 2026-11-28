@@ -31,6 +31,7 @@ function row(overrides: Partial<UserSendRow> = {}): UserSendRow {
     gradeFeel: "solid",
     comment: null,
     videos: null,
+    photos: [],
     ...overrides,
   };
 }

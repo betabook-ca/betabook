@@ -24,6 +24,7 @@ function send(id: number, climbId: number, climbName: string, dateSent: string):
     gradeFeel: "solid",
     comment: climbId === 101 ? "Held the crux on the last day." : null,
     videos: null,
+    photos: [],
   };
 }
 

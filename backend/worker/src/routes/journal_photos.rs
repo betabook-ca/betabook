@@ -7,6 +7,7 @@ use betabook_db::journal_photos::{
     JournalPhoto, NewPhoto, UploadRefusal, clear_pending_deletes, insert_unattached,
     pending_deletes, release_upload, reserve_upload, sweep_unattached, upload_standing,
 };
+use betabook_db::sends::{ClimbSendRow, UserSendRow};
 use betabook_domain::journal_photos::{
     ACCEPTED_JOURNAL_PHOTO_TYPES, JOURNAL_PHOTO_CACHE_CONTROL, JOURNAL_PHOTO_CONTENT_TYPE,
     JOURNAL_PHOTO_LONG_EDGE, JOURNAL_PHOTO_QUALITY, JOURNAL_PHOTO_UPLOADS_HINT_FROM,
@@ -81,24 +82,38 @@ impl PhotoSigner {
     }
 }
 
-pub(crate) fn sign_entries(state: &AppState, entries: &mut [JournalEntry]) {
-    if entries.iter().all(|e| e.photos.is_empty()) {
+fn sign_all<'a>(state: &AppState, lists: impl Iterator<Item = &'a mut Vec<JournalPhoto>>) {
+    let mut lists = lists.filter(|photos| !photos.is_empty()).peekable();
+    if lists.peek().is_none() {
         return;
     }
     let signer = PhotoSigner::for_state(state);
     let window = PhotoUrlWindow::at(state.now_ms());
-    for entry in entries {
-        signer.sign(window, &mut entry.photos);
+    for photos in lists {
+        signer.sign(window, photos);
     }
 }
 
+pub(crate) fn sign_entries(state: &AppState, entries: &mut [JournalEntry]) {
+    sign_all(state, entries.iter_mut().map(|e| &mut e.photos));
+}
+
 pub(crate) fn sign_feed(state: &AppState, page: &mut FeedPage) {
-    let activities = page.days.iter_mut().flat_map(|d| d.activities.iter_mut());
-    let signer = PhotoSigner::for_state(state);
-    let window = PhotoUrlWindow::at(state.now_ms());
-    for activity in activities.filter(|a| !a.photos.is_empty()) {
-        signer.sign(window, &mut activity.photos);
-    }
+    sign_all(
+        state,
+        page.days
+            .iter_mut()
+            .flat_map(|d| d.activities.iter_mut())
+            .map(|a| &mut a.photos),
+    );
+}
+
+pub(crate) fn sign_climb_sends(state: &AppState, sends: &mut [ClimbSendRow]) {
+    sign_all(state, sends.iter_mut().map(|s| &mut s.photos));
+}
+
+pub(crate) fn sign_user_sends(state: &AppState, sends: &mut [UserSendRow]) {
+    sign_all(state, sends.iter_mut().map(|s| &mut s.photos));
 }
 
 #[derive(Serialize)]

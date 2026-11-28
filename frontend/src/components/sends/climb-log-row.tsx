@@ -72,13 +72,13 @@ export function UserSendLogRow({
   areaBreadcrumbs,
   actions,
   dateDisplay,
-  photos,
+  photos = send.photos,
 }: {
   send: UserSendRow;
   areaBreadcrumbs: AreaBreadcrumbs;
   actions?: ReactNode;
   dateDisplay?: GroupedDateDisplay;
-  /** The ascent entry's photos, where the send stands in for that entry. */
+  /** Trip pages pass the ascent entry's photos: their send rows carry none. */
   photos?: readonly JournalPhoto[];
 }) {
   return (
@@ -105,7 +105,7 @@ export function UserSendLogRow({
       actions={actions}
       comment={send.comment}
       photos={
-        photos?.length ? (
+        photos.length ? (
           <JournalPhotos photos={photos} subject={send.climbName} date={send.dateSent} />
         ) : undefined
       }

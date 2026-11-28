@@ -21,6 +21,7 @@ const send: UserSendRow = {
   areaName: "Granite Canyon",
   ascentStyle: "flash",
   videos: null,
+  photos: [],
   dateSent: "2026-09-04",
   rating: 3,
   suggestedGrade: 5,

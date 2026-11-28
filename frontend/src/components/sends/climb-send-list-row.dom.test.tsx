@@ -102,6 +102,25 @@ it("offers a row's video behind a Watch button named for the climber and climb",
   ).toBeVisible();
 });
 
+it("shows the ascent's photos named for the climber and climb", () => {
+  render(
+    <ClimbSendListRow
+      type="boulder"
+      climbName="Test Highball"
+      send={{
+        ...send,
+        userId: "sam",
+        photos: [{ id: 1, width: 1600, height: 1200, url: "https://r2.example.test/sam/a.webp" }],
+      }}
+    />,
+  );
+  expect(
+    screen.getByRole("img", {
+      name: "Photo 1 of 1 from Sam Rivera on Test Highball, Aug 14, 2026",
+    }),
+  ).toHaveAttribute("src", "https://r2.example.test/sam/a.webp");
+});
+
 it("has no video control on a row without a video", () => {
   render(<ClimbSendListRow type="boulder" climbName="Test Highball" send={send} />);
   expect(screen.queryByRole("button", { name: /^Watch/ })).not.toBeInTheDocument();

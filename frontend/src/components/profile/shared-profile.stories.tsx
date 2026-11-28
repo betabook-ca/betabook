@@ -20,6 +20,7 @@ const SENDS: UserSendRow[] = [
     suggestedGrade: null,
     gradeFeel: "solid",
     videos: null,
+    photos: [],
     comment: "Finally stuck the heel hook on the last move.",
   },
   {
@@ -36,6 +37,7 @@ const SENDS: UserSendRow[] = [
     suggestedGrade: 11,
     gradeFeel: "low",
     videos: null,
+    photos: [],
     comment: null,
   },
   {
@@ -52,6 +54,7 @@ const SENDS: UserSendRow[] = [
     suggestedGrade: null,
     gradeFeel: "high",
     videos: null,
+    photos: [],
     comment: null,
   },
   {
@@ -68,6 +71,7 @@ const SENDS: UserSendRow[] = [
     suggestedGrade: null,
     gradeFeel: "solid",
     videos: null,
+    photos: [],
     comment: null,
   },
   {
@@ -84,6 +88,7 @@ const SENDS: UserSendRow[] = [
     suggestedGrade: null,
     gradeFeel: "solid",
     videos: null,
+    photos: [],
     comment: null,
   },
 ];
