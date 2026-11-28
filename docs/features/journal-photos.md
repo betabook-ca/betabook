@@ -4,20 +4,21 @@ A climber can attach up to `MAX_JOURNAL_PHOTOS_PER_ENTRY` (4) photos to any jour
 
 Not built, by decision: climb-page galleries, a profile photo grid, captions, keeping originals, photos in imports and photos in the data export. Photos are deleted with the account.
 
-**Before uploads open to everyone:** the terms of use need wording for user photos (bumping `TERMS_VERSION` makes every member re-accept), reports need an owner (admin rights are area-scoped and a training photo has no area; `user.photo_uploads_blocked` is the only control so far, set by hand), and someone has to confirm whether Cloudflare's CSAM Scanning Tool covers objects served from R2's S3 endpoint, which presigned URLs use.
+**Before uploads open to everyone:** the terms of use need wording for user photos (bumping `TERMS_VERSION` makes every member re-accept), reports need an owner and a way to remove a photo or stop an account uploading (admin rights are area-scoped and a training photo has no area), and someone has to confirm whether Cloudflare's CSAM Scanning Tool covers objects served from R2's S3 endpoint, which presigned URLs use.
 
 ## Storage and limits
 
 Each photo is one WebP of at most `JOURNAL_PHOTO_LONG_EDGE` (1600) pixels on its longer side, quality 80, in the `betabook-journal-photos` bucket under `{userId}/{random hex}.webp` (`backend/domain/src/journal_photos.rs`). No thumbnail is stored. At a typical 150–300 KB the R2 free tier's 10 GB holds roughly 40,000 photos.
 
-| Limit                                            | Where it is enforced                                                                                       |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| 4 photos per entry                               | `read_photo_selection`, and the `journal_photos_entry_cap` trigger inside the save batch                   |
-| 30 uploads a month (`journal_photo_uploads`)     | `reserve_upload`, before the Images transformation is spent; deleting a photo doesn't give the upload back |
-| 100 MB stored per account                        | the `insert_unattached` INSERT                                                                             |
-| 9 GB stored in total                             | the same INSERT; the picker then says uploads are paused for everyone                                      |
-| A verified email, and no `photo_uploads_blocked` | `upload_standing` before the transformation, and again in the INSERT                                       |
-| 10 uploads a minute                              | `JOURNAL_PHOTO_RATE_LIMITER`                                                                               |
+| Limit                                        | Where it is enforced                                                                                             |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 4 photos per entry                           | `read_photo_selection`; a save replaces the entry's whole set, and D1 runs one batch at a time, so the cap holds |
+| 30 uploads a month (`journal_photo_uploads`) | `reserve_upload`, before the Images transformation is spent; deleting a photo doesn't give the upload back       |
+| 100 MB stored per account                    | the `insert_unattached` INSERT                                                                                   |
+| A verified email                             | `upload_standing` before the transformation, and again in the INSERT                                             |
+| 10 uploads a minute                          | `JOURNAL_PHOTO_RATE_LIMITER`                                                                                     |
+
+There is no total storage ceiling: past the free tier's 10 GB, R2 costs $0.015 per GB-month, and the per-account limit already caps what one account can store.
 
 The monthly cap keeps uploads inside the Images binding's 5,000 free transformations, which profile photos share. Every limit is checked inside the write that would pass it, so parallel uploads can't pass one together.
 
@@ -27,11 +28,11 @@ The browser prepares every photo before it leaves the device (`prepareJournalPho
 
 `uploadJournalPhoto` takes one multipart `photo` field, a WebP, JPEG or PNG whose header gives the exact size (`upload_dimensions`). The server asks the Images binding for exact dimensions (`stored_size`: never enlarged, aspect ratio kept) rather than trusting a fit mode, stores the result with `Cache-Control: private, max-age=7200, immutable`, and records it in `journal_photos` with `entry_id` null. It returns the photo's id, signed URL, size and, from the 25th upload of the month, how many uploads remain. When the re-encode, the R2 write or the INSERT fails, `release_upload` gives the month's upload back, so an outage doesn't spend the allowance.
 
-An entry's create and update actions, and `updateSend` for an ascent, take the photos like companions and videos: `photo` ids in display order plus a `photosChanged` marker, without which the stored photos are left alone. `build_photo_attach_stmts` makes the entry's photos exactly that list inside the entry's own D1 batch: it deletes the entry's photos that are no longer listed, attaches the listed ones that are the owner's and unattached (or already on this entry), and a guard fails the batch if any listed photo didn't match. A new entry is named by `last_insert_rowid()`, so the statements insert no rows and run before the companion insert that uses it too.
+An entry's create and update actions, and `updateSend` for an ascent, take the photos like companions and videos: `photo` ids plus a `photosChanged` marker, without which the stored photos are left alone. `build_photo_attach_stmts` makes the entry's photos exactly that list inside the entry's own D1 batch: it deletes the entry's photos that are no longer listed, attaches the listed ones that are the owner's and unattached, and a guard fails the batch if any listed photo isn't then on the entry. Photos show in upload order (`id`); there is no reordering. A new entry is named by `last_insert_rowid()`, so the statements insert no rows and run before the companion insert that uses it too.
 
 ## Cleanup
 
-Photo rows cascade from their entry and from the account. Deleting a send keeps its ascent entry as a session (migration 0029), and the photos stay with it. The `journal_photos_queue_delete` trigger queues each deleted row's key in `r2_pending_deletes`. Saves and deletes drain the actor's own keys straight away (`drain_deletes`); the daily cron at 07:00 UTC (`DAILY_CLEANUP_CRON`) deletes photos left unattached for 7 days (a form closed without saving) and drains whatever is queued. Account deletion also lists and deletes the `{userId}/` prefix.
+Photo rows cascade from their entry and from the account. Deleting a send keeps its ascent entry as a session (migration 0029), and the photos stay with it. The `journal_photos_queue_delete` trigger queues each deleted row's key in `journal_photo_deletes`, and the daily cron at 07:00 UTC (`DAILY_CLEANUP_CRON`) deletes photos left unattached for 7 days (a form closed without saving), then removes every queued object. A deleted photo can't be signed again, and URLs already handed out expire within two hours, so the object waiting for the cron is unreachable. Account deletion also lists and deletes the `{userId}/` prefix.
 
 ## Viewing
 

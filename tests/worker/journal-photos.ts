@@ -152,12 +152,12 @@ export async function testJournalPhotos({
   const key = objectKey(first.value.url);
   assert.ok(await bucket.head(key));
   assert.deepEqual(await postAction(server, owner, "deleteJournalEntry", saved.id), { ok: true });
-  assert.equal(await bucket.head(key), null, "deleting the entry removes its photo object");
-  const queued = await db
-    .prepare("SELECT count(*) AS n FROM r2_pending_deletes WHERE object_key = ?")
-    .bind(key)
-    .first<number>("n");
-  assert.equal(queued, 0);
+  const queued = () =>
+    db
+      .prepare("SELECT count(*) AS n FROM journal_photo_deletes WHERE object_key = ?")
+      .bind(key)
+      .first<number>("n");
+  assert.equal(await queued(), 1, "deleting the entry queues its photo object");
 
   const stray = await upload(owner);
   assert.ok(stray.ok);
@@ -168,6 +168,8 @@ export async function testJournalPhotos({
     .run();
   assert.equal(await scheduled("0 7 * * *"), "ok");
   assert.equal(await bucket.head(strayKey), null);
+  assert.equal(await bucket.head(key), null, "the cron removes the deleted entry's object");
+  assert.equal(await queued(), 0);
   const remaining = await db
     .prepare("SELECT count(*) AS n FROM journal_photos WHERE id = ?")
     .bind(stray.value.id)

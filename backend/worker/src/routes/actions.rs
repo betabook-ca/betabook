@@ -1437,9 +1437,6 @@ pub async fn dispatch_action(
                 state.now_ms(),
             )
             .await;
-            if res.is_ok() && photos.is_some() {
-                super::journal_photos::drain_deletes(&state, Some(&session.user.id)).await;
-            }
             map_mutation_result(res, |_| {
                 if input.date_sent.is_some() {
                     super::goal_refresh::schedule(&state, &session.user.id);
@@ -1590,9 +1587,6 @@ pub async fn dispatch_action(
                 state.now_ms(),
             )
             .await;
-            if res.is_ok() && photos.is_some() {
-                super::journal_photos::drain_deletes(&state, Some(&session.user.id)).await;
-            }
             map_mutation_result(res, |_| {
                 super::goal_refresh::schedule(&state, &session.user.id);
                 action_ok()
@@ -1611,9 +1605,6 @@ pub async fn dispatch_action(
                 Err(msg) => return Ok(action_err(msg)),
             };
             let res = delete_journal_entry_with_sync(state.db(), &session.user.id, entry_id).await;
-            if res.is_ok() {
-                super::journal_photos::drain_deletes(&state, Some(&session.user.id)).await;
-            }
             map_mutation_result(res, |_| {
                 super::goal_refresh::schedule(&state, &session.user.id);
                 action_ok()

@@ -274,20 +274,6 @@ async fn delete_keys(bucket: &Bucket, keys: Vec<String>) -> Result<(), worker::E
     bucket.delete_multiple(keys).await
 }
 
-/// Best-effort: the daily cron drains whatever this leaves.
-pub(crate) async fn drain_deletes(state: &AppState, owner: Option<&str>) {
-    let Ok(bucket) = state.env().bucket(BUCKET_BINDING) else {
-        return;
-    };
-    let prefix = owner.map(|id| format!("{id}/"));
-    let Ok(keys) = pending_deletes(state.db(), prefix.as_deref(), DRAIN_BATCH).await else {
-        return;
-    };
-    if delete_keys(&bucket, keys.clone()).await.is_ok() {
-        let _ = clear_pending_deletes(state.db(), &keys).await;
-    }
-}
-
 pub(crate) async fn delete_account_photos(state: &AppState, user_id: &str) -> Result<(), ApiError> {
     let Ok(bucket) = state.env().bucket(BUCKET_BINDING) else {
         return Ok(());
@@ -316,7 +302,7 @@ pub async fn run_daily_cleanup(env: &Env, now_ms: i64) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let bucket = env.bucket(BUCKET_BINDING).map_err(|e| e.to_string())?;
     loop {
-        let keys = pending_deletes(&db, None, DRAIN_BATCH)
+        let keys = pending_deletes(&db, DRAIN_BATCH)
             .await
             .map_err(|e| e.to_string())?;
         let done = keys.len() < DRAIN_BATCH;

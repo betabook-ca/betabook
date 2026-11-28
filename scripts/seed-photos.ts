@@ -33,19 +33,19 @@ const DEMO_DAY_PHOTO_COUNTS: [number, number][] = [
 export function seedJournalPhotos(db: DatabaseSync, viewerId: string): number {
   db.exec("DELETE FROM journal_photos WHERE object_key LIKE 'seed:%'");
   // The deletes queue their keys for R2, where nothing was ever stored.
-  db.exec("DELETE FROM r2_pending_deletes WHERE object_key LIKE 'seed:%'");
+  db.exec("DELETE FROM journal_photo_deletes WHERE object_key LIKE 'seed:%'");
 
   const insert = db.prepare(
-    "INSERT INTO journal_photos (user_id, entry_id, object_key, position, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO journal_photos (user_id, entry_id, object_key, width, height, bytes) VALUES (?, ?, ?, ?, ?, ?)",
   );
   let next = 0;
   let entries = 0;
   function attach(userId: string, entryId: number, count: number) {
-    for (let position = 0; position < count; position += 1) {
+    for (let index = 0; index < count; index += 1) {
       const { width, height } = SHAPES[next % SHAPES.length];
       next += 1;
       const url = `https://picsum.photos/seed/betabook-${next}/${width}/${height}`;
-      insert.run(userId, entryId, `seed:${url}`, position, width, height, 250_000);
+      insert.run(userId, entryId, `seed:${url}`, width, height, 250_000);
     }
     entries += 1;
   }

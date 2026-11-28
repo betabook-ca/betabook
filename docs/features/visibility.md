@@ -43,8 +43,9 @@ pages never carry them, since their consent copy doesn't mention them.
 The read that authorizes the viewer signs each photo's URL, valid for one to two hours
 (`PhotoUrlWindow`). The URL is the whole authorization when it is used, so revoking access — an
 ended friendship, a narrower audience, a private profile — stops new URLs at once, while a URL a
-former reader already holds works until it expires. Deleting a photo or its entry removes the object
-straight away. See [journal photos](journal-photos.md).
+former reader already holds works until it expires. Deleting a photo or its entry works the same
+way: no new URL is signed, and the daily cron removes the object. See
+[journal photos](journal-photos.md).
 
 ## Project links
 

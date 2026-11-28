@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use betabook_domain::journal_photos::{
-    JOURNAL_PHOTO_STORAGE_CEILING_BYTES, MAX_JOURNAL_PHOTO_BYTES_PER_USER,
-    MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH, MAX_JOURNAL_PHOTOS_PER_ENTRY,
+    MAX_JOURNAL_PHOTO_BYTES_PER_USER, MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH,
+    MAX_JOURNAL_PHOTOS_PER_ENTRY,
 };
 use serde::Serialize;
 
@@ -12,7 +12,6 @@ use crate::content_access::send_comment_visible_sql;
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::sends::MutationError;
 
-pub const JOURNAL_PHOTOS_BUCKET: &str = "JOURNAL_PHOTOS";
 pub const PHOTOS_CHANGED_MESSAGE: &str = "A photo is no longer available. Add it again, then save.";
 
 /// A photo as readers receive it. `url` is empty until the Worker signs it:
@@ -32,17 +31,14 @@ pub struct JournalPhoto {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UploadRefusal {
     Unverified,
-    Blocked,
     MonthlyLimit,
     AccountStorage,
-    StoragePaused,
 }
 
 impl UploadRefusal {
     pub fn message(self) -> String {
         match self {
             Self::Unverified => "Verify your email address to add photos.".to_string(),
-            Self::Blocked => "Photo uploads are turned off for this account.".to_string(),
             Self::MonthlyLimit => format!(
                 "You've added {MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH} photos this month — that's the monthly limit."
             ),
@@ -50,17 +46,12 @@ impl UploadRefusal {
                 "Your photos use the {} MB this account can store. Remove some to add more.",
                 MAX_JOURNAL_PHOTO_BYTES_PER_USER / (1024 * 1024)
             ),
-            Self::StoragePaused => {
-                "Photo uploads are paused for everyone while we add storage. Try again later."
-                    .to_string()
-            }
         }
     }
 }
 
 pub struct UploadStanding {
     pub verified: bool,
-    pub blocked: bool,
     pub stored_bytes: i64,
     pub uploads_this_month: i64,
 }
@@ -72,7 +63,7 @@ pub async fn upload_standing<D: DbExecutor>(
 ) -> Result<Option<UploadStanding>, DbError> {
     let row = db
         .query_one(
-            "SELECT u.email_verified AS verified, u.photo_uploads_blocked AS blocked,
+            "SELECT u.email_verified AS verified,
                (SELECT COALESCE(SUM(p.bytes), 0) FROM journal_photos p WHERE p.user_id = u.id) AS storedBytes,
                COALESCE((SELECT c.count FROM journal_photo_uploads c WHERE c.user_id = u.id AND c.month = ?), 0) AS uploads
              FROM user u WHERE u.id = ?",
@@ -82,7 +73,6 @@ pub async fn upload_standing<D: DbExecutor>(
     let Some(row) = row else { return Ok(None) };
     Ok(Some(UploadStanding {
         verified: row.get_bool("verified")?,
-        blocked: row.get_bool("blocked")?,
         stored_bytes: row.get_i64("storedBytes")?,
         uploads_this_month: row.get_i64("uploads")?,
     }))
@@ -92,8 +82,6 @@ impl UploadStanding {
     pub fn refusal(&self) -> Option<UploadRefusal> {
         if !self.verified {
             Some(UploadRefusal::Unverified)
-        } else if self.blocked {
-            Some(UploadRefusal::Blocked)
         } else if self.uploads_this_month >= MAX_JOURNAL_PHOTO_UPLOADS_PER_MONTH {
             Some(UploadRefusal::MonthlyLimit)
         } else if self.stored_bytes >= MAX_JOURNAL_PHOTO_BYTES_PER_USER {
@@ -164,9 +152,8 @@ pub async fn insert_unattached<D: DbExecutor>(
         .query_one(
             "INSERT INTO journal_photos (user_id, object_key, width, height, bytes, created_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6
-             WHERE EXISTS (SELECT 1 FROM user WHERE id = ?1 AND email_verified = 1 AND photo_uploads_blocked = 0)
+             WHERE EXISTS (SELECT 1 FROM user WHERE id = ?1 AND email_verified = 1)
                AND (SELECT COALESCE(SUM(bytes), 0) FROM journal_photos WHERE user_id = ?1) + ?5 <= ?7
-               AND (SELECT COALESCE(SUM(bytes), 0) FROM journal_photos) + ?5 <= ?8
              RETURNING id",
             &[
                 DbParam::Text(photo.user_id.to_string()),
@@ -176,24 +163,20 @@ pub async fn insert_unattached<D: DbExecutor>(
                 DbParam::Int(photo.bytes),
                 DbParam::Int(photo.now_ms),
                 DbParam::Int(MAX_JOURNAL_PHOTO_BYTES_PER_USER),
-                DbParam::Int(JOURNAL_PHOTO_STORAGE_CEILING_BYTES),
             ],
         )
         .await?;
     if let Some(row) = row {
         return Ok(Ok(row.get_i64("id")?));
     }
-    let standing = upload_standing(db, photo.user_id, "").await?;
-    let refusal = match standing {
-        None => UploadRefusal::Unverified,
-        Some(s) if !s.verified => UploadRefusal::Unverified,
-        Some(s) if s.blocked => UploadRefusal::Blocked,
-        Some(s) if s.stored_bytes + photo.bytes > MAX_JOURNAL_PHOTO_BYTES_PER_USER => {
-            UploadRefusal::AccountStorage
-        }
-        Some(_) => UploadRefusal::StoragePaused,
-    };
-    Ok(Err(refusal))
+    let verified = upload_standing(db, photo.user_id, "")
+        .await?
+        .is_some_and(|s| s.verified);
+    Ok(Err(if verified {
+        UploadRefusal::AccountStorage
+    } else {
+        UploadRefusal::Unverified
+    }))
 }
 
 #[derive(Clone, Copy)]
@@ -277,16 +260,12 @@ pub fn build_photo_attach_stmts(
 
     let mut attach = Vec::new();
     attach.extend(entry.param());
-    attach.push(DbParam::Text(ids_json.clone()));
     attach.push(DbParam::Text(owner_id.to_string()));
     attach.push(DbParam::Text(ids_json.clone()));
-    attach.extend(entry.param());
     stmts.push((
         format!(
-            "UPDATE journal_photos SET entry_id = {entry_sql},
-               position = (SELECT CAST(selection.key AS INTEGER) FROM json_each(?) selection WHERE selection.value = journal_photos.id)
-             WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))
-               AND (entry_id IS NULL OR entry_id = {entry_sql})"
+            "UPDATE journal_photos SET entry_id = {entry_sql}
+             WHERE user_id = ? AND entry_id IS NULL AND id IN (SELECT value FROM json_each(?))"
         ),
         attach,
     ));
@@ -310,11 +289,6 @@ pub fn build_photo_attach_stmts(
 
 pub fn photo_batch_error(err: &DbError) -> Option<MutationError> {
     let msg = err.to_string();
-    if msg.contains("journal photo: entry is full") {
-        return Some(MutationError::Validation(format!(
-            "An entry can have up to {MAX_JOURNAL_PHOTOS_PER_ENTRY} photos."
-        )));
-    }
     if msg.contains("NOT NULL constraint failed: journal_photos.") {
         return Some(MutationError::Validation(
             PHOTOS_CHANGED_MESSAGE.to_string(),
@@ -357,7 +331,7 @@ pub async fn visible_photos<D: DbExecutor>(
                SELECT 1 FROM json_each(?2) pair
                WHERE pair.value->>0 = j.user_id AND pair.value->>1 = j.climb_id)))
            AND (j.is_send_comment = 0 OR {vis})
-         ORDER BY p.entry_id, p.position, p.id"
+         ORDER BY p.entry_id, p.id"
     );
     for row in db.query_all(&sql, &params).await? {
         let photo = JournalPhoto {
@@ -391,28 +365,11 @@ pub async fn sweep_unattached<D: DbExecutor>(db: &D, cutoff_ms: i64) -> Result<u
     .await
 }
 
-pub async fn pending_deletes<D: DbExecutor>(
-    db: &D,
-    key_prefix: Option<&str>,
-    limit: usize,
-) -> Result<Vec<String>, DbError> {
-    let mut params = vec![DbParam::Text(JOURNAL_PHOTOS_BUCKET.to_string())];
-    let prefix_sql = if let Some(prefix) = key_prefix {
-        params.push(DbParam::Text(prefix.to_string()));
-        "AND substr(object_key, 1, length(?2)) = ?2"
-    } else {
-        ""
-    };
-    params.push(DbParam::Int(limit as i64));
+pub async fn pending_deletes<D: DbExecutor>(db: &D, limit: usize) -> Result<Vec<String>, DbError> {
     let rows = db
         .query_all(
-            &format!(
-                "SELECT object_key AS objectKey FROM r2_pending_deletes
-                 WHERE bucket = ?1 {prefix_sql}
-                 ORDER BY queued_at LIMIT ?{}",
-                params.len()
-            ),
-            &params,
+            "SELECT object_key AS objectKey FROM journal_photo_deletes LIMIT ?",
+            &[DbParam::Int(limit as i64)],
         )
         .await?;
     rows.iter().map(|r| r.get_string("objectKey")).collect()
@@ -423,12 +380,8 @@ pub async fn clear_pending_deletes<D: DbExecutor>(db: &D, keys: &[String]) -> Re
         return Ok(());
     }
     db.execute(
-        "DELETE FROM r2_pending_deletes
-         WHERE bucket = ? AND object_key IN (SELECT value FROM json_each(?))",
-        &[
-            DbParam::Text(JOURNAL_PHOTOS_BUCKET.to_string()),
-            DbParam::Text(serde_json::to_string(keys)?),
-        ],
+        "DELETE FROM journal_photo_deletes WHERE object_key IN (SELECT value FROM json_each(?))",
+        &[DbParam::Text(serde_json::to_string(keys)?)],
     )
     .await?;
     Ok(())
