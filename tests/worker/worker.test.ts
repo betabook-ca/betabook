@@ -34,7 +34,10 @@ void test("Rust Worker HTTP flows", async (t) => {
     workers: [
       {
         configPath: "./wrangler.jsonc",
-        vars: { BETTER_AUTH_URL: "http://localhost" },
+        vars: {
+          BETTER_AUTH_URL: "http://localhost",
+          R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+        },
         secrets: {
           BETTER_AUTH_SECRET: authSecret,
           TURNSTILE_SECRET_KEY: "",
@@ -51,7 +54,6 @@ void test("Rust Worker HTTP flows", async (t) => {
             "X7D7eP5iht6Lflk61zsmGrJjCHuUt4CZQaadMV3yQCevri++YNTrh8Xy",
             "-----END PRIVATE KEY-----",
           ].join("\n"),
-          R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
           R2_PHOTO_ACCESS_KEY_ID: "fixture-r2-access-key",
           R2_PHOTO_SECRET_ACCESS_KEY: "fixture-r2-secret",
         },

@@ -63,6 +63,9 @@
     "BETTER_AUTH_URL": "https://betabook.ca",
     // Contact push services see on VAPID tokens. VAPID_PRIVATE_KEY is a secret.
     "VAPID_SUBJECT": "https://betabook.ca",
+    // Names the R2 S3 endpoint journal photo URLs are signed for. The read-only
+    // token itself is the R2_PHOTO_* secrets.
+    "R2_ACCOUNT_ID": "fe4a45cf39461f08857172cbc54b6674",
   },
   // Weekly public catalog snapshot (areas + climbs) → R2, served from
   // /account. Mondays 06:00 UTC; see lib/catalog-export.ts. Daily at 07:00

@@ -43,3 +43,38 @@ resource "cloudflare_r2_bucket" "journal_photos" {
     ignore_changes  = [location, jurisdiction]
   }
 }
+
+data "cloudflare_account_api_token_permission_groups_list" "r2_bucket_item_read" {
+  account_id = var.account_id
+  name       = "Workers R2 Storage Bucket Item Read"
+}
+
+# The read-only token the Worker signs journal photo URLs with. R2's S3 API
+# takes the token's id as the access key and the SHA-256 of its value as the
+# secret. Replacing it breaks every photo URL until the Worker secrets are
+# updated from the new outputs.
+resource "cloudflare_account_token" "journal_photos_read" {
+  account_id = var.account_id
+  name       = "betabook-journal-photos-read"
+  policies = [{
+    effect = "allow"
+    permission_groups = [{
+      id = one([
+        for group in data.cloudflare_account_api_token_permission_groups_list.r2_bucket_item_read.result :
+        group.id if group.name == "Workers R2 Storage Bucket Item Read"
+      ])
+    }]
+    resources = jsonencode({
+      "com.cloudflare.edge.r2.bucket.${var.account_id}_default_${cloudflare_r2_bucket.journal_photos.name}" = "*"
+    })
+  }]
+}
+
+output "journal_photos_r2_access_key_id" {
+  value = cloudflare_account_token.journal_photos_read.id
+}
+
+output "journal_photos_r2_secret_access_key" {
+  value     = sha256(cloudflare_account_token.journal_photos_read.value)
+  sensitive = true
+}

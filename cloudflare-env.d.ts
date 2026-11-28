@@ -25,7 +25,7 @@ interface CloudflareEnv {
   CLOUDFLARE_USAGE_API_TOKEN?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
-  R2_ACCOUNT_ID?: string;
+  R2_ACCOUNT_ID: string;
   R2_PHOTO_ACCESS_KEY_ID?: string;
   R2_PHOTO_SECRET_ACCESS_KEY?: string;
 }
@@ -55,7 +55,7 @@ declare namespace Cloudflare {
     CLOUDFLARE_USAGE_API_TOKEN?: CloudflareEnv["CLOUDFLARE_USAGE_API_TOKEN"];
     VAPID_PRIVATE_KEY?: CloudflareEnv["VAPID_PRIVATE_KEY"];
     VAPID_SUBJECT?: CloudflareEnv["VAPID_SUBJECT"];
-    R2_ACCOUNT_ID?: CloudflareEnv["R2_ACCOUNT_ID"];
+    R2_ACCOUNT_ID: CloudflareEnv["R2_ACCOUNT_ID"];
     R2_PHOTO_ACCESS_KEY_ID?: CloudflareEnv["R2_PHOTO_ACCESS_KEY_ID"];
     R2_PHOTO_SECRET_ACCESS_KEY?: CloudflareEnv["R2_PHOTO_SECRET_ACCESS_KEY"];
   }

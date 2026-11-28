@@ -42,6 +42,5 @@ VAPID_PRIVATE_KEY=
 # Journal photos load straight from R2 through presigned URLs signed with a
 # read-only R2 API token scoped to betabook-journal-photos. Empty, uploads are
 # refused; seeded placeholder photos still show on a local origin.
-R2_ACCOUNT_ID=
 R2_PHOTO_ACCESS_KEY_ID=
 R2_PHOTO_SECRET_ACCESS_KEY=
