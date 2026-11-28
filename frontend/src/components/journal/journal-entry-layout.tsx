@@ -60,6 +60,7 @@ export function JournalEntryLayout({
   dateDisplay = "full",
   tags,
   comment,
+  photos,
   media,
   actions,
 }: {
@@ -74,6 +75,7 @@ export function JournalEntryLayout({
   dateDisplay?: "full" | "day" | "continued" | "grouped";
   tags?: ReactNode;
   comment?: string | null;
+  photos?: ReactNode;
   /** Below the comment — a send's video control. */
   media?: ReactNode;
   actions?: ReactNode;
@@ -115,7 +117,7 @@ export function JournalEntryLayout({
     </>
   );
 
-  const body = <EntryBody comment={comment} tags={tags} media={media} />;
+  const body = <EntryBody comment={comment} photos={photos} tags={tags} media={media} />;
 
   if (leading != null) {
     // A person's row: the avatar centres on the name and its status line
@@ -200,16 +202,19 @@ function DateColumn({
 
 function EntryBody({
   comment,
+  photos,
   tags,
   media,
 }: {
   comment?: string | null;
+  photos?: ReactNode;
   tags?: ReactNode;
   media?: ReactNode;
 }) {
   return (
     <>
       {comment && <RowComment className="mt-1.5">{comment}</RowComment>}
+      {photos && <div className="mt-2">{photos}</div>}
       {tags && (
         <div className="relative z-10 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           {tags}

@@ -10,6 +10,7 @@ import { Grade } from "@/components/climbing/grade";
 import { GradeLabel } from "@/components/climbing/grade-label";
 import { CompanionList } from "@/components/journal/companion-list";
 import { JournalEntryStatus } from "@/components/journal/journal-entry-layout";
+import { JournalPhotos } from "@/components/journal/journal-photos";
 import { GradeFeelArrow } from "@/components/sends/send-grade-cell";
 import { SendVideoPosters } from "@/components/sends/send-video";
 import { AppLink } from "@/components/ui/app-link";
@@ -137,6 +138,12 @@ export function FeedActivityCard({
             {item.body}
           </RowComment>
         )}
+        <JournalPhotos
+          photos={item.photos}
+          subject={item.climbName ?? title}
+          date={day.date}
+          className="mt-2"
+        />
         {item.kind === "send" && (
           <SendVideoPosters
             videoUrls={item.videos}

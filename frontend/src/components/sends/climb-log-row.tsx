@@ -4,10 +4,11 @@ import { AreaBreadcrumb } from "@/components/areas/area-breadcrumb";
 import { ascentSummary } from "@/components/climbing/ascent-style";
 import type { GroupedDateDisplay } from "@/components/journal/dated-logbook-rows";
 import { JournalEntryLayout, JournalEntryStatus } from "@/components/journal/journal-entry-layout";
+import { JournalPhotos } from "@/components/journal/journal-photos";
 import { SendGradeCell } from "@/components/sends/send-grade-cell";
 import { sendVideoMedia } from "@/components/sends/send-video-media";
 import type { AreaBreadcrumbs } from "@/lib/catalog-types";
-import type { UserSendRow } from "@/lib/logbook-types";
+import type { JournalPhoto, UserSendRow } from "@/lib/logbook-types";
 import { ASCENT_STYLE_LABELS } from "@/lib/sends";
 import { climbHref } from "@/lib/slug";
 
@@ -19,6 +20,7 @@ export function ClimbLogRow({
   date,
   tags,
   comment,
+  photos,
   media,
   actions,
   dateDisplay,
@@ -35,6 +37,7 @@ export function ClimbLogRow({
   date: string | null;
   tags?: ReactNode;
   comment?: string | null;
+  photos?: ReactNode;
   media?: ReactNode;
   actions?: ReactNode;
   dateDisplay?: GroupedDateDisplay;
@@ -57,6 +60,7 @@ export function ClimbLogRow({
       date={date}
       actions={actions}
       comment={comment}
+      photos={photos}
       media={media}
     />
   );
@@ -68,11 +72,14 @@ export function UserSendLogRow({
   areaBreadcrumbs,
   actions,
   dateDisplay,
+  photos,
 }: {
   send: UserSendRow;
   areaBreadcrumbs: AreaBreadcrumbs;
   actions?: ReactNode;
   dateDisplay?: GroupedDateDisplay;
+  /** The ascent entry's photos, where the send stands in for that entry. */
+  photos?: readonly JournalPhoto[];
 }) {
   return (
     <ClimbLogRow
@@ -97,6 +104,11 @@ export function UserSendLogRow({
       date={send.dateSent}
       actions={actions}
       comment={send.comment}
+      photos={
+        photos?.length ? (
+          <JournalPhotos photos={photos} subject={send.climbName} date={send.dateSent} />
+        ) : undefined
+      }
       media={sendVideoMedia(
         send.videos,
         send.climbName,

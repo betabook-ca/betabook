@@ -49,6 +49,7 @@ function entry(id: number, props: Partial<JournalEntry> & { entryDate: string })
     areaName: "Test Boulders",
     isAscent: false,
     isSendComment: false,
+    photos: [],
     ...props,
   };
 }

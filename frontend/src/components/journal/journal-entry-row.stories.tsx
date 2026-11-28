@@ -25,6 +25,7 @@ const entry: JournalEntry = {
   areaName: "Granite Canyon",
   isAscent: false,
   isSendComment: false,
+  photos: [],
 };
 const meta = {
   title: "Components/Journal/Entry row",

@@ -41,6 +41,7 @@ const value = {
     areaName: "Forest",
     isAscent: true,
     isSendComment: true,
+    photos: [],
   },
 };
 

@@ -16,6 +16,7 @@ pub mod goal_history;
 pub mod goals;
 pub mod imports;
 pub mod journal;
+pub mod journal_photos;
 pub mod member_catalog;
 pub mod moderation;
 pub mod projects;

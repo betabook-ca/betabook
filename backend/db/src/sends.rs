@@ -1099,8 +1099,11 @@ pub async fn update_send_with_journal<D: DbExecutor>(
     expected_journal_entry_id: Option<&str>,
     tags_changed: bool,
     normalized_tags: Option<&[String]>,
+    photos: Option<&[i64]>,
     now_ms: i64,
 ) -> Result<(), MutationError> {
+    use crate::journal_photos::{EntryRef, build_photo_attach_stmts, photo_batch_error};
+
     let existing = get_send_by_id(db, send_id)
         .await?
         .filter(|s| s.user_id == user_id)
@@ -1142,6 +1145,12 @@ pub async fn update_send_with_journal<D: DbExecutor>(
     {
         return Err(MutationError::Validation(
             "Add a date to keep tags".to_string(),
+        ));
+    }
+
+    if photos.is_some_and(|p| !p.is_empty()) && input.date_sent.is_none() {
+        return Err(MutationError::Validation(
+            "Add a date to add photos".to_string(),
         ));
     }
 
@@ -1207,6 +1216,13 @@ pub async fn update_send_with_journal<D: DbExecutor>(
             stmts.extend(build_companion_replacement_stmts(
                 user_id, asc.id, companions,
             )?);
+            if let Some(ids) = photos {
+                stmts.extend(build_photo_attach_stmts(
+                    user_id,
+                    EntryRef::Existing(asc.id),
+                    ids,
+                )?);
+            }
         } else {
             stmts.push((send_sql, send_params));
             let insert_tags = if tags_changed {
@@ -1224,6 +1240,13 @@ pub async fn update_send_with_journal<D: DbExecutor>(
                 tags: insert_tags,
                 now_ms,
             })?);
+            if let Some(ids) = photos.filter(|ids| !ids.is_empty()) {
+                stmts.extend(build_photo_attach_stmts(
+                    user_id,
+                    EntryRef::JustInserted,
+                    ids,
+                )?);
+            }
             if let Some(c) = companions
                 && !c.is_empty()
             {
@@ -1237,10 +1260,12 @@ pub async fn update_send_with_journal<D: DbExecutor>(
         }
 
         if let Err(err) = db.batch(stmts).await {
-            return Err(map_companion_or_invariant_error(
-                err,
-                "The journal changed while this send was being saved — try again",
-            ));
+            return Err(photo_batch_error(&err).unwrap_or_else(|| {
+                map_companion_or_invariant_error(
+                    err,
+                    "The journal changed while this send was being saved — try again",
+                )
+            }));
         }
     } else {
         db.execute(&send_sql, &send_params).await?;

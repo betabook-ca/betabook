@@ -7,6 +7,7 @@ pub mod display_name;
 pub mod email_template;
 pub mod goals;
 pub mod grades;
+pub mod journal_photos;
 pub mod markdown;
 pub mod password;
 pub mod profile_photo;

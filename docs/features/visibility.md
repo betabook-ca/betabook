@@ -32,6 +32,21 @@ Rendering re-parses each stored link with `readSendVideo` and builds player URLs
 
 Forms send the list with a `videosChanged` marker, so a form without one leaves the stored videos alone. Project share pages don't show videos: their consent copy predates them, so adding them there changes the copy first. A trip link shows videos with the rest of the commentary it overrides.
 
+## Journal photos
+
+A journal photo is visible exactly where its entry's note is: an ascent's photos follow the send
+commentary audience, like its note and videos, and every other entry's photos follow the journal
+audience (`visible_photos` in `backend/db/src/journal_photos.rs`). Reads return
+photos only to signed-in readers of member pages; share links, signed-out climb pages and project
+pages never carry them, since their consent copy doesn't mention them.
+
+The read that authorizes the viewer signs each photo's URL, valid for one to two hours
+(`PhotoUrlWindow`). The URL is the whole authorization when it is used, so revoking access — an
+ended friendship, a narrower audience, a private profile — stops new URLs at once, while a URL a
+former reader already holds works until it expires. Deleting a photo or its entry works the same
+way: no new URL is signed, and the daily cron removes the object. See
+[journal photos](journal-photos.md).
+
 ## Project links
 
 Exports are owner-only, and so is the Projects tab, with one deliberate exception: a project share link. `project_share_links` (migration 0048) holds one row per pinned project, keyed by a `lower(hex(randomblob(16)))` token that is the whole of `/projects/{token}` — no user or climb id is in the URL. It carries no audience on purpose: a link cannot enforce who holds it, and labelling one Friends or Members would borrow the journal audience's words for something that does not mean the same thing, inviting a climber to treat a forwardable URL as a feed setting. Anyone holding a live token can read it, signed in or not.

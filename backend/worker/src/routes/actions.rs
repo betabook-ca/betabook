@@ -227,6 +227,12 @@ fn read_companion_selection(form: &FormFields) -> Result<Option<Vec<String>>, St
     Ok(Some(ids))
 }
 
+fn read_photo_fields(form: &FormFields) -> Result<Option<Vec<i64>>, String> {
+    let raw = form.get_all("photo");
+    let ids: Vec<&str> = raw.iter().map(String::as_str).collect();
+    betabook_db::journal_photos::read_photo_selection(form.has("photosChanged"), &ids)
+}
+
 fn read_video_fields(form: &FormFields) -> Option<Vec<String>> {
     form.has("videosChanged").then(|| form.get_all("video"))
 }
@@ -510,9 +516,19 @@ fn extract_multipart_field(
     None
 }
 
-async fn transform_photo_with_images_binding(
+pub(super) struct ImageTransform {
+    pub width: u32,
+    pub height: u32,
+    pub fit: &'static str,
+    pub quality: u8,
+}
+
+/// Re-encodes an upload to WebP through the Images binding, spending one
+/// transformation of the monthly allowance.
+pub(super) async fn transform_image(
     state: &AppState,
     raw_bytes: &[u8],
+    spec: ImageTransform,
 ) -> Result<Vec<u8>, String> {
     let images_val = Reflect::get(state.env(), &JsValue::from_str("IMAGES")).map_err(|_| {
         "Photo uploads are unavailable right now. Please try again later.".to_string()
@@ -549,17 +565,17 @@ async fn transform_photo_with_images_binding(
     let _ = Reflect::set(
         &transform_opts,
         &JsValue::from_str("width"),
-        &JsValue::from_f64(f64::from(PROFILE_PHOTO_PIXELS)),
+        &JsValue::from_f64(f64::from(spec.width)),
     );
     let _ = Reflect::set(
         &transform_opts,
         &JsValue::from_str("height"),
-        &JsValue::from_f64(f64::from(PROFILE_PHOTO_PIXELS)),
+        &JsValue::from_f64(f64::from(spec.height)),
     );
     let _ = Reflect::set(
         &transform_opts,
         &JsValue::from_str("fit"),
-        &JsValue::from_str("cover"),
+        &JsValue::from_str(spec.fit),
     );
     let transform_fn: Function = Reflect::get(&pipeline, &JsValue::from_str("transform"))
         .and_then(|v| v.dyn_into())
@@ -581,7 +597,7 @@ async fn transform_photo_with_images_binding(
     let _ = Reflect::set(
         &output_opts,
         &JsValue::from_str("quality"),
-        &JsValue::from_f64(f64::from(PROFILE_PHOTO_QUALITY)),
+        &JsValue::from_f64(f64::from(spec.quality)),
     );
     let output_fn: Function = Reflect::get(&pipeline, &JsValue::from_str("output"))
         .and_then(|v| v.dyn_into())
@@ -671,7 +687,18 @@ async fn handle_upload_profile_photo(
         ));
     }
 
-    let encoded = match transform_photo_with_images_binding(state, &part.data).await {
+    let encoded = match transform_image(
+        state,
+        &part.data,
+        ImageTransform {
+            width: PROFILE_PHOTO_PIXELS,
+            height: PROFILE_PHOTO_PIXELS,
+            fit: "cover",
+            quality: PROFILE_PHOTO_QUALITY,
+        },
+    )
+    .await
+    {
         Ok(bytes) => bytes,
         Err(msg) => return Ok(action_err(msg)),
     };
@@ -754,6 +781,11 @@ pub async fn dispatch_action(
         };
         if action == Action::UploadProfilePhoto {
             return handle_upload_profile_photo(&state, &headers, &content_type, &bytes).await;
+        }
+        if action == Action::UploadJournalPhoto {
+            let photo = extract_multipart_field(&bytes, &content_type, "photo")
+                .map(|part| (part.content_type, part.data));
+            return super::journal_photos::handle_upload(&state, &headers, photo).await;
         }
         return Ok(action_err("Invalid request"));
     }
@@ -1247,7 +1279,7 @@ pub async fn dispatch_action(
             {
                 return Ok(action_err("The journal changed — refresh and try again"));
             }
-            let entry = match requested_entry {
+            let mut entry = match requested_entry {
                 Some(e) => Some(e),
                 None => match entry_id {
                     Some(eid) => {
@@ -1256,6 +1288,9 @@ pub async fn dispatch_action(
                     None => None,
                 },
             };
+            if let Some(e) = entry.as_mut() {
+                super::journal_photos::sign_entries(&state, std::slice::from_mut(e));
+            }
 
             Ok(action_value(json!({
                 "send": send_row.into_editable(),
@@ -1382,6 +1417,10 @@ pub async fn dispatch_action(
             } else {
                 None
             };
+            let photos = match read_photo_fields(&form) {
+                Ok(p) => p,
+                Err(msg) => return Ok(action_err(msg)),
+            };
             let expected_je_id = form
                 .has("journalEntryId")
                 .then(|| form.get("journalEntryId").unwrap_or(""));
@@ -1394,6 +1433,7 @@ pub async fn dispatch_action(
                 expected_je_id,
                 tags_changed,
                 normalized_tags.as_deref(),
+                photos.as_deref(),
                 state.now_ms(),
             )
             .await;
@@ -1450,6 +1490,10 @@ pub async fn dispatch_action(
                 Ok(c) => c,
                 Err(msg) => return Ok(action_err(msg)),
             };
+            let photos = match read_photo_fields(&form) {
+                Ok(p) => p,
+                Err(msg) => return Ok(action_err(msg)),
+            };
             let has_send_fields = carries_send_fields(&form);
             let mut send_input_if_new = None;
             if input.sent
@@ -1484,6 +1528,7 @@ pub async fn dispatch_action(
                 send_input_if_new.as_ref(),
                 has_send_fields,
                 companions.as_deref(),
+                photos.as_deref(),
                 state.now_ms(),
             )
             .await;
@@ -1527,6 +1572,10 @@ pub async fn dispatch_action(
                 Ok(c) => c,
                 Err(msg) => return Ok(action_err(msg)),
             };
+            let photos = match read_photo_fields(&form) {
+                Ok(p) => p,
+                Err(msg) => return Ok(action_err(msg)),
+            };
             let res = update_journal_entry_with_sync(
                 state.db(),
                 &session.user.id,
@@ -1534,6 +1583,7 @@ pub async fn dispatch_action(
                 &input,
                 carries_send_fields(&form),
                 companions.as_deref(),
+                photos.as_deref(),
                 state.now_ms(),
             )
             .await;
@@ -1691,6 +1741,8 @@ pub async fn dispatch_action(
             update_climb_description(state.db(), climb_id, description.as_deref()).await?;
             Ok(action_ok())
         }
-        Action::UploadProfilePhoto => Ok(action_err("Choose a photo to upload.")),
+        Action::UploadProfilePhoto | Action::UploadJournalPhoto => {
+            Ok(action_err("Choose a photo to upload."))
+        }
     }
 }

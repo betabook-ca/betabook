@@ -163,6 +163,10 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             "photo",
             json!({"type":"string","format":"binary","description":"JPEG, PNG or WebP, up to 3 MiB"}),
         )]),
+        UploadJournalPhoto => record([(
+            "photo",
+            json!({"type":"string","format":"binary","description":"A WebP, or a JPEG where the browser cannot encode WebP, prepared in the browser, up to 3 MiB"}),
+        )]),
         SubmitContactMessage => args([(
             "message",
             api.input_schema::<crate::routes::actions::ContactPayload>(),
@@ -230,7 +234,7 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             "entry",
             form(
                 api,
-                "Kind, entryDate, climbId, sent, body, tags, companions and send details",
+                "Kind, entryDate, climbId, sent, body, tags, companions, photos and send details",
             ),
         )]),
         DeleteJournalEntry | RemoveMyJournalTag => args([("entryId", id())]),
@@ -362,7 +366,10 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             ("entryId", id()),
             (
                 "entry",
-                form(api, "Updated date, body, tags, companions and send details"),
+                form(
+                    api,
+                    "Updated date, body, tags, companions, photos and send details",
+                ),
             ),
         ]),
         UpdateSend => args([
@@ -438,6 +445,9 @@ fn result(api: &mut ApiSpec, action: Action) -> Value {
             Some(record([("status", enumeration(&["pending", "applied"]))]))
         }
         ResolveImportClimbs | ResolveImportClimbsInAreas => Some(array(candidate(api))),
+        UploadJournalPhoto => {
+            Some(api.schema::<crate::routes::journal_photos::UploadedJournalPhoto>())
+        }
         ShareClimbList | ShareProject | ShareTrip => Some(record([
             ("token", string()),
             ("expiresAt", nullable(string())),
@@ -509,6 +519,8 @@ pub(super) fn register(api: &mut ApiSpec) {
         let response = result(api, action);
         let content = if action == Action::UploadProfilePhoto {
             json!({"multipart/form-data": {"schema":request, "encoding":{"photo":{"contentType":"image/jpeg, image/png, image/webp"}}}})
+        } else if action == Action::UploadJournalPhoto {
+            json!({"multipart/form-data": {"schema":request, "encoding":{"photo":{"contentType":"image/webp, image/jpeg, image/png"}}}})
         } else {
             json!({"application/json":{"schema":request}})
         };
@@ -550,7 +562,10 @@ mod tests {
             let operation = &paths[&format!("/api/actions/{name}")]["post"];
             assert_eq!(operation["operationId"], name);
             let content = &operation["requestBody"]["content"];
-            if *action == Action::UploadProfilePhoto {
+            if matches!(
+                *action,
+                Action::UploadProfilePhoto | Action::UploadJournalPhoto
+            ) {
                 assert_eq!(
                     content["multipart/form-data"]["schema"]["required"],
                     json!(["photo"])

@@ -25,6 +25,7 @@ function entry(
     body: `Note ${id}`,
     videos: null,
     companions: [],
+    photos: [],
     ...extra,
   };
 }

@@ -1081,6 +1081,7 @@ pub async fn delete_user(
             cursor = page.cursor();
         }
     }
+    crate::routes::journal_photos::delete_account_photos(&state, user_id).await?;
     delete_account_and_cleanup(state.db(), user_id).await?;
     let mut resp = no_store_json(StatusCode::OK, json!({ "success": true }));
     clear_session_cookies(resp.headers_mut());

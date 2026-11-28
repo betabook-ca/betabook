@@ -51,6 +51,7 @@ fn edit_of_a_concurrently_deleted_entry_reports_a_conflict() {
                 &entry(false),
                 false,
                 tags.as_deref(),
+                None,
                 1,
             )
             .await;
@@ -69,7 +70,8 @@ fn first_ascent_and_repeat_classification_detect_concurrent_changes() {
         fixture(&db).await.expect("seed journal");
         // The action observed a send when it classified this as a repeat.
         let result =
-            create_journal_entry_with_sync(&db, "owner", &entry(true), None, false, None, 1).await;
+            create_journal_entry_with_sync(&db, "owner", &entry(true), None, false, None, None, 1)
+                .await;
         let changed = "The send changed while this entry was being saved — try again";
         assert!(
             matches!(result, Err(MutationError::Validation(ref msg)) if msg == changed),
@@ -95,6 +97,7 @@ fn first_ascent_and_repeat_classification_detect_concurrent_changes() {
             &entry(true),
             Some(&send),
             true,
+            None,
             None,
             1,
         )

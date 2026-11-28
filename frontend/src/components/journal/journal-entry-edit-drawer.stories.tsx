@@ -24,6 +24,7 @@ const entry: JournalEntry = {
   areaName: "Cedar Grove",
   isAscent: false,
   isSendComment: false,
+  photos: [],
 };
 const meta = {
   title: "Components/Journal/Edit popup",

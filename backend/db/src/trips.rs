@@ -427,6 +427,9 @@ pub async fn day_rows<D: DbExecutor>(
         .take(LIMIT)
         .map(crate::journal::row_to_journal_entry)
         .collect::<Result<Vec<_>, _>>()?;
+    if !shared {
+        crate::journal::attach_entry_photos(db, Some(viewer), &mut entries).await?;
+    }
     if shared {
         // Only order matters on the read-only day cards. Never serialize
         // database send/entry IDs to a share-link holder.

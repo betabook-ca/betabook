@@ -24,6 +24,7 @@ const activity: FeedDay["activities"][number] = {
   body: "Found the sequence.",
   videos: null,
   companions: [{ id: "sam", name: "Sam Rivera", image: null, isSelf: false }],
+  photos: [],
 };
 const day: FeedDay = {
   userId: "alex",

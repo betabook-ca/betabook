@@ -24,6 +24,7 @@ function entry(overrides: Partial<JournalEntry> & { id: number; climbId: number 
     areaName: null,
     isAscent: false,
     isSendComment: false,
+    photos: [],
     ...overrides,
   };
 }

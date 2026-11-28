@@ -5,6 +5,8 @@ type Wire = components["schemas"];
 export type EditableSend = Wire["EditableSend"];
 export type UserSendRow = Wire["UserSendRow"];
 export type JournalEntry = Wire["JournalEntry"];
+export type JournalPhoto = Wire["JournalPhoto"];
+export type UploadedJournalPhoto = Wire["UploadedJournalPhoto"];
 export type ClimbSendRow = Wire["ClimbSendRow"];
 export type SendableClimb = Pick<
   Wire["ClimbRecord"],

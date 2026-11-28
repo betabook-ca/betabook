@@ -18,6 +18,7 @@ const day: FeedDay = {
 const activity: FeedEntry["activity"] = {
   goalTitle: null,
   companions: [],
+  photos: [],
   ...feedStoryClimbs[0],
   id: 1,
   kind: "session",

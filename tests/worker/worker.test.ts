@@ -16,6 +16,7 @@ import { testCatalogHtml } from "./catalog-html.ts";
 import { testGoalRefresh } from "./goal-refresh.ts";
 import { testGoals } from "./goals.ts";
 import { testImports } from "./imports.ts";
+import { testJournalPhotos } from "./journal-photos.ts";
 import { testLists } from "./lists.ts";
 import { testModeration } from "./moderation.ts";
 import { testPlatform } from "./platform.ts";
@@ -33,7 +34,10 @@ void test("Rust Worker HTTP flows", async (t) => {
     workers: [
       {
         configPath: "./wrangler.jsonc",
-        vars: { BETTER_AUTH_URL: "http://localhost" },
+        vars: {
+          BETTER_AUTH_URL: "http://localhost",
+          R2_ACCOUNT_ID: "0123456789abcdef0123456789abcdef",
+        },
         secrets: {
           BETTER_AUTH_SECRET: authSecret,
           TURNSTILE_SECRET_KEY: "",
@@ -50,6 +54,8 @@ void test("Rust Worker HTTP flows", async (t) => {
             "X7D7eP5iht6Lflk61zsmGrJjCHuUt4CZQaadMV3yQCevri++YNTrh8Xy",
             "-----END PRIVATE KEY-----",
           ].join("\n"),
+          R2_PHOTO_ACCESS_KEY_ID: "fixture-r2-access-key",
+          R2_PHOTO_SECRET_ACCESS_KEY: "fixture-r2-secret",
         },
       },
       {
@@ -70,7 +76,7 @@ void test("Rust Worker HTTP flows", async (t) => {
   );
   assert.notEqual(failedCron, "ok");
   await worker.applyD1Migrations("DB");
-  const { DB, CATALOG_EXPORTS, PROFILE_PHOTOS, IMAGES } = await worker.getEnv();
+  const { DB, CATALOG_EXPORTS, PROFILE_PHOTOS, JOURNAL_PHOTOS, IMAGES } = await worker.getEnv();
   const status = await server.fetch("/api/terms/status");
   assert.equal(status.status, 200);
   const { version } = await apiJson(status, "/api/terms/status");
@@ -250,5 +256,14 @@ void test("Rust Worker HTTP flows", async (t) => {
     testPublicSearch({ server, db: DB, signIn }),
   );
   await t.test("projects", () => testProjects({ server, db: DB, signIn }));
+  await t.test("journal photo uploads, signed reads and cleanup", () =>
+    testJournalPhotos({
+      server,
+      db: DB,
+      signIn,
+      bucket: JOURNAL_PHOTOS,
+      scheduled: async (cron) => (await worker.scheduled({ cron })).outcome,
+    }),
+  );
   await t.test("trips", () => testTrips({ server, db: DB, signIn }));
 });

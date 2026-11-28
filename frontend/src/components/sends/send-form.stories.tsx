@@ -33,6 +33,7 @@ const meta = {
       id: -1,
       tags: ["footwork", "outdoors"],
       companions: [{ id: "sample-sam", name: "Sam Rivera", image: null, isSelf: false }],
+      photos: [],
     },
     companionFetcher: async () => [],
     onSave: async () => ({ ok: true, value: undefined }),

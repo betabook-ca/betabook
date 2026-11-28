@@ -6,6 +6,7 @@ import { GradeLabel } from "@/components/climbing/grade-label";
 import { EntryActionsMenu } from "@/components/journal/entry-actions-menu";
 import { JournalCompanions } from "@/components/journal/journal-companions";
 import { JournalEntryLayout, JournalEntryStatus } from "@/components/journal/journal-entry-layout";
+import { JournalPhotos } from "@/components/journal/journal-photos";
 import { sendVideoMedia } from "@/components/sends/send-video-media";
 import { AppLink } from "@/components/ui/app-link";
 import type { AreaBreadcrumbs } from "@/lib/catalog-types";
@@ -110,6 +111,13 @@ export function JournalEntryRow({
     />
   );
   const tags = entryTags({ entry, userId, filter, linkTags });
+  const photos = entry.photos.length > 0 && (
+    <JournalPhotos
+      photos={entry.photos}
+      subject={entry.climbName ?? (entry.kind === "training" ? "Training" : "this session")}
+      date={entry.entryDate}
+    />
+  );
   const actions = isOwner ? <EntryActionsMenu entry={entry} /> : undefined;
 
   if (
@@ -144,6 +152,7 @@ export function JournalEntryRow({
         dateDisplay={dateDisplay}
         tags={tags}
         comment={entry.body}
+        photos={photos}
         media={sendVideoMedia(entry.videos, entry.climbName)}
         actions={actions}
       />
@@ -158,6 +167,7 @@ export function JournalEntryRow({
       date={entry.entryDate}
       dateDisplay={dateDisplay}
       comment={entry.body}
+      photos={photos}
       actions={actions}
     />
   );

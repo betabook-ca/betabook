@@ -844,6 +844,7 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             Some(&s_in),
             true,
             Some(&["u2".to_string()]),
+            None,
             now,
         )
         .await
@@ -890,7 +891,7 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("valid repeat");
-        create_journal_entry_with_sync(&db, "u1", &repeat_in, None, false, None, now + 100)
+        create_journal_entry_with_sync(&db, "u1", &repeat_in, None, false, None, None, now + 100)
             .await
             .expect("create repeat");
 
@@ -904,7 +905,7 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("valid training");
-        create_journal_entry_with_sync(&db, "u1", &train_in, None, false, None, now + 200)
+        create_journal_entry_with_sync(&db, "u1", &train_in, None, false, None, None, now + 200)
             .await
             .expect("create training");
 
@@ -937,9 +938,18 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("upd");
-        update_journal_entry_with_sync(&db, "u1", train_id, &train_upd, false, None, now + 300)
-            .await
-            .expect("update journal");
+        update_journal_entry_with_sync(
+            &db,
+            "u1",
+            train_id,
+            &train_upd,
+            false,
+            None,
+            None,
+            now + 300,
+        )
+        .await
+        .expect("update journal");
 
         // Create undated send on c1, then update to dated send creating ascent entry
         let undated_in = validate_send_input(
@@ -981,6 +991,7 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             None,
             Some(""),
             false,
+            None,
             None,
             now + 400,
         )
@@ -1045,6 +1056,9 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
 
 #[path = "features/projects.rs"]
 mod projects;
+
+#[path = "features/journal_photos.rs"]
+mod journal_photos;
 
 #[path = "features/climb_lists.rs"]
 mod climb_lists;

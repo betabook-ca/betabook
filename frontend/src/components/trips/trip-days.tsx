@@ -190,6 +190,7 @@ function TripDayCards({
                       send={item.send}
                       areaBreadcrumbs={areaBreadcrumbs}
                       actions={isOwner && <SendActionsMenu send={item.send} />}
+                      photos={item.ascent?.photos}
                     />
                   </li>
                 ) : (

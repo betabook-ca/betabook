@@ -42,6 +42,7 @@ function session(overrides: Partial<JournalEntry> & { id: number }): JournalEntr
     areaName: "Sample Block",
     isAscent: false,
     isSendComment: false,
+    photos: [],
     ...overrides,
   };
 }

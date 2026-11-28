@@ -27,6 +27,7 @@ import { faker } from "@faker-js/faker";
 import { TERMS_VERSION } from "../frontend/src/lib/terms.ts";
 import { requireLocalDb } from "./d1-local.ts";
 import { hashSeedPassword } from "./seed-password.ts";
+import { seedJournalPhotos } from "./seed-photos.ts";
 import { seedSocialData } from "./seed-social.ts";
 import { seedTrips } from "./seed-trips.ts";
 import { seedSendVideos } from "./seed-videos.ts";
@@ -151,6 +152,8 @@ async function main() {
       console.log(`Added ${tripCount} trips and retagged the friends on every seeded trip.`);
       const videoCount = seedSendVideos(db, viewer.id);
       console.log(`Linked sample videos to ${videoCount} sends.`);
+      const photoCount = seedJournalPhotos(db, viewer.id);
+      console.log(`Attached placeholder photos to ${photoCount} journal entries.`);
     }
 
     db.exec("commit");
