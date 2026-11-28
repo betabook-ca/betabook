@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 
+import { PushDeviceControl } from "@/components/account/push-device-control";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { SETTINGS_ROW_CLASS, SettingsSwitch } from "@/components/ui/settings";
 import type { components } from "@/spa/generated/api";
@@ -11,7 +12,13 @@ export type NotificationPreferences = components["schemas"]["NotificationPrefere
 
 const SAVE_ERROR = "Couldn't save notification settings. Try again.";
 
-export function NotificationControls({ initial }: { initial: NotificationPreferences }) {
+export function NotificationControls({
+  initial,
+  pushPublicKey,
+}: {
+  initial: NotificationPreferences;
+  pushPublicKey: string | null;
+}) {
   const [preferences, setPreferences] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -46,11 +53,12 @@ export function NotificationControls({ initial }: { initial: NotificationPrefere
       />
       <SettingsSwitch
         label="Alert me when friends log sends"
-        description="A badge on your Feed for each friend's new sends."
+        description="A badge on your Feed, and a push on devices you turn on below."
         isSelected={preferences.friendSends}
         isDisabled={isPending}
         onChange={(value) => change("friendSends", value)}
       />
+      {preferences.friendSends && pushPublicKey && <PushDeviceControl publicKey={pushPublicKey} />}
       {error && <InlineAlert>{error}</InlineAlert>}
     </div>
   );

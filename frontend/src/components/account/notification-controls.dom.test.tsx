@@ -13,19 +13,41 @@ vi.mock("@/spa/lib/actions-client", () => ({
     >(),
 }));
 
+vi.mock("@/components/account/push-device-control", () => ({
+  PushDeviceControl: ({ publicKey }: { publicKey: string }) => <p>Device push with {publicKey}</p>,
+}));
+
 const save = vi.mocked(setNotificationPreferences);
+const emails = () => screen.getByRole("switch", { name: "Email me about friend requests" });
+const sends = () => screen.getByRole("switch", { name: "Alert me when friends log sends" });
+
+it("offers device push only while send alerts are on and push is configured", async () => {
+  const user = userEvent.setup();
+  save.mockResolvedValue({ ok: true, value: undefined });
+  const initial = { friendRequestEmails: true, friendSends: true };
+  const { rerender } = render(<NotificationControls initial={initial} pushPublicKey="key" />);
+  expect(screen.getByText("Device push with key")).toBeInTheDocument();
+
+  await user.click(sends());
+  expect(screen.queryByText(/Device push/)).not.toBeInTheDocument();
+
+  rerender(<NotificationControls initial={initial} pushPublicKey={null} />);
+  expect(screen.queryByText(/Device push/)).not.toBeInTheDocument();
+});
 
 afterEach(() => {
   save.mockReset();
 });
 
-const emails = () => screen.getByRole("switch", { name: "Email me about friend requests" });
-const sends = () => screen.getByRole("switch", { name: "Alert me when friends log sends" });
-
 it("saves both settings together when one switch changes", async () => {
   const user = userEvent.setup();
   save.mockResolvedValue({ ok: true, value: undefined });
-  render(<NotificationControls initial={{ friendRequestEmails: true, friendSends: true }} />);
+  render(
+    <NotificationControls
+      initial={{ friendRequestEmails: true, friendSends: true }}
+      pushPublicKey={null}
+    />,
+  );
   expect(emails()).toBeChecked();
   expect(sends()).toBeChecked();
 
@@ -42,7 +64,12 @@ it("saves both settings together when one switch changes", async () => {
 it("reverts and shows the action's message when the save is refused", async () => {
   const user = userEvent.setup();
   save.mockResolvedValue({ ok: false, error: "Reload the page and try again." });
-  render(<NotificationControls initial={{ friendRequestEmails: true, friendSends: true }} />);
+  render(
+    <NotificationControls
+      initial={{ friendRequestEmails: true, friendSends: true }}
+      pushPublicKey={null}
+    />,
+  );
 
   await user.click(emails());
 
@@ -53,7 +80,12 @@ it("reverts and shows the action's message when the save is refused", async () =
 it("reverts with a generic message when the request fails", async () => {
   const user = userEvent.setup();
   save.mockRejectedValue(new Error("offline"));
-  render(<NotificationControls initial={{ friendRequestEmails: false, friendSends: true }} />);
+  render(
+    <NotificationControls
+      initial={{ friendRequestEmails: false, friendSends: true }}
+      pushPublicKey={null}
+    />,
+  );
 
   await user.click(emails());
 
