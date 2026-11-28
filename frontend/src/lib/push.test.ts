@@ -1,13 +1,31 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { enablePush, pushSupport } from "@/lib/push";
+import { claimPushSubscription, enablePush, pushSupport, releaseForeignPush } from "@/lib/push";
+import { savePushSubscription } from "@/spa/lib/actions-client";
 
 vi.mock("@/spa/lib/actions-client", () => ({
   savePushSubscription: vi.fn<() => Promise<unknown>>(),
   deletePushSubscription: vi.fn<() => Promise<unknown>>(),
 }));
 
-afterEach(() => vi.unstubAllGlobals());
+const stored = new Map<string, string>();
+const localStorage = {
+  getItem: (key: string) => stored.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    stored.set(key, value);
+  },
+  removeItem: (key: string) => {
+    stored.delete(key);
+  },
+};
+
+beforeEach(() => vi.stubGlobal("localStorage", localStorage));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  stored.clear();
+});
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) CriOS/131.0";
 
@@ -35,6 +53,63 @@ it.each([
   const register = vi.fn<() => Promise<never>>();
   vi.stubGlobal("Notification", { requestPermission: async () => permission });
   vi.stubGlobal("navigator", { serviceWorker: { register } });
-  expect(await enablePush("key")).toEqual({ ok: false, error });
+  expect(await enablePush("climber", "key")).toEqual({ ok: false, error });
   expect(register).not.toHaveBeenCalled();
+});
+
+const KEY = "BAEC";
+
+function browserWith(subscription: { key: number[] } | null) {
+  const unsubscribe = vi.fn<() => Promise<boolean>>(async () => true);
+  const existing = subscription && {
+    endpoint: "https://fcm.googleapis.com/fcm/send/device",
+    options: { applicationServerKey: new Uint8Array(subscription.key).buffer },
+    toJSON: () => ({
+      endpoint: "https://fcm.googleapis.com/fcm/send/device",
+      keys: { p256dh: "p256dh", auth: "auth" },
+    }),
+    unsubscribe,
+  };
+  vi.stubGlobal("navigator", {
+    userAgent: "",
+    serviceWorker: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => existing } }),
+    },
+  });
+  vi.stubGlobal("PushManager", {});
+  vi.stubGlobal("Notification", {});
+  return unsubscribe;
+}
+
+it("re-saves this browser's subscription for the account that turned it on", async () => {
+  vi.mocked(savePushSubscription).mockResolvedValue({ ok: true, value: undefined });
+  const unsubscribe = browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  expect(await claimPushSubscription("climber", KEY)).toBe(true);
+  expect(savePushSubscription).toHaveBeenCalledOnce();
+  expect(unsubscribe).not.toHaveBeenCalled();
+});
+
+it("drops a subscription made with an old VAPID key instead of re-saving it", async () => {
+  const unsubscribe = browserWith({ key: [9, 9, 9] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  expect(await claimPushSubscription("climber", KEY)).toBe(false);
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(savePushSubscription).not.toHaveBeenCalled();
+});
+
+it("unsubscribes a browser another account turned push on in", async () => {
+  const unsubscribe = browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "previous");
+  await releaseForeignPush("climber");
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(localStorage.getItem("betabook.push-owner")).toBeNull();
+  expect(await claimPushSubscription("climber", KEY)).toBe(false);
+});
+
+it("keeps the signed-in account's own subscription", async () => {
+  const unsubscribe = browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  await releaseForeignPush("climber");
+  expect(unsubscribe).not.toHaveBeenCalled();
 });

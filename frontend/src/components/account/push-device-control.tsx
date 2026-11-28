@@ -4,6 +4,7 @@ import { Button } from "@heroui/react";
 import { useEffect, useState, useTransition } from "react";
 
 import { InlineAlert } from "@/components/ui/inline-alert";
+import { useClientSession } from "@/hooks/use-client-session";
 import {
   claimPushSubscription,
   disablePush,
@@ -25,25 +26,27 @@ export function PushDeviceControl({ publicKey }: { publicKey: string }) {
   const [state, setState] = useState<DeviceState>(initialState);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const userId = useClientSession()?.user.id;
 
   useEffect(() => {
-    if (state !== "checking") return;
+    if (state !== "checking" || !userId) return;
     let active = true;
-    async function check() {
-      const claimed = await claimPushSubscription().catch(() => false);
+    async function check(owner: string) {
+      const claimed = await claimPushSubscription(owner, publicKey).catch(() => false);
       if (active) setState(claimed ? "on" : "off");
     }
-    void check();
+    void check(userId);
     return () => {
       active = false;
     };
-  }, [state]);
+  }, [state, userId, publicKey]);
 
   function turnOn() {
+    if (!userId) return;
     setError(null);
     startTransition(async () => {
       try {
-        const result = await enablePush(publicKey);
+        const result = await enablePush(userId, publicKey);
         if (result.ok) setState("on");
         else if (result.error === null) setState("blocked");
         else setError(result.error);

@@ -8,9 +8,12 @@ import { PushDeviceControl } from "./push-device-control";
 
 vi.mock("@/lib/push", () => ({
   pushSupport: vi.fn<() => string>(),
-  claimPushSubscription: vi.fn<() => Promise<boolean>>(),
-  enablePush: vi.fn<(key: string) => Promise<unknown>>(),
+  claimPushSubscription: vi.fn<(userId: string, key: string) => Promise<boolean>>(),
+  enablePush: vi.fn<(userId: string, key: string) => Promise<unknown>>(),
   disablePush: vi.fn<() => Promise<void>>(),
+}));
+vi.mock("@/hooks/use-client-session", () => ({
+  useClientSession: () => ({ user: { id: "climber" } }),
 }));
 
 const support = vi.mocked(pushSupport);
@@ -36,7 +39,8 @@ it("turns push on for this device with the server's key", async () => {
 
   await user.click(await screen.findByRole("button", { name: "Turn on for this device" }));
 
-  expect(enable).toHaveBeenCalledWith("server-key");
+  expect(claim).toHaveBeenCalledWith("climber", "server-key");
+  expect(enable).toHaveBeenCalledWith("climber", "server-key");
   expect(await screen.findByText("Notifications are on for this device.")).toBeInTheDocument();
 });
 

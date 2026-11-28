@@ -36,8 +36,9 @@ pub enum WebPushError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PushOutcome {
     Delivered,
-    /// The subscription can never succeed again: expired, unsubscribed, or
-    /// bound to a different VAPID key (403).
+    /// The subscription can never succeed again: expired or unsubscribed.
+    /// A 403 is not Gone: Apple and FCM also return it for a sender-side token
+    /// problem that a config fix resolves.
     Gone,
     /// Worth reporting; the subscription is kept.
     Failed(u16),
@@ -47,7 +48,7 @@ impl PushOutcome {
     pub fn from_status(status: u16) -> Self {
         match status {
             200..=299 => Self::Delivered,
-            403 | 404 | 410 => Self::Gone,
+            404 | 410 => Self::Gone,
             status => Self::Failed(status),
         }
     }
@@ -263,14 +264,14 @@ mod tests {
         for status in [200, 201, 202] {
             assert_eq!(PushOutcome::from_status(status), PushOutcome::Delivered);
         }
-        for status in [403, 404, 410] {
+        for status in [404, 410] {
             assert_eq!(
                 PushOutcome::from_status(status),
                 PushOutcome::Gone,
                 "{status}"
             );
         }
-        for status in [400, 413, 429, 500, 503] {
+        for status in [400, 403, 413, 429, 500, 503] {
             assert_eq!(
                 PushOutcome::from_status(status),
                 PushOutcome::Failed(status)

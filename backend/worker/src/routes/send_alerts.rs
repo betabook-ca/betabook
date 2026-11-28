@@ -40,9 +40,9 @@ async fn push(
     day: &str,
     recipients: &[String],
 ) -> Result<(), ApiError> {
-    if !super::push::enabled(state) {
+    let Some(vapid) = super::push::vapid(state) else {
         return Ok(());
-    }
+    };
     let targets = send_alerts::push_targets(state.db(), recipients).await?;
     if targets.is_empty() {
         return Ok(());
@@ -64,11 +64,11 @@ async fn push(
     let payload = json!({
         "title": title,
         "body": body,
-        "url": "/feed",
+        "url": format!("/feed?date={day}"),
         "tag": format!("send-alert:{actor}:{day}"),
     })
     .to_string();
-    super::push::notify(state, &targets, &payload).await;
+    super::push::notify(state, &vapid, &targets, &payload).await;
     Ok(())
 }
 

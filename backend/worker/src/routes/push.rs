@@ -4,6 +4,7 @@ use betabook_domain::web_push::{self, PushFailure, PushOutcome, Subscription, Va
 use futures_util::{StreamExt, stream};
 use serde_json::json;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use worker::{Fetch, Headers, Method, Request, RequestInit};
 
 use crate::state::AppState;
@@ -16,10 +17,8 @@ const PUSH_CONCURRENCY: usize = 8;
 /// invocation has a subrequest budget; the in-app alert still reaches everyone.
 const MAX_PUSH_DELIVERIES: usize = 400;
 
-/// Whether push is set up, before spending a query on targets.
-pub(crate) fn enabled(state: &AppState) -> bool {
-    state.env_var("VAPID_PRIVATE_KEY").is_some()
-}
+/// A bad key or subject is logged once per isolate, not on every page load.
+static CONFIG_ERROR_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// The configured VAPID identity, or `None` where push is not set up.
 pub(crate) fn vapid(state: &AppState) -> Option<Vapid> {
@@ -28,21 +27,20 @@ pub(crate) fn vapid(state: &AppState) -> Option<Vapid> {
     match Vapid::new(&key, &subject) {
         Ok(vapid) => Some(vapid),
         Err(error) => {
-            crate::observability::background_error("web_push_config", error);
+            if !CONFIG_ERROR_LOGGED.swap(true, Ordering::Relaxed) {
+                crate::observability::background_error("web_push_config", error);
+            }
             None
         }
     }
 }
 
-/// Pushes `payload` to `targets` when push is configured. Failures are logged,
-/// never returned: the in-app badge already carries the news.
-pub(crate) async fn notify(state: &AppState, targets: &[PushTarget], payload: &str) {
+/// Pushes `payload` to `targets`. Failures are logged, never returned: the
+/// in-app badge already carries the news.
+pub(crate) async fn notify(state: &AppState, vapid: &Vapid, targets: &[PushTarget], payload: &str) {
     if targets.is_empty() {
         return;
     }
-    let Some(vapid) = vapid(state) else {
-        return;
-    };
     let now_secs = state.now_ms() / 1000;
     let skipped = targets.len().saturating_sub(MAX_PUSH_DELIVERIES);
     let mut tokens: HashMap<String, String> = HashMap::new();
@@ -83,9 +81,9 @@ pub(crate) fn friend_request(
     requester_name: &str,
     recipient_id: &str,
 ) {
-    if !enabled(state) {
+    let Some(vapid) = vapid(state) else {
         return;
-    }
+    };
     let background = state.clone();
     let payload = json!({
         "title": format!("{requester_name} sent you a friend request"),
@@ -97,7 +95,7 @@ pub(crate) fn friend_request(
     let recipient_id = recipient_id.to_owned();
     state.ctx().wait_until(async move {
         match send_alerts::friend_request_push_targets(background.db(), &recipient_id).await {
-            Ok(targets) => notify(&background, &targets, &payload).await,
+            Ok(targets) => notify(&background, &vapid, &targets, &payload).await,
             Err(error) => crate::observability::background_error("friend_request_push", error),
         }
     });
