@@ -1,5 +1,5 @@
-//! Friend send alerts: background fan-out and web push after a new send, and
-//! the unread count on the Feed badge.
+//! Friend send alerts: the Feed badge fan-out and web push after a new send,
+//! and the unread count on the badge.
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -22,28 +22,22 @@ pub(super) fn schedule(state: &AppState, actor: &str, day: &str) {
     let actor = actor.to_owned();
     let day = day.to_owned();
     state.ctx().wait_until(async move {
-        let recipients =
-            send_alerts::fan_out(background.db(), &actor, &day, background.now_ms()).await;
-        let result = match recipients {
-            Ok(recipients) => push(&background, &actor, &day, &recipients).await,
-            Err(error) => Err(error.into()),
-        };
-        if let Err(error) = result {
+        if let Err(error) =
+            send_alerts::fan_out(background.db(), &actor, &day, background.now_ms()).await
+        {
+            crate::observability::background_error("send_alerts", error);
+        }
+        if let Err(error) = push(&background, &actor, &day).await {
             crate::observability::background_error("send_alerts", error);
         }
     });
 }
 
-async fn push(
-    state: &AppState,
-    actor: &str,
-    day: &str,
-    recipients: &[String],
-) -> Result<(), ApiError> {
+async fn push(state: &AppState, actor: &str, day: &str) -> Result<(), ApiError> {
     let Some(vapid) = super::push::vapid(state) else {
         return Ok(());
     };
-    let targets = send_alerts::push_targets(state.db(), recipients).await?;
+    let targets = send_alerts::send_push_targets(state.db(), actor, day).await?;
     if targets.is_empty() {
         return Ok(());
     }

@@ -346,7 +346,7 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             record([
                 ("friendRequestEmails", boolean()),
                 ("friendRequestPush", boolean()),
-                ("friendSends", boolean()),
+                ("friendSendPush", boolean()),
             ]),
         )]),
         SetUserPrivate => args([("isPrivate", boolean())]),

@@ -1,8 +1,8 @@
 //! Friend send alerts: one row per recipient, climber and send date.
 //!
 //! Rows carry no send facts. Every read joins the climber's current sends,
-//! the accepted friendship, profile privacy and the recipient's setting, so an
-//! alert disappears as soon as any of them stops allowing it.
+//! the accepted friendship and profile privacy, so an alert disappears as soon
+//! as any of them stops allowing it.
 use betabook_domain::sends::days_between;
 
 use crate::content_access::accepted_friend_ids_sql;
@@ -16,15 +16,15 @@ pub fn alerts_for_day(day: &str, today: &str) -> bool {
     days_between(day, today).is_some_and(|age| (-1..=SEND_ALERT_WINDOW_DAYS).contains(&age))
 }
 
-fn alert_allowed_sql(actor: &str, recipient: &str, day: &str) -> String {
+fn alert_allowed_sql(actor: &str, day: &str) -> String {
     format!(
-        "{actor}.is_private = 0 AND {recipient}.receive_friend_send_alerts = 1
+        "{actor}.is_private = 0
          AND EXISTS (SELECT 1 FROM sends s WHERE s.user_id = {actor}.id AND s.date_sent = {day})"
     )
 }
 
-/// Records a new send dated `day` for each friend who may be alerted and
-/// returns their ids. Same-day sends refresh one row and mark it unread.
+/// Records a new send dated `day` for each accepted friend and returns their
+/// ids. Same-day sends refresh one row and mark it unread.
 pub async fn fan_out<D: DbExecutor>(
     db: &D,
     actor_id: &str,
@@ -37,7 +37,7 @@ pub async fn fan_out<D: DbExecutor>(
         DbParam::Text(actor_id.to_owned()),
         DbParam::Text(day.to_owned()),
     ]);
-    let allowed = alert_allowed_sql("actor", "recipient", "?");
+    let allowed = alert_allowed_sql("actor", "?");
     let sql = format!(
         "INSERT INTO send_alerts (recipient_id, actor_id, day, updated_at, read_at)
          SELECT recipient.id, actor.id, ?, ?, NULL
@@ -60,7 +60,7 @@ pub async fn fan_out<D: DbExecutor>(
 fn visible_alerts_sql(recipient_id: &str, params: &mut Vec<DbParam>) -> String {
     let friends = accepted_friend_ids_sql(recipient_id, params);
     params.push(DbParam::Text(recipient_id.to_owned()));
-    let allowed = alert_allowed_sql("actor", "me", "a.day");
+    let allowed = alert_allowed_sql("actor", "a.day");
     format!(
         "SELECT a.read_at
          FROM send_alerts a
@@ -179,17 +179,30 @@ pub async fn friend_request_push_targets<D: DbExecutor>(
     .collect()
 }
 
-pub async fn push_targets<D: DbExecutor>(
+/// Devices of the climber's friends who want a push for their sends that day.
+pub async fn send_push_targets<D: DbExecutor>(
     db: &D,
-    recipient_ids: &[String],
+    actor_id: &str,
+    day: &str,
 ) -> Result<Vec<PushTarget>, DbError> {
-    if recipient_ids.is_empty() {
-        return Ok(Vec::new());
-    }
+    let mut params = Vec::new();
+    let friends = accepted_friend_ids_sql(actor_id, &mut params);
+    params.extend([
+        DbParam::Text(actor_id.to_owned()),
+        DbParam::Text(day.to_owned()),
+    ]);
+    let allowed = alert_allowed_sql("actor", "?");
     db.query_all(
-        "SELECT endpoint, p256dh, auth FROM push_subscriptions
-         WHERE user_id IN (SELECT value FROM json_each(?)) ORDER BY endpoint",
-        &[DbParam::Text(serde_json::to_string(recipient_ids)?)],
+        &format!(
+            "SELECT p.endpoint, p.p256dh, p.auth
+             FROM ({friends}) f
+             JOIN user recipient ON recipient.id = f.id
+             JOIN push_subscriptions p ON p.user_id = recipient.id
+             JOIN user actor ON actor.id = ?
+             WHERE recipient.push_friend_sends = 1 AND {allowed}
+             ORDER BY p.endpoint"
+        ),
+        &params,
     )
     .await?
     .iter()

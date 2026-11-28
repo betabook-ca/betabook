@@ -3301,14 +3301,14 @@
           "friendRequestPush": {
             "type": "boolean"
           },
-          "friendSends": {
+          "friendSendPush": {
             "type": "boolean"
           }
         },
         "required": [
           "friendRequestEmails",
           "friendRequestPush",
-          "friendSends"
+          "friendSendPush"
         ],
         "type": "object"
       },
@@ -10957,14 +10957,14 @@
                           "friendRequestPush": {
                             "type": "boolean"
                           },
-                          "friendSends": {
+                          "friendSendPush": {
                             "type": "boolean"
                           }
                         },
                         "required": [
                           "friendRequestEmails",
                           "friendRequestPush",
-                          "friendSends"
+                          "friendSendPush"
                         ],
                         "title": "preferences",
                         "type": "object"

@@ -31,7 +31,7 @@ test(
     };
     const columns = {
       Email: ["Email me about friend requests"],
-      Push: ["Push me about friend requests", "Alert me when friends log sends"],
+      Push: ["Push me about friend requests", "Push me when friends send"],
     };
     for (const [heading, switches] of Object.entries(columns)) {
       const expected = await centerX(heading);

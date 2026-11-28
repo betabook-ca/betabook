@@ -745,8 +745,8 @@ pub async fn account_page_loader(
             },
             "notifications": {
                 "friendRequestEmails": user.as_ref().is_none_or(|u| u.email_friend_requests),
-                "friendRequestPush": user.as_ref().is_none_or(|u| u.push_friend_requests),
-                "friendSends": user.as_ref().is_none_or(|u| u.receive_friend_send_alerts),
+                "friendRequestPush": user.as_ref().is_some_and(|u| u.push_friend_requests),
+                "friendSendPush": user.as_ref().is_some_and(|u| u.push_friend_sends),
             },
             "pushPublicKey": super::push::vapid(&state).map(|v| v.public_key()),
             "shareUrl": share_url,

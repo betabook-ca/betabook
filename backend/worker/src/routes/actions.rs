@@ -1100,17 +1100,17 @@ pub async fn dispatch_action(
             };
             let obj = call.args.first().and_then(Value::as_object);
             let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
-            let (Some(friend_request_emails), Some(friend_request_push), Some(friend_sends)) = (
+            let (Some(friend_request_emails), Some(friend_request_push), Some(friend_send_push)) = (
                 flag("friendRequestEmails"),
                 flag("friendRequestPush"),
-                flag("friendSends"),
+                flag("friendSendPush"),
             ) else {
                 return Ok(action_err("Reload the page and try again."));
             };
             let preferences = NotificationPreferences {
                 friend_request_emails,
                 friend_request_push,
-                friend_sends,
+                friend_send_push,
             };
             update_notification_preferences(
                 state.db(),
