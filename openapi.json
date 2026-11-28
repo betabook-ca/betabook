@@ -3298,12 +3298,16 @@
           "friendRequestEmails": {
             "type": "boolean"
           },
+          "friendRequestPush": {
+            "type": "boolean"
+          },
           "friendSends": {
             "type": "boolean"
           }
         },
         "required": [
           "friendRequestEmails",
+          "friendRequestPush",
           "friendSends"
         ],
         "type": "object"
@@ -10950,12 +10954,16 @@
                           "friendRequestEmails": {
                             "type": "boolean"
                           },
+                          "friendRequestPush": {
+                            "type": "boolean"
+                          },
                           "friendSends": {
                             "type": "boolean"
                           }
                         },
                         "required": [
                           "friendRequestEmails",
+                          "friendRequestPush",
                           "friendSends"
                         ],
                         "title": "preferences",

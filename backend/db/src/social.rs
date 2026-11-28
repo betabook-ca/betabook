@@ -734,6 +734,7 @@ pub struct AccountUserRow {
     pub rope_grade_scale: String,
     pub receive_friend_send_alerts: bool,
     pub email_friend_requests: bool,
+    pub push_friend_requests: bool,
 }
 
 pub async fn get_account_user<D: DbExecutor>(
@@ -750,7 +751,8 @@ pub async fn get_account_user<D: DbExecutor>(
                     boulder_grade_scale AS boulderGradeScale,
                     rope_grade_scale AS ropeGradeScale,
                     receive_friend_send_alerts AS receiveFriendSendAlerts,
-                    email_friend_requests AS emailFriendRequests
+                    email_friend_requests AS emailFriendRequests,
+                    push_friend_requests AS pushFriendRequests
              FROM user WHERE id = ? LIMIT 1",
             &[DbParam::Text(user_id.to_string())],
         )
@@ -773,22 +775,31 @@ pub async fn get_account_user<D: DbExecutor>(
         rope_grade_scale: row.get_string("ropeGradeScale")?,
         receive_friend_send_alerts: row.get_bool("receiveFriendSendAlerts")?,
         email_friend_requests: row.get_bool("emailFriendRequests")?,
+        push_friend_requests: row.get_bool("pushFriendRequests")?,
     }))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotificationPreferences {
+    pub friend_request_emails: bool,
+    pub friend_request_push: bool,
+    pub friend_sends: bool,
 }
 
 pub async fn update_notification_preferences<D: DbExecutor>(
     db: &D,
     user_id: &str,
-    friend_request_emails: bool,
-    friend_sends: bool,
+    preferences: NotificationPreferences,
     now_ms: i64,
 ) -> Result<(), DbError> {
     db.execute(
-        "UPDATE user SET email_friend_requests = ?, receive_friend_send_alerts = ?, updated_at = ?
+        "UPDATE user SET email_friend_requests = ?, push_friend_requests = ?,
+           receive_friend_send_alerts = ?, updated_at = ?
          WHERE id = ?",
         &[
-            DbParam::Int(i64::from(friend_request_emails)),
-            DbParam::Int(i64::from(friend_sends)),
+            DbParam::Int(i64::from(preferences.friend_request_emails)),
+            DbParam::Int(i64::from(preferences.friend_request_push)),
+            DbParam::Int(i64::from(preferences.friend_sends)),
             DbParam::Int(now_ms),
             DbParam::Text(user_id.to_owned()),
         ],

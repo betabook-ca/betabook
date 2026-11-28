@@ -5,37 +5,12 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::Response,
 };
-use betabook_db::send_alerts::{self, PushTarget};
-use betabook_domain::web_push::{self, PushFailure, PushOutcome, Subscription, Vapid};
-use futures_util::{StreamExt, stream};
+use betabook_db::send_alerts;
 use serde_json::json;
-use std::collections::HashMap;
-use worker::{Fetch, Headers, Method, Request, RequestInit};
 
 use super::member_pages::no_store_json;
 use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState};
-
-/// Push services drop a message nobody fetched within a day.
-const PUSH_TTL_SECS: &str = "86400";
-/// Deliveries in flight at once, so a large friend list finishes inside `waitUntil`.
-const PUSH_CONCURRENCY: usize = 8;
-/// Devices pushed per send. Each delivery is a subrequest, and a Worker
-/// invocation has a subrequest budget; the in-app alert still reaches everyone.
-const MAX_PUSH_DELIVERIES: usize = 400;
-
-/// The configured VAPID identity, or `None` where push is not set up.
-pub(crate) fn vapid(state: &AppState) -> Option<Vapid> {
-    let key = state.env_var("VAPID_PRIVATE_KEY")?;
-    let subject = state.env_var("VAPID_SUBJECT")?;
-    match Vapid::new(&key, &subject) {
-        Ok(vapid) => Some(vapid),
-        Err(error) => {
-            crate::observability::background_error("web_push_config", error);
-            None
-        }
-    }
-}
 
 /// Alert the climber's friends after the response. A failure leaves the send
 /// committed; the next same-day send retries the fan-out.
@@ -65,9 +40,9 @@ async fn push(
     day: &str,
     recipients: &[String],
 ) -> Result<(), ApiError> {
-    let Some(vapid) = vapid(state) else {
+    if !super::push::enabled(state) {
         return Ok(());
-    };
+    }
     let targets = send_alerts::push_targets(state.db(), recipients).await?;
     if targets.is_empty() {
         return Ok(());
@@ -93,84 +68,8 @@ async fn push(
         "tag": format!("send-alert:{actor}:{day}"),
     })
     .to_string();
-    let now_secs = state.now_ms() / 1000;
-    let skipped = targets.len().saturating_sub(MAX_PUSH_DELIVERIES);
-    let mut tokens: HashMap<String, String> = HashMap::new();
-    let deliveries: Vec<_> = targets
-        .iter()
-        .take(MAX_PUSH_DELIVERIES)
-        .map(|target| {
-            let authorization = web_push::push_service_audience(&target.endpoint).map(|audience| {
-                tokens
-                    .entry(audience)
-                    .or_insert_with_key(|audience| vapid.authorization(audience, now_secs))
-                    .clone()
-            });
-            (target, authorization)
-        })
-        .collect();
-    let failures: Vec<PushFailure> = stream::iter(deliveries)
-        .map(|(target, authorization)| deliver(state, target, authorization, payload.as_bytes()))
-        .buffer_unordered(PUSH_CONCURRENCY)
-        .filter_map(|result| async move { result.err() })
-        .collect()
-        .await;
-    for failure in failures {
-        crate::observability::background_error("web_push_delivery", failure);
-    }
-    if skipped > 0 {
-        crate::observability::background_error(
-            "web_push_delivery",
-            format!("skipped {skipped} devices over the per-send limit"),
-        );
-    }
+    super::push::notify(state, &targets, &payload).await;
     Ok(())
-}
-
-async fn deliver(
-    state: &AppState,
-    target: &PushTarget,
-    authorization: Option<String>,
-    payload: &[u8],
-) -> Result<(), PushFailure> {
-    let (Some(authorization), Ok(subscription)) = (
-        authorization,
-        Subscription::parse(&target.p256dh, &target.auth),
-    ) else {
-        return forget(state, target).await;
-    };
-    let body = web_push::encrypt(&subscription, payload).map_err(|_| PushFailure::Encrypt)?;
-    let status = post(&target.endpoint, &authorization, &body)
-        .await
-        .map_err(|_| PushFailure::Request)?;
-    match PushOutcome::from_status(status) {
-        PushOutcome::Delivered => Ok(()),
-        PushOutcome::Gone => forget(state, target).await,
-        PushOutcome::Failed(status) => Err(PushFailure::Status(status)),
-    }
-}
-
-async fn forget(state: &AppState, target: &PushTarget) -> Result<(), PushFailure> {
-    send_alerts::forget_push_endpoint(state.db(), &target.endpoint)
-        .await
-        .map_err(|_| PushFailure::Storage)
-}
-
-async fn post(endpoint: &str, authorization: &str, body: &[u8]) -> worker::Result<u16> {
-    let headers = Headers::new();
-    headers.set("Authorization", authorization)?;
-    headers.set("Content-Encoding", "aes128gcm")?;
-    headers.set("Content-Type", "application/octet-stream")?;
-    headers.set("TTL", PUSH_TTL_SECS)?;
-    headers.set("Urgency", "normal")?;
-    let mut init = RequestInit::new();
-    init.with_method(Method::Post)
-        .with_headers(headers)
-        .with_body(Some(worker::js_sys::Uint8Array::from(body).into()));
-    let response = Fetch::Request(Request::new_with_init(endpoint, &init)?)
-        .send()
-        .await?;
-    Ok(response.status_code())
 }
 
 #[worker::send]

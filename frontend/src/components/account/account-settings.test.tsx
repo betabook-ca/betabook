@@ -22,7 +22,7 @@ function markup(image: string | null) {
       tripVisibility="public"
       climbListVisibility="friends"
       gradePreferences={{ boulder: "hueco", rope: "yds" }}
-      notifications={{ friendRequestEmails: true, friendSends: true }}
+      notifications={{ friendRequestEmails: true, friendRequestPush: true, friendSends: true }}
       pushPublicKey={null}
       shareUrl="https://betabook.ca/users/alex?share=0123456789abcdef0123456789abcdef"
       turnstileSiteKey={null}

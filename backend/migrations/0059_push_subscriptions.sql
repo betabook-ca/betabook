@@ -1,7 +1,10 @@
--- Web push subscriptions for friend send alerts. A browser's endpoint is the
--- key: a device belongs to whoever subscribed on it last, so signing in as
--- someone else on a shared device moves its alerts to that account. The
--- endpoint is a capability URL; it is never logged.
+-- Web push subscriptions for friend send alerts and friend requests. A
+-- browser's endpoint is the key: a device belongs to whoever subscribed on it
+-- last, so signing in as someone else on a shared device moves its alerts to
+-- that account. The endpoint is a capability URL; it is never logged. The user
+-- column has a default, so the previously deployed worker keeps inserting
+-- users without it.
+ALTER TABLE `user` ADD `push_friend_requests` integer DEFAULT 1 NOT NULL;--> statement-breakpoint
 CREATE TABLE `push_subscriptions` (
 	`endpoint` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,

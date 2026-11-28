@@ -179,10 +179,13 @@ pub async fn welcome_new_account_once(state: &AppState, user_id: &str, email: &s
             insert_friend_request(state.db(), user_id, &referrer.id).await,
             Ok(true)
         )
-        && let Ok(Some(to)) = friend_request_email_address(state.db(), &referrer.id).await
-        && let Err(err) = send_friend_request_email(state, &to, name).await
     {
-        crate::observability::background_error("referral_email", err);
+        crate::routes::push::friend_request(state, user_id, name, &referrer.id);
+        if let Ok(Some(to)) = friend_request_email_address(state.db(), &referrer.id).await
+            && let Err(err) = send_friend_request_email(state, &to, name).await
+        {
+            crate::observability::background_error("referral_email", err);
+        }
     }
 
     if let Err(err) = send_welcome_email(state, email, name).await {

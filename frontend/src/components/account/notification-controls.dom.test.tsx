@@ -9,7 +9,11 @@ import { NotificationControls } from "./notification-controls";
 vi.mock("@/spa/lib/actions-client", () => ({
   setNotificationPreferences:
     vi.fn<
-      (preferences: { friendRequestEmails: boolean; friendSends: boolean }) => Promise<unknown>
+      (preferences: {
+        friendRequestEmails: boolean;
+        friendRequestPush: boolean;
+        friendSends: boolean;
+      }) => Promise<unknown>
     >(),
 }));
 
@@ -19,16 +23,20 @@ vi.mock("@/components/account/push-device-control", () => ({
 
 const save = vi.mocked(setNotificationPreferences);
 const emails = () => screen.getByRole("switch", { name: "Email me about friend requests" });
+const pushes = () => screen.getByRole("switch", { name: "Push me about friend requests" });
 const sends = () => screen.getByRole("switch", { name: "Alert me when friends log sends" });
 
-it("offers device push only while send alerts are on and push is configured", async () => {
+it("offers device push while any push alert is on and push is configured", async () => {
   const user = userEvent.setup();
   save.mockResolvedValue({ ok: true, value: undefined });
-  const initial = { friendRequestEmails: true, friendSends: true };
+  const initial = { friendRequestEmails: true, friendRequestPush: true, friendSends: true };
   const { rerender } = render(<NotificationControls initial={initial} pushPublicKey="key" />);
   expect(screen.getByText("Device push with key")).toBeInTheDocument();
 
   await user.click(sends());
+  await waitFor(() => expect(pushes()).toBeEnabled());
+  expect(screen.getByText("Device push with key")).toBeInTheDocument();
+  await user.click(pushes());
   expect(screen.queryByText(/Device push/)).not.toBeInTheDocument();
 
   rerender(<NotificationControls initial={initial} pushPublicKey={null} />);
@@ -44,7 +52,7 @@ it("saves both settings together when one switch changes", async () => {
   save.mockResolvedValue({ ok: true, value: undefined });
   render(
     <NotificationControls
-      initial={{ friendRequestEmails: true, friendSends: true }}
+      initial={{ friendRequestEmails: true, friendRequestPush: true, friendSends: true }}
       pushPublicKey={null}
     />,
   );
@@ -53,12 +61,20 @@ it("saves both settings together when one switch changes", async () => {
 
   await user.click(sends());
 
-  expect(save).toHaveBeenCalledWith({ friendRequestEmails: true, friendSends: false });
+  expect(save).toHaveBeenCalledWith({
+    friendRequestEmails: true,
+    friendRequestPush: true,
+    friendSends: false,
+  });
   await waitFor(() => expect(sends()).toBeEnabled());
   expect(sends()).not.toBeChecked();
 
   await user.click(emails());
-  expect(save).toHaveBeenLastCalledWith({ friendRequestEmails: false, friendSends: false });
+  expect(save).toHaveBeenLastCalledWith({
+    friendRequestEmails: false,
+    friendRequestPush: true,
+    friendSends: false,
+  });
 });
 
 it("reverts and shows the action's message when the save is refused", async () => {
@@ -66,7 +82,7 @@ it("reverts and shows the action's message when the save is refused", async () =
   save.mockResolvedValue({ ok: false, error: "Reload the page and try again." });
   render(
     <NotificationControls
-      initial={{ friendRequestEmails: true, friendSends: true }}
+      initial={{ friendRequestEmails: true, friendRequestPush: true, friendSends: true }}
       pushPublicKey={null}
     />,
   );
@@ -82,7 +98,7 @@ it("reverts with a generic message when the request fails", async () => {
   save.mockRejectedValue(new Error("offline"));
   render(
     <NotificationControls
-      initial={{ friendRequestEmails: false, friendSends: true }}
+      initial={{ friendRequestEmails: false, friendRequestPush: true, friendSends: true }}
       pushPublicKey={null}
     />,
   );

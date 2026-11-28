@@ -6,7 +6,7 @@
 use betabook_domain::sends::days_between;
 
 use crate::content_access::accepted_friend_ids_sql;
-use crate::{DbError, DbExecutor, DbParam};
+use crate::{DbError, DbExecutor, DbParam, DbRow};
 
 /// Sends dated further back than this many days alert no one.
 const SEND_ALERT_WINDOW_DAYS: i64 = 7;
@@ -162,6 +162,23 @@ pub async fn forget_push_endpoint<D: DbExecutor>(db: &D, endpoint: &str) -> Resu
     Ok(())
 }
 
+/// The recipient's devices, while they still want friend request pushes.
+pub async fn friend_request_push_targets<D: DbExecutor>(
+    db: &D,
+    recipient_id: &str,
+) -> Result<Vec<PushTarget>, DbError> {
+    db.query_all(
+        "SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p
+         JOIN user u ON u.id = p.user_id
+         WHERE p.user_id = ? AND u.push_friend_requests = 1 ORDER BY p.endpoint",
+        &[DbParam::Text(recipient_id.to_owned())],
+    )
+    .await?
+    .iter()
+    .map(push_target)
+    .collect()
+}
+
 pub async fn push_targets<D: DbExecutor>(
     db: &D,
     recipient_ids: &[String],
@@ -176,14 +193,16 @@ pub async fn push_targets<D: DbExecutor>(
     )
     .await?
     .iter()
-    .map(|row| {
-        Ok(PushTarget {
-            endpoint: row.get_string("endpoint")?,
-            p256dh: row.get_string("p256dh")?,
-            auth: row.get_string("auth")?,
-        })
-    })
+    .map(push_target)
     .collect()
+}
+
+fn push_target(row: &DbRow) -> Result<PushTarget, DbError> {
+    Ok(PushTarget {
+        endpoint: row.get_string("endpoint")?,
+        p256dh: row.get_string("p256dh")?,
+        auth: row.get_string("auth")?,
+    })
 }
 
 /// The climber's name, their send count that day and the latest climb sent.

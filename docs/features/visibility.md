@@ -52,12 +52,13 @@ Web push delivers the same alert to devices in `push_subscriptions` (migration 0
 
 ## Notification settings
 
-Account › Notifications holds what a climber receives, saved together by `setNotificationPreferences`, and both settings default to on:
+Account › Notifications holds what a climber receives, saved together by `setNotificationPreferences`, and every setting defaults to on:
 
 - **Email me about friend requests** (`user.email_friend_requests`). `friend_request_email_address` returns an address only while it is on. Both senders check it: a direct request and the request a share link's owner gets from a new account. Each email links to `/account#notifications`.
+- **Push me about friend requests** (`user.push_friend_requests`, migration 0059). The same two senders call `push::friend_request`, which runs in `waitUntil`. `friend_request_push_targets` returns devices only while this is on. The push opens Friends › Requests, and its `friend-request:{requester}` tag keeps repeat requests from stacking.
 - **Alert me when friends log sends** (`user.receive_friend_send_alerts`), described above.
 
-What others see about a climber stays under Privacy.
+The pending request badge has no switch, because it is how a climber finds requests waiting for an answer, and it clears once they're answered. The device push control sits below the switches while either push setting is on. `backend/worker/src/routes/push.rs` delivers both kinds of push. What others see about a climber stays under Privacy.
 
 ## Friendships and avatars
 

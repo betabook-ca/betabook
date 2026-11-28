@@ -122,6 +122,7 @@ enum CommentAudience {
 }
 envelope!(NotificationPreferences {
     friend_request_emails: bool,
+    friend_request_push: bool,
     friend_sends: bool
 });
 envelope!(AccountIdentity {id:String,name:String,email:String,image:Option<String>});

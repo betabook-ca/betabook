@@ -745,9 +745,10 @@ pub async fn account_page_loader(
             },
             "notifications": {
                 "friendRequestEmails": user.as_ref().is_none_or(|u| u.email_friend_requests),
+                "friendRequestPush": user.as_ref().is_none_or(|u| u.push_friend_requests),
                 "friendSends": user.as_ref().is_none_or(|u| u.receive_friend_send_alerts),
             },
-            "pushPublicKey": super::send_alerts::vapid(&state).map(|v| v.public_key()),
+            "pushPublicKey": super::push::vapid(&state).map(|v| v.public_key()),
             "shareUrl": share_url,
             "turnstileSiteKey": turnstile_site_key,
             "catalogExport": catalog_export,

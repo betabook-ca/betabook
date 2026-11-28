@@ -345,6 +345,7 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             "preferences",
             record([
                 ("friendRequestEmails", boolean()),
+                ("friendRequestPush", boolean()),
                 ("friendSends", boolean()),
             ]),
         )]),

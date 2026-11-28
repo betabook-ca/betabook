@@ -24,9 +24,9 @@ use betabook_db::sends::{
     update_send_with_journal,
 };
 use betabook_db::social::{
-    FriendshipEndOp, VisibilityColumn, accept_friend_request, dismiss_feature_announcement,
-    end_friendship_relationship, friend_request_email_address, get_friendship_status,
-    get_user_profile, replace_user_image, reset_profile_share_link,
+    FriendshipEndOp, NotificationPreferences, VisibilityColumn, accept_friend_request,
+    dismiss_feature_announcement, end_friendship_relationship, friend_request_email_address,
+    get_friendship_status, get_user_profile, replace_user_image, reset_profile_share_link,
     update_notification_preferences, update_user_display_name, update_user_grade_preferences,
     update_user_private, update_user_visibility, upsert_product_tour_status,
 };
@@ -936,12 +936,14 @@ pub async fn dispatch_action(
             }
             let inserted = insert_friend_request(state.db(), &session.user.id, &target_id).await?;
             let status = if inserted {
-                if let (Ok(Some(req_user)), Ok(Some(to))) = (
-                    get_user_by_id(state.db(), &session.user.id).await,
-                    friend_request_email_address(state.db(), &target_id).await,
-                ) && let Err(err) = send_friend_request_email(&state, &to, &req_user.name).await
-                {
-                    crate::observability::background_error("friend_request_email", err);
+                if let Ok(Some(requester)) = get_user_by_id(state.db(), &session.user.id).await {
+                    super::push::friend_request(&state, &requester.id, &requester.name, &target_id);
+                    if let Ok(Some(to)) = friend_request_email_address(state.db(), &target_id).await
+                        && let Err(err) =
+                            send_friend_request_email(&state, &to, &requester.name).await
+                    {
+                        crate::observability::background_error("friend_request_email", err);
+                    }
                 }
                 "outgoing".to_string()
             } else {
@@ -1098,15 +1100,22 @@ pub async fn dispatch_action(
             };
             let obj = call.args.first().and_then(Value::as_object);
             let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
-            let (Some(emails), Some(sends)) = (flag("friendRequestEmails"), flag("friendSends"))
-            else {
+            let (Some(friend_request_emails), Some(friend_request_push), Some(friend_sends)) = (
+                flag("friendRequestEmails"),
+                flag("friendRequestPush"),
+                flag("friendSends"),
+            ) else {
                 return Ok(action_err("Reload the page and try again."));
+            };
+            let preferences = NotificationPreferences {
+                friend_request_emails,
+                friend_request_push,
+                friend_sends,
             };
             update_notification_preferences(
                 state.db(),
                 &session.user.id,
-                emails,
-                sends,
+                preferences,
                 state.now_ms(),
             )
             .await?;
