@@ -41,6 +41,8 @@ type ResponsiveDialogProps = {
   onClose?: () => void;
   /** Pinned below the body instead of scrolling with it. Put the primary
    * action here on long forms, or the keyboard covers it. */
+  /** On mobile, place the footer actions beside this title. */
+  mobileActionHeaderTitle?: string;
   footer?: ReactNode;
   children: ReactNode;
 };
@@ -63,6 +65,7 @@ export function ResponsiveDialog({
   presentation = "sheet",
   isPending = false,
   onClose,
+  mobileActionHeaderTitle,
   footer,
   children,
 }: ResponsiveDialogProps) {
@@ -172,12 +175,19 @@ export function ResponsiveDialog({
           {/* The handle advertises the drag; `isDismissable` above is what
            * actually allows it. */}
           {!fullscreen && <Drawer.Handle />}
-          <Drawer.Header>
-            <Drawer.Heading>{heading}</Drawer.Heading>
-            <Drawer.CloseTrigger isDisabled={isPending} />
-          </Drawer.Header>
+          {mobileActionHeaderTitle ? (
+            <Drawer.Header className="flex-row! items-center justify-between">
+              <Drawer.Heading>{mobileActionHeaderTitle}</Drawer.Heading>
+              <div>{footer}</div>
+            </Drawer.Header>
+          ) : (
+            <Drawer.Header>
+              <Drawer.Heading>{heading}</Drawer.Heading>
+              <Drawer.CloseTrigger isDisabled={isPending} />
+            </Drawer.Header>
+          )}
           <Drawer.Body>{children}</Drawer.Body>
-          {footer && <Drawer.Footer>{footer}</Drawer.Footer>}
+          {renderDrawerFooter(footer, mobileActionHeaderTitle)}
         </Drawer.Dialog>
       </Drawer.Content>
     </Drawer.Backdrop>
@@ -195,4 +205,8 @@ export function DialogActions({ children, leading }: { children: ReactNode; lead
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   );
+}
+
+function renderDrawerFooter(footer: ReactNode, headerTitle?: string) {
+  return footer && !headerTitle && <Drawer.Footer>{footer}</Drawer.Footer>;
 }

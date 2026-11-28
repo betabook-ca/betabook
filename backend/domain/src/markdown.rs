@@ -45,14 +45,47 @@ pub fn safe_markdown_url(raw: &str) -> Option<String> {
     }
 }
 
+// Tiptap stores underlining as a pair of plain inline tags. Match pairs
+// within the same Markdown parent before rendering any of them.
+fn underline_tokens(events: &[Event<'_>]) -> Vec<bool> {
+    let mut paired = vec![false; events.len()];
+    let mut openings = Vec::new();
+    let mut depth = 0;
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            Event::Start(_) => depth += 1,
+            Event::End(_) => {
+                while openings.last().is_some_and(|&(level, _)| level == depth) {
+                    openings.pop();
+                }
+                depth -= 1;
+            }
+            Event::InlineHtml(tag) if tag.as_ref() == "<u>" => openings.push((depth, index)),
+            Event::InlineHtml(tag) if tag.as_ref() == "</u>" => {
+                if let Some(&(level, opening)) = openings.last()
+                    && level == depth
+                {
+                    openings.pop();
+                    paired[opening] = true;
+                    paired[index] = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    paired
+}
+
 /// Renders user-written Markdown into sanitized HTML matching
-/// `components/ui/markdown.tsx`: raw HTML is escaped, unsafe link schemes are
+/// `components/ui/markdown.tsx`: raw HTML is escaped except paired underline
+/// markers, unsafe link schemes are
 /// stripped, and images render as links so viewers never leak their IP address
 /// to third-party hosts.
 pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
     let options =
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    let parser = Parser::new_ext(input, options);
+    let events: Vec<_> = Parser::new_ext(input, options).collect();
+    let underline = underline_tokens(&events);
 
     let mut out = String::from("<div class=\"space-y-3 text-sm leading-relaxed break-words\">");
     let mut link_stack: Vec<bool> = Vec::new();
@@ -61,7 +94,7 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
     let mut in_table_head = false;
     let mut table_body_open = false;
 
-    for event in parser {
+    for (event, underlined) in events.into_iter().zip(underline) {
         if let Some(image) = pending_image.as_mut() {
             match event {
                 Event::Text(text) | Event::Code(text) => {
@@ -238,6 +271,9 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
                 | TagEnd::Superscript
                 | TagEnd::Subscript => {}
             },
+            Event::InlineHtml(tag) if underlined => {
+                out.push_str(if tag.as_ref() == "<u>" { "<u>" } else { "</u>" });
+            }
             Event::Text(text) | Event::Html(text) | Event::InlineHtml(text) => {
                 out.push_str(&escape_html(&text));
             }
@@ -281,6 +317,16 @@ mod tests {
         assert!(!html.contains("href=\"/feed\""));
         assert!(html.contains("href=\"https://betabook.ca\""));
         assert!(html.contains("rel=\"noopener noreferrer nofollow ugc\""));
+    }
+
+    #[test]
+    fn renders_balanced_plain_underline_tags_and_escapes_other_html() {
+        let md = "<u>**Day one**</u> and `<u>code</u>` and <u onclick=\"alert(1)\">raw</u> and <u>unclosed";
+        let html = render_safe_markdown(md, HeadingTopLevel::H3);
+        assert!(html.contains("<u><strong>Day one</strong></u>"));
+        assert!(html.contains("&lt;u&gt;code&lt;/u&gt;"));
+        assert!(html.contains("&lt;u onclick="));
+        assert!(html.contains("raw&lt;/u&gt; and &lt;u&gt;unclosed"));
     }
 
     #[test]
