@@ -8,6 +8,8 @@ import { PageTitle } from "@/components/ui/typography";
 import { reportClientError } from "@/lib/client-error-report";
 import { usePublicEntryReady } from "@/spa/lib/public-entry";
 
+import { reloadStaleRoute } from "./reload-stale-route";
+
 class RouteModuleError extends Error {}
 
 /** A failed import is cached by React.lazy. Reloading the current document also
@@ -19,6 +21,10 @@ export function lazyRoute<Props extends object>(
     try {
       return await load();
     } catch (cause) {
+      if (await reloadStaleRoute(import.meta.env.VITE_BUILD_ID, () => window.location.reload())) {
+        // Keep Suspense active while the browser replaces this document.
+        return new Promise<never>(() => {});
+      }
       throw new RouteModuleError(
         cause instanceof Error ? cause.message : "Route module could not load",
         { cause },

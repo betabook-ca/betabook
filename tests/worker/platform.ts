@@ -30,11 +30,20 @@ async function testAssetCaching(server: SmokeContext["server"]) {
     assert.doesNotMatch(policy, /\b(?:no-cache|no-store|max-age=0)\b/);
   }
 
-  for (const url of ["/", "/manifest.webmanifest"]) {
-    const response = await server.fetch(url);
-    assert.equal(response.status, 200, url);
-    assert.doesNotMatch(response.headers.get("cache-control") ?? "", /immutable/i);
-  }
+  const buildMarker = await server.fetch("/build-id.txt");
+  assert.equal(buildMarker.status, 200);
+  assert.match(buildMarker.headers.get("cache-control") ?? "", /\bno-store\b/);
+  const buildId = (await buildMarker.text()).trim();
+  assert.match(buildId, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+  assert.ok((await (await server.fetch(`/${entry.file}`)).text()).includes(buildId));
+
+  const home = await server.fetch("/");
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get("cache-control") ?? "", /\bno-cache\b/);
+
+  const webManifest = await server.fetch("/manifest.webmanifest");
+  assert.equal(webManifest.status, 200);
+  assert.doesNotMatch(webManifest.headers.get("cache-control") ?? "", /immutable/i);
 }
 
 export async function testPlatform({ server, signIn, db }: SmokeContext) {

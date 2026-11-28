@@ -1,9 +1,25 @@
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 
 import react from "@vitejs/plugin-react";
 import { defineConfig, normalizePath, type Plugin } from "vite";
 
 import { frontendAliases, frontendDir, sourceDir, workspaceDir } from "./paths.ts";
+
+function publishBuildId(): Plugin {
+  const buildId = randomUUID();
+  return {
+    name: "betabook:build-id",
+    apply: "build",
+    applyToEnvironment: (environment) => environment.config.consumer === "client",
+    config: () => ({
+      define: { "import.meta.env.VITE_BUILD_ID": JSON.stringify(buildId) },
+    }),
+    generateBundle() {
+      this.emitFile({ type: "asset", fileName: "build-id.txt", source: buildId });
+    },
+  };
+}
 
 function enforceFrontendBoundary(): Plugin {
   const backendDir = normalizePath(path.join(workspaceDir, "backend")) + "/";
@@ -58,6 +74,7 @@ export default defineConfig({
   plugins: [
     react({ compiler: { logDiagnostics: true } }),
     enforceFrontendBoundary(),
+    publishBuildId(),
     requireCompiledRoutes(),
   ],
   css: {
