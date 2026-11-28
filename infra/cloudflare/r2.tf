@@ -28,3 +28,18 @@ resource "cloudflare_r2_bucket" "avatars" {
     ignore_changes  = [location, jurisdiction]
   }
 }
+
+# Holds journal photos, one WebP per upload under `{user_id}/`. The bucket
+# stays private: browsers read objects through presigned URLs signed with a
+# read-only R2 API token scoped to this bucket (the R2_PHOTO_* Worker
+# secrets), so it needs no public access or custom domain.
+resource "cloudflare_r2_bucket" "journal_photos" {
+  account_id = var.account_id
+  name       = "betabook-journal-photos"
+
+  lifecycle {
+    # A rename or relocation replaces the bucket and drops every photo.
+    prevent_destroy = true
+    ignore_changes  = [location, jurisdiction]
+  }
+}

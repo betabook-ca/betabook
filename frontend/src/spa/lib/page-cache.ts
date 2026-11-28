@@ -14,7 +14,13 @@ if (typeof window !== "undefined") {
 }
 
 const CACHE_LIMIT = 24;
-const cache = new Map<string, { data: unknown; generation: number }>();
+/** Photo URLs in a page's data stay valid for at least an hour after it was
+ * read, so an older result would show broken images. */
+const CACHE_MAX_AGE_MS = 60 * 60 * 1000;
+const cache = new Map<string, { data: unknown; generation: number; readAt: number }>();
+/** When each result was first stored. A page writes the same result again on
+ * a later visit, which must not make it look newer than it is. */
+const firstStored = new WeakMap<object, number>();
 
 function cacheKey(resource: string, scope: string, query: string) {
   return JSON.stringify([resource, scope, query]);
@@ -27,8 +33,13 @@ export function pageGeneration() {
 /** `fresh` when nothing has changed since the result loaded; `stale` when a
  * mutation or explicit refresh has happened since. */
 export function readPageCache(resource: string, scope: string, query: string) {
-  const entry = cache.get(cacheKey(resource, scope, query));
+  const key = cacheKey(resource, scope, query);
+  const entry = cache.get(key);
   if (!entry) return null;
+  if (Date.now() - entry.readAt > CACHE_MAX_AGE_MS) {
+    cache.delete(key);
+    return null;
+  }
   return {
     data: entry.data,
     freshness: entry.generation === generation ? ("fresh" as const) : ("stale" as const),
@@ -43,8 +54,13 @@ export function writePageCache(
   loadedAt: number,
 ) {
   const key = cacheKey(resource, scope, query);
+  let readAt = Date.now();
+  if (typeof data === "object" && data !== null) {
+    readAt = firstStored.get(data) ?? readAt;
+    firstStored.set(data, readAt);
+  }
   cache.delete(key);
-  cache.set(key, { data, generation: loadedAt });
+  cache.set(key, { data, generation: loadedAt, readAt });
   if (cache.size <= CACHE_LIMIT) return;
   const oldest = cache.keys().next();
   if (!oldest.done) cache.delete(oldest.value);

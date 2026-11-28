@@ -5,6 +5,13 @@ import { useState, useTransition } from "react";
 
 import { RatingField } from "@/components/climbing/rating-field";
 import { CompanionPicker } from "@/components/journal/companion-picker";
+import {
+  appendPhotoFields,
+  JournalPhotoPicker,
+  saveLabel,
+  useJournalPhotoUploads,
+  type UploadJournalPhoto,
+} from "@/components/journal/journal-photo-picker";
 import { TagInput } from "@/components/journal/tag-input";
 import {
   appendVideoFields,
@@ -26,6 +33,7 @@ import { GENERIC_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
 import { latestLoggableDate } from "@/lib/broken-climbs";
 import { localToday } from "@/lib/format-date";
 import type { CompanionOption } from "@/lib/journal-companions";
+import type { PrepareJournalPhoto } from "@/lib/journal-photo-canvas";
 import { MAX_LOG_NOTE_LENGTH } from "@/lib/log-note";
 import type { EditableSend, JournalEntry, SendableClimb } from "@/lib/logbook-types";
 import { sendVideoLinksError } from "@/lib/send-video";
@@ -35,12 +43,15 @@ import { updateSend } from "@/spa/lib/actions-client";
 type SendFormProps = {
   climb: SendableClimb;
   existingSend: EditableSend;
-  existingEntry?: Pick<JournalEntry, "id" | "tags" | "companions"> | null;
+  existingEntry?: Pick<JournalEntry, "id" | "tags" | "companions" | "photos"> | null;
   onSave?: (id: number, formData: FormData) => Promise<ActionResult>;
   companionFetcher?: LookupFetcher<CompanionOption>;
   onDone?: () => void;
   /** Reports the save's in-flight state, for the dialog around the form. */
   onPendingChange?: (pending: boolean) => void;
+  /** Stand-ins for the browser's image APIs and the upload, in tests. */
+  preparePhoto?: PrepareJournalPhoto;
+  uploadPhoto?: UploadJournalPhoto;
 };
 
 export function SendForm({
@@ -51,6 +62,8 @@ export function SendForm({
   companionFetcher,
   onDone,
   onPendingChange,
+  preparePhoto,
+  uploadPhoto,
 }: SendFormProps) {
   const today = localToday();
 
@@ -68,6 +81,11 @@ export function SendForm({
   const [companions, setCompanions] = useState<CompanionOption[]>(existingEntry?.companions ?? []);
   const [companionsChanged, setCompanionsChanged] = useState(false);
   const [detailsExpanded, setDetailsExpanded] = useState(tags.length > 0 || companions.length > 0);
+  const photos = useJournalPhotoUploads({
+    initial: existingEntry?.photos,
+    prepare: preparePhoto,
+    upload: uploadPhoto,
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   useReportPending(pending, onPendingChange);
@@ -85,7 +103,33 @@ export function SendForm({
       setVideoChecked(true);
       return;
     }
+    if (!dateSent && photos.items.length > 0) {
+      setError("Add a date to keep photos.");
+      return;
+    }
 
+    const formData = sendFormData();
+    startTransition(async () => {
+      try {
+        const photoFields = dateSent ? await photos.settleForSave() : null;
+        if (photoFields && !photoFields.ok) {
+          setError(photoFields.error);
+          return;
+        }
+        if (photoFields) appendPhotoFields(formData, photoFields);
+        const result = await onSave(existingSend.id, formData);
+        if (!result.ok) {
+          setError(photos.recoverFromSave(result.error));
+          return;
+        }
+        onDone?.();
+      } catch {
+        setError(GENERIC_ERROR_MESSAGE);
+      }
+    });
+  }
+
+  function sendFormData() {
     const formData = new FormData();
     formData.set("ascentStyle", ascentStyle);
     formData.set("dateSent", dateSent);
@@ -105,19 +149,7 @@ export function SendForm({
       formData.set("companionsChanged", "true");
       for (const friend of companions) formData.append("companion", friend.id);
     }
-
-    startTransition(async () => {
-      try {
-        const result = await onSave(existingSend.id, formData);
-        if (!result.ok) {
-          setError(result.error);
-          return;
-        }
-        onDone?.();
-      } catch {
-        setError(GENERIC_ERROR_MESSAGE);
-      }
-    });
+    return formData;
   }
 
   return (
@@ -172,6 +204,7 @@ export function SendForm({
             </FieldHeader>
             <TextArea maxLength={MAX_LOG_NOTE_LENGTH} placeholder="How'd it go?" />
           </TextField>
+          <JournalPhotoPicker uploads={photos} disabled={pending} needsDate={!dateSent} />
           <SendVideosField
             initialLinks={existingSend.videos ?? []}
             onChange={setVideos}
@@ -215,7 +248,7 @@ export function SendForm({
         {error && <InlineAlert>{error}</InlineAlert>}
 
         <Button type="submit" isDisabled={pending} fullWidth>
-          Save changes
+          {saveLabel(pending, photos, "Save changes")}
         </Button>
       </fieldset>
     </form>

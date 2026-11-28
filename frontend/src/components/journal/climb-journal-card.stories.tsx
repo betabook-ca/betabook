@@ -30,6 +30,7 @@ const entry = (
   areaName: "Granite Canyon",
   isAscent: false,
   isSendComment: false,
+  photos: [],
   ...outcome,
 });
 

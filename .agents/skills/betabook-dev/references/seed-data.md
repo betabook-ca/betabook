@@ -124,6 +124,23 @@ with five videos. Videos follow the send commentary audience.
   climber 2 logs a session.
 - The newest sends of climbers 1, 2 and 12 link videos. The feed shows climber 2's send without one.
 
+## Photos
+
+`pnpm seed` writes journal photo rows without uploading anything: each stores `seed:` and a public
+placeholder URL from picsum.photos in place of an R2 key, and the Worker serves those URLs as they
+are, only on a local origin. Ascent photos follow the send commentary audience; other entries'
+photos follow the journal audience. Every seed run, including `--social`, replaces the seeded
+photos and leaves uploaded ones alone.
+
+- Dev's four newest journal entries have one, two, three and four photos, covering the single photo
+  and the strip, with portrait, landscape, square and tall shapes.
+- On 2026-09-28, the top of dev's feed, climber 6's send has three photos and climber 3's one.
+- On the 2026-09-01 demo day, climbers 1, 3 and 6 have photos dev can see. Climber 2 keeps send
+  commentary to themself, so dev's feed shows that send without its photo.
+
+Uploads work locally too: Wrangler simulates the `JOURNAL_PHOTOS` bucket and the Images binding,
+and without R2 credentials the Worker serves uploaded photos behind its own signed URLs.
+
 ## Deleted sends
 
 Deleting a send retains its journal entry and keeps its commentary audience, including after

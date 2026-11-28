@@ -46,6 +46,7 @@ function entry(id: number, props: Partial<JournalEntry> & { entryDate: string })
     areaName: "Cedar Block",
     isAscent: false,
     isSendComment: false,
+    photos: [],
     ...props,
   };
 }

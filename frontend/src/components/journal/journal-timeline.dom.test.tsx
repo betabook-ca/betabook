@@ -31,6 +31,7 @@ function entry(id: number, entryDate: string): JournalEntry {
     areaName: null,
     isAscent: false,
     isSendComment: false,
+    photos: [],
   };
 }
 

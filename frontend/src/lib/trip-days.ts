@@ -1,7 +1,8 @@
 import { daysBetween } from "@/lib/format-date";
 
 type TripDayItem<Send, Entry> =
-  | { kind: "send"; send: Send }
+  /** `ascent` is the entry the send stands in for, when the reader has it. */
+  | { kind: "send"; send: Send; ascent?: Entry }
   /** `position` is the row's place in the day, from 1: the key on a trip
    * link's page, whose readers aren't given entry ids. */
   | { kind: "entry"; entry: Entry; position: number };
@@ -103,7 +104,7 @@ export function groupTripDays<
     for (const entry of entriesByDate.get(date) ?? []) {
       const send = entry.isAscent && entry.climbId !== null && unplaced.get(entry.climbId);
       if (send) {
-        items.push({ kind: "send", send });
+        items.push({ kind: "send", send, ascent: entry });
         unplaced.delete(send.climbId);
       } else {
         items.push({ kind: "entry", entry, position: items.length + 1 });

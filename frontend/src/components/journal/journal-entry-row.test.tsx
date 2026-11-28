@@ -30,6 +30,7 @@ const entry: JournalEntry = {
   areaName: "Granite Canyon",
   isAscent: false,
   isSendComment: false,
+  photos: [],
 };
 
 function row(filter = DEFAULT_JOURNAL_FILTER, currentEntry = entry) {

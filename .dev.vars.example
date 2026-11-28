@@ -38,3 +38,10 @@ CLOUDFLARE_USAGE_API_TOKEN=
 # `pnpm vapid:generate` prints. Production uses the OpenTofu `vapid_private_key`
 # output (see infra/cloudflare/AGENTS.md).
 VAPID_PRIVATE_KEY=
+
+# Journal photos load straight from R2 through presigned URLs when all three
+# are set: a read-only R2 API token scoped to betabook-journal-photos. Leave
+# them empty locally, where the Worker serves photos behind its own signed URL.
+R2_ACCOUNT_ID=
+R2_PHOTO_ACCESS_KEY_ID=
+R2_PHOTO_SECRET_ACCESS_KEY=

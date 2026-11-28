@@ -34,6 +34,7 @@ const savedEntry: JournalEntry = {
   areaName: "Cedar Block",
   isAscent: false,
   isSendComment: false,
+  photos: [],
 };
 const success: ActionResult = { ok: true, value: undefined };
 function setup(props: Partial<JournalEntryFieldsProps> = {}) {

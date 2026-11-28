@@ -51,6 +51,7 @@ const day: FeedDay = {
       areaName: null,
       body: "Alex's note",
       companions: [{ id: "sam", name: "Sam", image: null, isSelf: false }],
+      photos: [],
     },
   ],
 };

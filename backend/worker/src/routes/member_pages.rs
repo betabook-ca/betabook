@@ -325,7 +325,7 @@ pub async fn feed_api(
         &session.user.boulder_grade_scale,
         &session.user.rope_grade_scale,
     );
-    let page = get_feed_page(
+    let mut page = get_feed_page(
         state.db(),
         &session.user.id,
         view,
@@ -334,6 +334,7 @@ pub async fn feed_api(
         prefs,
     )
     .await?;
+    super::journal_photos::sign_feed(&state, &mut page)?;
     Ok(no_store_json(
         StatusCode::OK,
         serde_json::to_value(page).map_err(ApiError::internal)?,
@@ -573,7 +574,7 @@ pub async fn user_journal_api(
     };
 
     let filter = parse_journal_filter(raw_query, *viewer_id == user_id);
-    let page = get_journal_page(
+    let mut page = get_journal_page(
         state.db(),
         &user_id,
         Some(viewer_id),
@@ -582,6 +583,7 @@ pub async fn user_journal_api(
         JOURNAL_PAGE_SIZE,
     )
     .await?;
+    super::journal_photos::sign_entries(&state, &mut page.entries)?;
     let area_ids: Vec<i64> = page.entries.iter().filter_map(|e| e.area_id).collect();
     let area_breadcrumbs = get_area_breadcrumbs(state.db(), &area_ids, 2).await?;
 
@@ -614,7 +616,7 @@ pub async fn feed_page_loader(
         &session.user.boulder_grade_scale,
         &session.user.rope_grade_scale,
     );
-    let page = get_feed_page(
+    let mut page = get_feed_page(
         state.db(),
         &session.user.id,
         view,
@@ -623,6 +625,7 @@ pub async fn feed_page_loader(
         prefs,
     )
     .await?;
+    super::journal_photos::sign_feed(&state, &mut page)?;
     let friends = get_friends_page(state.db(), &session.user.id, false, 0).await?;
     Ok(no_store_json(
         StatusCode::OK,
@@ -766,7 +769,7 @@ async fn load_journal_view_data(
     let is_owner = viewer_id == owner_id;
     let filter = parse_journal_filter(raw_query, is_owner);
     let has_entries = has_journal_entries(state.db(), owner_id, Some(viewer_id)).await?;
-    let first_page = get_journal_page(
+    let mut first_page = get_journal_page(
         state.db(),
         owner_id,
         Some(viewer_id),
@@ -775,6 +778,7 @@ async fn load_journal_view_data(
         JOURNAL_PAGE_SIZE,
     )
     .await?;
+    super::journal_photos::sign_entries(state, &mut first_page.entries)?;
     let filtered_climb_name = match filter.climb_id {
         Some(cid) => get_climb_by_id(state.db(), cid).await?.map(|c| c.name),
         None => None,
@@ -1125,7 +1129,7 @@ pub async fn climb_page_loader(
         .await?
         .map(betabook_db::sends::SendRecord::into_editable);
     let summary = get_climb_send_summary(state.db(), climb.id).await?;
-    let journal_entries = get_journal_for_climb(
+    let mut journal_entries = get_journal_for_climb(
         state.db(),
         viewer_id,
         Some(viewer_id),
@@ -1133,6 +1137,7 @@ pub async fn climb_page_loader(
         CLIMB_JOURNAL_ENTRY_LIMIT,
     )
     .await?;
+    super::journal_photos::sign_entries(&state, &mut journal_entries)?;
     let videos = get_climb_videos(state.db(), climb.id, Some(viewer_id), CLIMB_VIDEO_LIMIT).await?;
     let sends_page = get_sends_for_climb(
         state.db(),

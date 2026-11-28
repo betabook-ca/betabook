@@ -29,6 +29,7 @@ const entry = (id: number, entryDate: string, body: string): JournalEntry => ({
   areaName: "Granite Canyon",
   isAscent: false,
   isSendComment: false,
+  photos: [],
 });
 
 // Journal rows elsewhere hide their menu behind a long press on touch

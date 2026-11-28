@@ -101,6 +101,7 @@ it("edits the original journal details with the send and keeps its date required
         id: 42,
         tags: ["beta"],
         companions: [{ id: "sam", name: "Sam", image: null, isSelf: false }],
+        photos: [],
       }}
     />,
   );

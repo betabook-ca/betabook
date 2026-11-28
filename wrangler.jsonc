@@ -65,14 +65,18 @@
     "VAPID_SUBJECT": "https://betabook.ca",
   },
   // Weekly public catalog snapshot (areas + climbs) → R2, served from
-  // /account. Mondays 06:00 UTC; see lib/catalog-export.ts.
+  // /account. Mondays 06:00 UTC; see lib/catalog-export.ts. Daily at 07:00
+  // UTC, journal photos never attached to a saved entry are deleted and the
+  // objects of deleted photos removed from R2 (DAILY_CLEANUP_CRON in lib.rs).
   "triggers": {
-    "crons": ["0 6 * * 1"],
+    "crons": ["0 6 * * 1", "0 7 * * *"],
   },
-  // Both buckets are created by OpenTofu (infra/cloudflare/r2.tf) and bound
+  // The buckets are created by OpenTofu (infra/cloudflare/r2.tf) and bound
   // here by name; `wrangler deploy` validates the binding, so the Spacelift
   // apply must land first. CATALOG_EXPORTS holds the public catalog
-  // snapshot; PROFILE_PHOTOS holds one square WebP per climber.
+  // snapshot; PROFILE_PHOTOS holds one square WebP per climber;
+  // JOURNAL_PHOTOS holds journal photos, which browsers load through
+  // presigned URLs when the R2_PHOTO_* secrets are set.
   "r2_buckets": [
     {
       "binding": "CATALOG_EXPORTS",
@@ -81,6 +85,10 @@
     {
       "binding": "PROFILE_PHOTOS",
       "bucket_name": "betabook-avatars",
+    },
+    {
+      "binding": "JOURNAL_PHOTOS",
+      "bucket_name": "betabook-journal-photos",
     },
   ],
   // Re-encodes an uploaded profile photo to the one size and format the app
@@ -156,6 +164,17 @@
       "namespace_id": "1004",
       "simple": {
         "limit": 5,
+        "period": 60,
+      },
+    },
+    // Journal photos spend the same Images allowance. Ten a minute covers
+    // one entry's four photos plus retries; the monthly cap in
+    // journal_photo_uploads is what bounds the budget.
+    {
+      "name": "JOURNAL_PHOTO_RATE_LIMITER",
+      "namespace_id": "1007",
+      "simple": {
+        "limit": 10,
         "period": 60,
       },
     },

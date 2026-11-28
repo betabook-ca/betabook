@@ -88,5 +88,6 @@ rpc_names! {
     UpdateDisplayName => "updateDisplayName",
     UpdateJournalEntry => "updateJournalEntry",
     UpdateSend => "updateSend",
+    UploadJournalPhoto => "uploadJournalPhoto",
     UploadProfilePhoto => "uploadProfilePhoto",
 }

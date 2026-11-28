@@ -8,6 +8,7 @@ use crate::content_access::{
 };
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::fts::clamp_page_size;
+use crate::journal_photos::{JournalPhoto, visible_photos};
 
 pub const FEED_PAGE_SIZE: usize = 20;
 
@@ -53,6 +54,7 @@ pub struct FeedActivity {
     pub body: Option<String>,
     pub videos: Option<Vec<String>>,
     pub companions: Vec<JournalCompanion>,
+    pub photos: Vec<JournalPhoto>,
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -288,10 +290,45 @@ pub async fn get_feed_page<D: DbExecutor>(
             body: row.get_opt_string("body")?,
             videos,
             companions,
+            photos: Vec::new(),
         });
     }
 
     let has_more = days.len() > limit;
     days.truncate(limit);
+    attach_feed_photos(db, viewer_id, &mut days).await?;
     Ok(FeedPage { days, has_more })
+}
+
+async fn attach_feed_photos<D: DbExecutor>(
+    db: &D,
+    viewer_id: &str,
+    days: &mut [FeedDay],
+) -> Result<(), DbError> {
+    let mut entry_ids = Vec::new();
+    let mut ascents = Vec::new();
+    for day in days.iter() {
+        for activity in &day.activities {
+            match (activity.kind.as_str(), activity.climb_id) {
+                ("goal", _) => {}
+                ("send", Some(climb_id)) => ascents.push((day.user_id.clone(), climb_id)),
+                ("send", None) => {}
+                _ => entry_ids.push(activity.id),
+            }
+        }
+    }
+    let mut photos = visible_photos(db, Some(viewer_id), &entry_ids, &ascents).await?;
+    for day in days.iter_mut() {
+        for activity in &mut day.activities {
+            activity.photos = match (activity.kind.as_str(), activity.climb_id) {
+                ("goal", _) | ("send", None) => Vec::new(),
+                ("send", Some(climb_id)) => photos
+                    .by_ascent
+                    .remove(&(day.user_id.clone(), climb_id))
+                    .unwrap_or_default(),
+                _ => photos.by_entry.remove(&activity.id).unwrap_or_default(),
+            };
+        }
+    }
+    Ok(())
 }

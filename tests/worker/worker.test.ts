@@ -16,6 +16,7 @@ import { testCatalogHtml } from "./catalog-html.ts";
 import { testGoalRefresh } from "./goal-refresh.ts";
 import { testGoals } from "./goals.ts";
 import { testImports } from "./imports.ts";
+import { testJournalPhotos } from "./journal-photos.ts";
 import { testLists } from "./lists.ts";
 import { testModeration } from "./moderation.ts";
 import { testPlatform } from "./platform.ts";
@@ -70,7 +71,7 @@ void test("Rust Worker HTTP flows", async (t) => {
   );
   assert.notEqual(failedCron, "ok");
   await worker.applyD1Migrations("DB");
-  const { DB, CATALOG_EXPORTS, PROFILE_PHOTOS, IMAGES } = await worker.getEnv();
+  const { DB, CATALOG_EXPORTS, PROFILE_PHOTOS, JOURNAL_PHOTOS, IMAGES } = await worker.getEnv();
   const status = await server.fetch("/api/terms/status");
   assert.equal(status.status, 200);
   const { version } = await apiJson(status, "/api/terms/status");
@@ -250,5 +251,14 @@ void test("Rust Worker HTTP flows", async (t) => {
     testPublicSearch({ server, db: DB, signIn }),
   );
   await t.test("projects", () => testProjects({ server, db: DB, signIn }));
+  await t.test("journal photo uploads, signed reads and cleanup", () =>
+    testJournalPhotos({
+      server,
+      db: DB,
+      signIn,
+      bucket: JOURNAL_PHOTOS,
+      scheduled: async (cron) => (await worker.scheduled({ cron })).outcome,
+    }),
+  );
   await t.test("trips", () => testTrips({ server, db: DB, signIn }));
 });

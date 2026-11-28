@@ -9,11 +9,14 @@ export type {
 } from "./action-contracts";
 import { GENERIC_ERROR_MESSAGE } from "@/lib/action-result";
 
+// An uploaded journal photo belongs to no entry until the entry's save, so
+// nothing on the page behind the form has changed.
 const NO_REFRESH_ACTIONS = new Set([
   "deletePushSubscription",
   "getSendEditorData",
   "markNotificationsRead",
   "savePushSubscription",
+  "uploadJournalPhoto",
   "submitContactMessage",
   "resolveImportClimbs",
   "resolveImportClimbsInAreas",
@@ -45,7 +48,11 @@ async function callAction<N extends ActionName>(
   args: ActionArgs<N>,
 ): Promise<ClientResult<N>> {
   try {
-    const photo = name === "uploadProfilePhoto" && args[0] instanceof FormData ? args[0] : null;
+    const photo =
+      (name === "uploadProfilePhoto" || name === "uploadJournalPhoto") &&
+      args[0] instanceof FormData
+        ? args[0]
+        : null;
     const response = await fetch(`/api/actions/${encodeURIComponent(name)}`, {
       method: "POST",
       credentials: "same-origin",
@@ -155,6 +162,7 @@ export const updateClimbList = actionProxy("updateClimbList");
 export const updateDisplayName = actionProxy("updateDisplayName");
 export const updateJournalEntry = actionProxy("updateJournalEntry");
 export const updateSend = actionProxy("updateSend");
+export const uploadJournalPhoto = actionProxy("uploadJournalPhoto");
 export const uploadProfilePhoto = actionProxy("uploadProfilePhoto");
 
 export const submitContact = actionProxy("submitContactMessage");

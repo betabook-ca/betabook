@@ -77,6 +77,7 @@ it("retains a trip's heading across a detail-to-analytics request and drops it f
           areaId: null,
           isAscent: false,
           isSendComment: false,
+          photos: [],
         })),
         sends: [],
         sendsCapped: false,

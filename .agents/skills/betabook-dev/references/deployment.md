@@ -33,8 +33,15 @@ request `/cdn-cgi/handler/scheduled?cron=0+6+*+*+1`.
   `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`, optional Google OAuth credentials, and optional
   `CLOUDFLARE_USAGE_ACCOUNT_ID` / `CLOUDFLARE_USAGE_API_TOKEN` (Account Analytics Read only) for
   live usage on `/costs`.
+- Journal photos load straight from R2 through presigned URLs once `R2_ACCOUNT_ID`,
+  `R2_PHOTO_ACCESS_KEY_ID` and `R2_PHOTO_SECRET_ACCESS_KEY` are set: an R2 API token with **Object
+  Read only**, scoped to the `betabook-journal-photos` bucket, created in the dashboard under R2 →
+  Manage API tokens. Until all three are set, the Worker serves photos itself behind its own signed
+  URLs, which works but spends a Worker request per view. Rotate by creating a new token, setting
+  both secrets, then deleting the old token.
 - `wrangler.jsonc` configures hosting, D1, R2, rate-limit bindings, the cron schedule and the public
   auth URL. Forks should use their own Cloudflare resources.
 - The zone, DNS, managed robots.txt, the `hello@betabook.ca` routing rule, the D1 database itself
-  and the `betabook-exports` bucket are managed with OpenTofu in [the Cloudflare stack](../../../../infra/cloudflare/AGENTS.md) and applied by Spacelift. The Worker, its bindings and secrets, and D1 migrations stay
+  and the `betabook-exports`, `betabook-avatars` and `betabook-journal-photos` buckets are managed
+  with OpenTofu in [the Cloudflare stack](../../../../infra/cloudflare/AGENTS.md) and applied by Spacelift. The Worker, its bindings and secrets, and D1 migrations stay
   with wrangler.

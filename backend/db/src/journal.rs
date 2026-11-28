@@ -10,6 +10,9 @@ use crate::content_access::{
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::feed::JournalCompanion;
 use crate::fts::clamp_page_size;
+use crate::journal_photos::{
+    EntryRef, JournalPhoto, build_photo_attach_stmts, photo_batch_error, visible_photos,
+};
 use crate::member_catalog::get_climb_by_id;
 use crate::sends::{
     MutationError, SentJournalInsert, build_companion_insert_stmt,
@@ -50,6 +53,7 @@ pub struct JournalEntry {
     pub area_name: Option<String>,
     pub is_ascent: bool,
     pub is_send_comment: bool,
+    pub photos: Vec<JournalPhoto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -125,7 +129,23 @@ pub(crate) fn row_to_journal_entry(row: &crate::executor::DbRow) -> Result<Journ
         area_name: row.get_opt_string("areaName")?,
         is_ascent: row.get_i64("isAscent")? == 1,
         is_send_comment: row.get_i64("isSendComment")? == 1,
+        photos: Vec::new(),
     })
+}
+
+/// Only for entries `viewer_id` was already shown, and never on a share
+/// link's page, whose consent copy doesn't cover photos.
+pub(crate) async fn attach_entry_photos<D: DbExecutor>(
+    db: &D,
+    viewer_id: Option<&str>,
+    entries: &mut [JournalEntry],
+) -> Result<(), DbError> {
+    let ids: Vec<i64> = entries.iter().map(|e| e.id).collect();
+    let mut photos = visible_photos(db, viewer_id, &ids, &[]).await?.by_entry;
+    for entry in entries.iter_mut() {
+        entry.photos = photos.remove(&entry.id).unwrap_or_default();
+    }
+    Ok(())
 }
 
 fn visible_body_sql(viewer_id: Option<&str>, params: &mut Vec<DbParam>) -> String {
@@ -293,11 +313,12 @@ pub async fn get_journal_page<D: DbExecutor>(
     );
     let rows = db.query_all(&sql, &params).await?;
     let has_more = rows.len() > limit;
-    let entries = rows
+    let mut entries = rows
         .iter()
         .take(limit)
         .map(row_to_journal_entry)
         .collect::<Result<Vec<_>, DbError>>()?;
+    attach_entry_photos(db, viewer_id, &mut entries).await?;
     let next_cursor = if has_more {
         entries.last().map(|last| JournalCursor {
             entry_date: last.entry_date.clone(),
@@ -334,7 +355,12 @@ pub async fn get_journal_for_climb<D: DbExecutor>(
      LIMIT ?"
     );
     let rows = db.query_all(&sql, &params).await?;
-    rows.iter().map(row_to_journal_entry).collect()
+    let mut entries = rows
+        .iter()
+        .map(row_to_journal_entry)
+        .collect::<Result<Vec<_>, DbError>>()?;
+    attach_entry_photos(db, viewer_id, &mut entries).await?;
+    Ok(entries)
 }
 
 pub async fn get_ascent_entry_id<D: DbExecutor>(
@@ -388,7 +414,14 @@ pub async fn get_journal_entry_for_edit<D: DbExecutor>(
     params.push(DbParam::Text(owner_id.to_string()));
     let sql = format!("{select_sql} WHERE j.id = ? AND j.user_id = ?");
     let row = db.query_one(&sql, &params).await?;
-    row.as_ref().map(row_to_journal_entry).transpose()
+    let mut entries: Vec<JournalEntry> = row
+        .as_ref()
+        .map(row_to_journal_entry)
+        .transpose()?
+        .into_iter()
+        .collect();
+    attach_entry_photos(db, Some(owner_id), &mut entries).await?;
+    Ok(entries.pop())
 }
 
 pub async fn has_journal_entries<D: DbExecutor>(
@@ -435,6 +468,30 @@ pub async fn get_user_hashtags<D: DbExecutor>(
     rows.into_iter().map(|r| r.get_string("tag")).collect()
 }
 
+fn push_new_entry_photos(
+    stmts: &mut Vec<(String, Vec<DbParam>)>,
+    user_id: &str,
+    photos: Option<&[i64]>,
+) -> Result<(), DbError> {
+    if let Some(ids) = photos.filter(|ids| !ids.is_empty()) {
+        stmts.extend(build_photo_attach_stmts(
+            user_id,
+            EntryRef::JustInserted,
+            ids,
+        )?);
+    }
+    Ok(())
+}
+
+fn map_entry_batch_error(err: DbError, invariant_message: &str) -> MutationError {
+    photo_batch_error(&err)
+        .unwrap_or_else(|| map_companion_or_invariant_error(err, invariant_message))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one entry save, written in a single batch from every part of the form"
+)]
 pub async fn create_journal_entry_with_sync<D: DbExecutor>(
     db: &D,
     user_id: &str,
@@ -442,6 +499,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
     send_input_if_new_ascent: Option<&ValidatedSendInput>,
     carries_send_fields: bool,
     companions: Option<&[String]>,
+    photos: Option<&[i64]>,
     now_ms: i64,
 ) -> Result<(), MutationError> {
     let climb = match input.climb_id {
@@ -487,6 +545,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
                     now_ms,
                 })?,
             ];
+            push_new_entry_photos(&mut stmts, user_id, photos)?;
             if let Some(comp) = companion_list {
                 stmts.push(build_companion_insert_stmt(
                     user_id,
@@ -502,7 +561,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
                 {
                     return Err(MutationError::Validation(SEND_CHANGED_MESSAGE.into()));
                 }
-                return Err(map_companion_or_invariant_error(err, SEND_CHANGED_MESSAGE));
+                return Err(map_entry_batch_error(err, SEND_CHANGED_MESSAGE));
             }
             return Ok(());
         };
@@ -557,6 +616,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
                     now_ms,
                 })?,
             ];
+            push_new_entry_photos(&mut stmts, user_id, photos)?;
             if let Some(comp) = companion_list {
                 stmts.push(build_companion_insert_stmt(
                     user_id,
@@ -566,7 +626,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
                 )?);
             }
             if let Err(err) = db.batch(stmts).await {
-                return Err(map_companion_or_invariant_error(err, SEND_CHANGED_MESSAGE));
+                return Err(map_entry_batch_error(err, SEND_CHANGED_MESSAGE));
             }
             return Ok(());
         }
@@ -589,6 +649,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
             tags: input.tags.as_deref(),
             now_ms,
         })?];
+        push_new_entry_photos(&mut stmts, user_id, photos)?;
         if let Some(comp) = companion_list {
             stmts.push(build_companion_insert_stmt(
                 user_id,
@@ -598,7 +659,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
             )?);
         }
         if let Err(err) = db.batch(stmts).await {
-            return Err(map_companion_or_invariant_error(err, SEND_CHANGED_MESSAGE));
+            return Err(map_entry_batch_error(err, SEND_CHANGED_MESSAGE));
         }
         return Ok(());
     }
@@ -621,6 +682,7 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
             DbParam::Int(now_ms),
         ],
     )];
+    push_new_entry_photos(&mut stmts, user_id, photos)?;
     if let Some(comp) = companion_list {
         stmts.push(build_companion_insert_stmt(
             user_id,
@@ -630,11 +692,15 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
         )?);
     }
     if let Err(err) = db.batch(stmts).await {
-        return Err(map_companion_or_invariant_error(err, SEND_CHANGED_MESSAGE));
+        return Err(map_entry_batch_error(err, SEND_CHANGED_MESSAGE));
     }
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one entry save, written in a single batch from every part of the form"
+)]
 pub async fn update_journal_entry_with_sync<D: DbExecutor>(
     db: &D,
     user_id: &str,
@@ -642,6 +708,7 @@ pub async fn update_journal_entry_with_sync<D: DbExecutor>(
     input: &ValidatedJournalInput,
     carries_send_fields: bool,
     companions: Option<&[String]>,
+    photos: Option<&[i64]>,
     now_ms: i64,
 ) -> Result<(), MutationError> {
     let existing = get_journal_entry(db, entry_id, user_id)
@@ -717,6 +784,13 @@ pub async fn update_journal_entry_with_sync<D: DbExecutor>(
     stmts.extend(build_companion_replacement_stmts(
         user_id, entry_id, companions,
     )?);
+    if let Some(ids) = photos {
+        stmts.extend(build_photo_attach_stmts(
+            user_id,
+            EntryRef::Existing(entry_id),
+            ids,
+        )?);
+    }
 
     if existing.is_ascent
         && let Some(cid) = existing.climb_id
@@ -741,7 +815,7 @@ pub async fn update_journal_entry_with_sync<D: DbExecutor>(
     }
 
     if let Err(err) = db.batch(stmts).await {
-        return Err(map_companion_or_invariant_error(
+        return Err(map_entry_batch_error(
             err,
             "The entry changed — refresh and try again",
         ));

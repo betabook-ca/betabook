@@ -55,7 +55,8 @@ async fn views(
             json!({"analytics":trips::analytics(state.db(),owner,reader,journal_visible).await?}),
         );
     }
-    let rows = trips::day_rows(state.db(), owner, reader).await?;
+    let mut rows = trips::day_rows(state.db(), owner, reader).await?;
+    super::journal_photos::sign_entries(state, &mut rows.entries)?;
     let area_ids = rows
         .sends
         .iter()

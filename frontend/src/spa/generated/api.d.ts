@@ -1120,6 +1120,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/actions/uploadJournalPhoto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadJournalPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/actions/uploadProfilePhoto": {
         parameters: {
             query?: never;
@@ -1544,6 +1560,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["mountainProjectImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/journal-photos/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["journalPhoto"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2508,6 +2540,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             kind: components["schemas"]["FeedKind"];
+            photos: components["schemas"]["JournalPhoto"][];
             /** Format: int64 */
             reportedGrade: number | null;
             videos: string[] | null;
@@ -2777,6 +2810,7 @@ export interface components {
             isAscent: boolean;
             isSendComment: boolean;
             kind: components["schemas"]["JournalKind"];
+            photos: components["schemas"]["JournalPhoto"][];
             /** Format: int64 */
             reportedGrade: number | null;
             sent: boolean;
@@ -2785,6 +2819,19 @@ export interface components {
         };
         /** @enum {string} */
         JournalKind: "session" | "training";
+        /**
+         * @description A photo as readers receive it. `url` is empty until the Worker signs it:
+         *     the database layer never holds the credentials that make it viewable.
+         */
+        JournalPhoto: {
+            /** Format: int64 */
+            height: number;
+            /** Format: int64 */
+            id: number;
+            url: string;
+            /** Format: int64 */
+            width: number;
+        };
         JournalResponse: {
             areaBreadcrumbs: {
                 [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
@@ -3394,6 +3441,20 @@ export interface components {
             /** Format: int64 */
             sendCount: number;
             startDate: string;
+        };
+        UploadedJournalPhoto: {
+            /** Format: int64 */
+            height: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Present once few enough of the month's uploads remain to mention.
+             */
+            uploadsLeft: number | null;
+            url: string;
+            /** Format: int64 */
+            width: number;
         };
         UsageReport: {
             /** Format: double */
@@ -6245,6 +6306,45 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    uploadJournalPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description A WebP, or a JPEG where the browser cannot encode WebP, prepared in the browser, up to 3 MiB
+                     */
+                    photo: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Action success or a handled validation or permission error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                        value: components["schemas"]["UploadedJournalPhoto"];
+                    } | {
+                        error: string;
+                        /** @constant */
+                        ok: false;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     uploadProfilePhoto: {
         parameters: {
             query?: never;
@@ -7165,6 +7265,38 @@ export interface operations {
                 };
             };
             default: components["responses"]["Error"];
+        };
+    };
+    journalPhoto: {
+        parameters: {
+            query: {
+                expires: number;
+                signature: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A journal photo behind a Worker-signed URL, used when R2 read credentials are not configured */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": string;
+                };
+            };
+            /** @description Unknown, expired or wrongly signed URL */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     notifications: {

@@ -6,6 +6,13 @@ import { useState, useTransition } from "react";
 import { RatingField } from "@/components/climbing/rating-field";
 import { CompanionPicker } from "@/components/journal/companion-picker";
 import { JournalEntryDateFields } from "@/components/journal/journal-entry-date-fields";
+import {
+  appendPhotoFields,
+  JournalPhotoPicker,
+  saveLabel,
+  useJournalPhotoUploads,
+  type UploadJournalPhoto,
+} from "@/components/journal/journal-photo-picker";
 import { TagInput } from "@/components/journal/tag-input";
 import {
   appendVideoFields,
@@ -25,6 +32,7 @@ import type { LookupFetcher } from "@/hooks/use-search-lookup";
 import { GENERIC_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
 import type { JournalKind } from "@/lib/journal";
 import type { CompanionOption } from "@/lib/journal-companions";
+import type { PrepareJournalPhoto } from "@/lib/journal-photo-canvas";
 import { MAX_LOG_NOTE_LENGTH } from "@/lib/log-note";
 import type { JournalEntry, SendableClimb } from "@/lib/logbook-types";
 import { sendVideoLinksError } from "@/lib/send-video";
@@ -50,6 +58,9 @@ export type JournalEntryFieldsProps = {
    * hands over what the next climb starts with instead of finishing. Offered
    * only when given. */
   onSaveAndAddAnother?: (carried: CarriedEntry) => void;
+  /** Stand-ins for the browser's image APIs and the upload, in tests. */
+  preparePhoto?: PrepareJournalPhoto;
+  uploadPhoto?: UploadJournalPhoto;
 };
 
 /** What one climb passes to the next through Save and add another. */
@@ -72,6 +83,8 @@ export function JournalEntryFields({
   onPendingChange,
   carried,
   onSaveAndAddAnother,
+  preparePhoto,
+  uploadPhoto,
 }: JournalEntryFieldsProps) {
   const [entryDate, setEntryDate] = useState(
     existingEntry?.entryDate ?? carried?.entryDate ?? today,
@@ -95,6 +108,11 @@ export function JournalEntryFields({
   // quick path stays date → sent → notes → save.
   const [detailsExpanded, setDetailsExpanded] = useState(companions.length > 0 || tags.length > 0);
 
+  const photos = useJournalPhotoUploads({
+    initial: existingEntry?.photos,
+    prepare: preparePhoto,
+    upload: uploadPhoto,
+  });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -126,7 +144,37 @@ export function JournalEntryFields({
       setDetailsExpanded(true);
       return;
     }
+    if (isUndatedSend && photos.items.length > 0) {
+      setError("Add a date to keep photos.");
+      return;
+    }
 
+    const formData = entryFormData();
+    onPendingChange?.(true);
+    startTransition(async () => {
+      try {
+        const photoFields = isUndatedSend ? null : await photos.settleForSave();
+        if (photoFields && !photoFields.ok) {
+          setError(photoFields.error);
+        } else {
+          if (photoFields) appendPhotoFields(formData, photoFields);
+          const result = await onSave(formData, isUndatedSend);
+          if (!result.ok) {
+            setError(photos.recoverFromSave(result.error));
+          } else if (addAnother && onSaveAndAddAnother) {
+            onSaveAndAddAnother({ entryDate: entryDate || today, companions, tags });
+          } else {
+            onDone?.();
+          }
+        }
+      } catch {
+        setError(GENERIC_ERROR_MESSAGE);
+      }
+      onPendingChange?.(false);
+    });
+  }
+
+  function entryFormData() {
     const formData = new FormData();
     formData.set("kind", kind);
     formData.set("entryDate", entryDate);
@@ -153,23 +201,7 @@ export function JournalEntryFields({
       formData.set("dateSent", "");
       formData.set("comment", body);
     }
-
-    onPendingChange?.(true);
-    startTransition(async () => {
-      try {
-        const result = await onSave(formData, isUndatedSend);
-        if (!result.ok) {
-          setError(result.error);
-        } else if (addAnother && onSaveAndAddAnother) {
-          onSaveAndAddAnother({ entryDate: entryDate || today, companions, tags });
-        } else {
-          onDone?.();
-        }
-      } catch {
-        setError(GENERIC_ERROR_MESSAGE);
-      }
-      onPendingChange?.(false);
-    });
+    return formData;
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -236,6 +268,8 @@ export function JournalEntryFields({
           />
         </TextField>
 
+        <JournalPhotoPicker uploads={photos} disabled={pending} needsDate={isUndatedSend} />
+
         <DetailsDisclosure
           title="Add details"
           isExpanded={detailsExpanded}
@@ -280,7 +314,11 @@ export function JournalEntryFields({
             </Button>
           )}
           <Button type="submit" isDisabled={pending}>
-            {existingEntry ? "Save changes" : isUndatedSend ? "Save send" : "Save entry"}
+            {saveLabel(
+              pending,
+              photos,
+              existingEntry ? "Save changes" : isUndatedSend ? "Save send" : "Save entry",
+            )}
           </Button>
         </div>
       </fieldset>

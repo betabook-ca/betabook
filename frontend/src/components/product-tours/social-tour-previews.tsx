@@ -124,6 +124,7 @@ export function DemoFeed() {
       goalTitle: null,
       areaAncestors: [],
       companions: [],
+      photos: [],
       id: -(index + 1),
       kind: entry.kind,
       ascentStyle: entry.ascentStyle,
