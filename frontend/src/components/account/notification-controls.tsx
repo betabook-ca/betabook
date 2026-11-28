@@ -1,6 +1,6 @@
 "use client";
 
-import { Switch } from "@heroui/react";
+import { Button, Switch } from "@heroui/react";
 import { useState, useTransition, type ReactNode } from "react";
 
 import { InlineAlert } from "@/components/ui/inline-alert";
@@ -144,6 +144,17 @@ export function NotificationControls({
   return (
     <div className={`flex flex-col gap-3 ${SETTINGS_ROW_CLASS}`}>
       {deviceLimit && <p className="text-sm text-pretty text-muted">{deviceLimit}</p>}
+      {device.state === "checkFailed" && (
+        <InlineAlert
+          action={
+            <Button size="sm" variant="outline" onPress={device.retryCheck}>
+              Try again
+            </Button>
+          }
+        >
+          Couldn’t check push notifications on this device.
+        </InlineAlert>
+      )}
       {device.state === "checking" && (
         <p className="text-sm text-muted">Checking push notifications…</p>
       )}

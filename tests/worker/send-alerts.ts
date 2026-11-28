@@ -123,13 +123,22 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
       friendRequestPush: true,
       friendSendPush: true,
     }),
+    { ok: false, error: "Reload the page and try again." },
+  );
+  assert.deepEqual(await notifications(), {
+    friendRequestEmails: true,
+    friendRequestPush: false,
+    friendSendPush: false,
+  });
+  assert.deepEqual(
+    await postAction(server, friend, "setNotificationPreferences", { friendRequestEmails: false }),
     { ok: true },
   );
   assert.equal(await unreadCount(), 1, "the badge has no setting");
   assert.deepEqual(await notifications(), {
     friendRequestEmails: false,
-    friendRequestPush: true,
-    friendSendPush: true,
+    friendRequestPush: false,
+    friendSendPush: false,
   });
   assert.equal(
     (

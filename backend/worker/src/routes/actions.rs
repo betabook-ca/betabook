@@ -1133,6 +1133,9 @@ pub async fn dispatch_action(
             let obj = call.args.first().and_then(Value::as_object);
             let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
             if let Some(endpoint) = obj.and_then(|o| o.get("endpoint")).and_then(Value::as_str) {
+                if obj.is_some_and(|o| o.contains_key("friendRequestEmails")) {
+                    return Ok(action_err("Reload the page and try again."));
+                }
                 let (Some(requests), Some(sends)) =
                     (flag("friendRequestPush"), flag("friendSendPush"))
                 else {
@@ -1153,25 +1156,11 @@ pub async fn dispatch_action(
                 }
             } else if let Some(email) = flag("friendRequestEmails") {
                 if obj.is_some_and(|o| {
-                    o.contains_key("friendRequestPush") || o.contains_key("friendSendPush")
+                    o.contains_key("endpoint")
+                        || o.contains_key("friendRequestPush")
+                        || o.contains_key("friendSendPush")
                 }) {
-                    let (Some(friend_request_push), Some(friend_send_push)) =
-                        (flag("friendRequestPush"), flag("friendSendPush"))
-                    else {
-                        return Ok(action_err("Reload the page and try again."));
-                    };
-                    betabook_db::social::update_notification_preferences(
-                        state.db(),
-                        &session.user.id,
-                        betabook_db::social::NotificationPreferences {
-                            friend_request_emails: email,
-                            friend_request_push,
-                            friend_send_push,
-                        },
-                        state.now_ms(),
-                    )
-                    .await?;
-                    return Ok(action_ok());
+                    return Ok(action_err("Reload the page and try again."));
                 }
                 betabook_db::social::update_notification_email(
                     state.db(),

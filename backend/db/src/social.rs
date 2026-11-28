@@ -779,13 +779,6 @@ pub async fn get_account_user<D: DbExecutor>(
     }))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NotificationPreferences {
-    pub friend_request_emails: bool,
-    pub friend_request_push: bool,
-    pub friend_send_push: bool,
-}
-
 pub async fn update_notification_email<D: DbExecutor>(
     db: &D,
     user: &str,
@@ -798,28 +791,6 @@ pub async fn update_notification_email<D: DbExecutor>(
             DbParam::Int(i64::from(email)),
             DbParam::Int(now),
             DbParam::Text(user.to_owned()),
-        ],
-    )
-    .await?;
-    Ok(())
-}
-
-pub async fn update_notification_preferences<D: DbExecutor>(
-    db: &D,
-    user_id: &str,
-    preferences: NotificationPreferences,
-    now_ms: i64,
-) -> Result<(), DbError> {
-    db.execute(
-        "UPDATE user SET email_friend_requests = ?, push_friend_requests = ?,
-           push_friend_sends = ?, updated_at = ?
-         WHERE id = ?",
-        &[
-            DbParam::Int(i64::from(preferences.friend_request_emails)),
-            DbParam::Int(i64::from(preferences.friend_request_push)),
-            DbParam::Int(i64::from(preferences.friend_send_push)),
-            DbParam::Int(now_ms),
-            DbParam::Text(user_id.to_owned()),
         ],
     )
     .await?;

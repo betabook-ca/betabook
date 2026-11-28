@@ -279,3 +279,19 @@ it("reverts with a generic message when the request fails", async () => {
   await waitFor(() => expect(emails()).not.toBeChecked());
   expect(screen.getByText("Couldn't save notification settings. Try again.")).toBeInTheDocument();
 });
+
+it("retries a failed device check without resubscribing or changing event choices", async () => {
+  const user = userEvent.setup();
+  claim
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ ...PUSH_OFF, friendSendPush: true });
+  renderControls();
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(
+    screen.queryByRole("switch", { name: "Enable push notifications on this device" }),
+  ).toBeNull();
+  await user.click(retry);
+  await waitFor(() => expect(sendPush()).toBeChecked());
+  expect(enable).not.toHaveBeenCalled();
+  expect(saveDeviceChoices).not.toHaveBeenCalled();
+});

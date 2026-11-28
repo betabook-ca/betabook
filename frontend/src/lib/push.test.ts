@@ -4,12 +4,14 @@ import {
   claimPushSubscription,
   disablePush,
   enablePush,
+  saveDeviceChoices,
   pushSupport,
   releaseForeignPush,
 } from "@/lib/push";
-import { savePushSubscription } from "@/spa/lib/actions-client";
+import { savePushSubscription, setNotificationPreferences } from "@/spa/lib/actions-client";
 
 vi.mock("@/spa/lib/actions-client", () => ({
+  setNotificationPreferences: vi.fn<typeof setNotificationPreferences>(),
   savePushSubscription: vi.fn<() => Promise<unknown>>(),
   deletePushSubscription: vi.fn<() => Promise<unknown>>(),
 }));
@@ -156,4 +158,27 @@ it("restores this account's choices on a replacement endpoint after disabling pu
     auth: "auth",
     choices: { friendRequestPush: false, friendSendPush: false },
   });
+});
+
+it("keeps a successful device save when the browser cache is full", async () => {
+  browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  vi.mocked(setNotificationPreferences).mockResolvedValue({ ok: true, value: undefined });
+  const cache = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
+    throw new Error("Quota exceeded");
+  });
+  try {
+    expect(
+      await saveDeviceChoices("climber", { friendRequestPush: true, friendSendPush: false }),
+    ).toBeNull();
+  } finally {
+    cache.mockRestore();
+  }
+});
+
+it("reports an error when the server cannot confirm an existing subscription", async () => {
+  browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  vi.mocked(savePushSubscription).mockResolvedValue({ ok: false, error: "Offline" });
+  await expect(claimPushSubscription("climber", KEY)).rejects.toThrow("Offline");
 });

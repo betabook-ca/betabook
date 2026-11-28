@@ -30,7 +30,11 @@ function rememberedChoices(userId: string): PushChoices {
 }
 
 function remember(userId: string, choices: PushChoices) {
-  localStorage.setItem(choiceKey(userId), JSON.stringify(choices));
+  try {
+    localStorage.setItem(choiceKey(userId), JSON.stringify(choices));
+  } catch {
+    // The subscription already has these choices. The cache is only for restoring after opt-out.
+  }
 }
 
 export async function saveDeviceChoices(userId: string, choices: PushChoices) {
@@ -108,9 +112,9 @@ export async function claimPushSubscription(
     return false;
   }
   const keys = savable(subscription);
-  if (!keys) return false;
+  if (!keys) throw new Error("Couldn’t read this browser’s push subscription.");
   const result = await savePushSubscription(keys);
-  if (!result.ok) return false;
+  if (!result.ok) throw new Error(result.error);
   remember(userId, result.value);
   return result.value;
 }

@@ -6,10 +6,7 @@ use betabook_db::{
         forget_push_endpoint, friend_request_push_targets, mark_read, push_summary,
         save_push_subscription, send_push_targets, unread_count, update_push_choices,
     },
-    social::{
-        NotificationPreferences, friend_request_email_address, get_account_user,
-        update_notification_preferences,
-    },
+    social::{friend_request_email_address, get_account_user, update_notification_email},
     sqlite::SqliteDb,
 };
 
@@ -49,7 +46,6 @@ fn devices_follow_their_latest_account_and_only_owners_unsubscribe() -> Result<(
     let db = migrated_db();
     run_async(async {
         fixture(&db).await?;
-        update_notification_preferences(&db, "quiet", prefs(true, true, false), 2).await?;
         let phone = device("https://push.example/phone");
         save_push_subscription(&db, "friend", &phone, Some((true, true))).await?;
         save_push_subscription(
@@ -115,7 +111,6 @@ fn send_pushes_follow_the_recipient_push_setting() -> Result<(), DbError> {
         save_push_subscription(&db, "friend", &phone, Some((true, true))).await?;
         save_push_subscription(&db, "quiet", &laptop, None).await?;
         for other in ["pending", "stranger"] {
-            update_notification_preferences(&db, other, prefs(true, true, true), 2).await?;
             save_push_subscription(
                 &db,
                 other,
@@ -185,18 +180,6 @@ fn summarizes_the_day_by_its_latest_send() -> Result<(), DbError> {
     })
 }
 
-fn prefs(
-    friend_request_emails: bool,
-    friend_request_push: bool,
-    friend_send_push: bool,
-) -> NotificationPreferences {
-    NotificationPreferences {
-        friend_request_emails,
-        friend_request_push,
-        friend_send_push,
-    }
-}
-
 const DAY: &str = "2026-03-01";
 const TODAY: &str = "2026-03-02";
 
@@ -227,7 +210,6 @@ async fn fixture(db: &SqliteDb) -> Result<(), DbError> {
         &[],
     )
     .await?;
-    update_notification_preferences(db, "friend", prefs(true, true, true), 1).await?;
     send(db, 1, DAY).await
 }
 
@@ -346,7 +328,7 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
                 .as_deref(),
             Some("friend@example.test")
         );
-        update_notification_preferences(&db, "friend", prefs(false, false, false), 2).await?;
+        update_notification_email(&db, "friend", false, 2).await?;
         assert_eq!(friend_request_email_address(&db, "friend").await?, None);
         let account = get_account_user(&db, "friend")
             .await?

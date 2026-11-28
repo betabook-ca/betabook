@@ -16,6 +16,7 @@ import {
 
 export type PushDeviceState =
   | "checking"
+  | "checkFailed"
   | "off"
   | "on"
   | "blocked"
@@ -44,10 +45,14 @@ export function usePushDevice(publicKey: string | null) {
     if (state !== "checking" || !userId || !publicKey) return;
     let active = true;
     async function check(owner: string, key: string) {
-      const claimed = await claimPushSubscription(owner, key).catch(() => false as const);
-      if (active) {
-        setChoices(claimed || PUSH_OFF);
-        setState(claimed ? "on" : "off");
+      try {
+        const claimed = await claimPushSubscription(owner, key);
+        if (active) {
+          setChoices(claimed || PUSH_OFF);
+          setState(claimed ? "on" : "off");
+        }
+      } catch {
+        if (active) setState("checkFailed");
       }
     }
     void check(userId, publicKey);
@@ -87,5 +92,5 @@ export function usePushDevice(publicKey: string | null) {
     return error;
   }
 
-  return { state, choices, updateChoices, enable, disable };
+  return { state, choices, updateChoices, enable, disable, retryCheck: () => setState("checking") };
 }
