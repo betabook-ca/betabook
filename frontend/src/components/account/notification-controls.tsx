@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Switch } from "@heroui/react";
-import { Check } from "lucide-react";
 import { useState, useTransition, type ReactNode } from "react";
 
 import { InlineAlert } from "@/components/ui/inline-alert";
@@ -62,15 +61,6 @@ const DEVICE_LIMITS: Partial<Record<PushDeviceState, string>> = {
   install: "To get notifications on iPhone or iPad, add Betabook to your Home Screen first.",
   unsupported: "This browser can't show notifications.",
 };
-
-function AlwaysBadged() {
-  return (
-    <td className={`py-3 align-top text-muted ${CHANNEL_CLASS}`}>
-      <Check aria-hidden className="mx-auto size-4" />
-      <span className="sr-only">Always badged in app</span>
-    </td>
-  );
-}
 
 function NotApplicable({ label }: { label: string }) {
   return (
@@ -164,9 +154,6 @@ export function NotificationControls({
               <span className="sr-only">Notification</span>
             </th>
             <th scope="col" className={`pb-1 font-medium ${CHANNEL_CLASS}`}>
-              In app
-            </th>
-            <th scope="col" className={`pb-1 font-medium ${CHANNEL_CLASS}`}>
               Email
             </th>
             {hasPush && (
@@ -182,7 +169,6 @@ export function NotificationControls({
               title="Friend requests"
               description="When someone asks to be your friend."
             />
-            <AlwaysBadged />
             <td className={`py-3 align-top ${CHANNEL_CLASS}`}>
               <ChannelSwitch
                 label="Email me about friend requests"
@@ -195,7 +181,6 @@ export function NotificationControls({
           </tr>
           <tr>
             <EventHeader title="Friends' sends" description="When a friend logs a new send." />
-            <AlwaysBadged />
             <NotApplicable label="No email" />
             {hasPush && pushSwitch("friendSendPush", "Push me when friends send")}
           </tr>

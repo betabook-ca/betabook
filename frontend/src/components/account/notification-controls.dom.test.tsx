@@ -152,9 +152,13 @@ it("hides the Push column where push isn't configured", () => {
   expect(claim).not.toHaveBeenCalled();
 });
 
-it("always badges friend requests and friends' sends in app, with no switch", () => {
+it("lists only the email and push channels, since in-app badges have no setting", () => {
   renderControls();
-  expect(screen.getAllByText("Always badged in app")).toHaveLength(2);
+  expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+    "Notification",
+    "Email",
+    "Push",
+  ]);
   expect(
     screen.getAllByRole("switch").map((control) => control.getAttribute("aria-label")),
   ).toEqual([

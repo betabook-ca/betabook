@@ -52,7 +52,7 @@ Web push delivers the same news to devices in `push_subscriptions` (migration 00
 
 ## Notification settings
 
-Account › Notifications holds what a climber receives as an In app | Email | Push grid, saved together by `setNotificationPreferences`. Email defaults to on and push settings to off (migration 0060), because turning a Push switch on is how a climber turns push on for a device. The In app column shows both badges as always on, with no switch:
+Account › Notifications holds what a climber receives as an Email | Push grid, saved together by `setNotificationPreferences`. Email defaults to on and push settings to off (migration 0060), because turning a Push switch on is how a climber turns push on for a device.:
 
 - **Email me about friend requests** (`user.email_friend_requests`). `friend_request_email_address` returns an address only while it is on. Both senders check it: a direct request and the request a share link's owner gets from a new account. Each email links to `/account#notifications`.
 - **Push me about friend requests** (`user.push_friend_requests`, migrations 0059 and 0060). The same two senders call `push::friend_request`, which runs in `waitUntil`. `friend_request_push_targets` returns devices only while this is on. The push opens Friends › Requests, and its `friend-request:{requester}` tag keeps repeat requests from stacking.
