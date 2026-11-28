@@ -11,6 +11,11 @@ const alerts = vi.hoisted(() => ({
   count: 2 as number | null,
   refresh: vi.fn<() => Promise<void>>(async () => {}),
 }));
+const router = vi.hoisted(() => ({
+  refresh: vi.fn<() => void>(),
+  push: vi.fn<(href: string) => void>(),
+  replace: vi.fn<(href: string) => void>(),
+}));
 
 vi.mock("@/spa/lib/fetch-json", () => ({ fetchJson: vi.fn<typeof fetchJson>() }));
 vi.mock("@/spa/lib/actions-client", () => ({
@@ -18,6 +23,10 @@ vi.mock("@/spa/lib/actions-client", () => ({
     ok: true,
     value: undefined,
   })),
+}));
+vi.mock("@/spa/lib/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/spa/lib/navigation")>()),
+  useRouter: () => router,
 }));
 vi.mock("@/components/feed/send-alerts-provider", () => ({ useSendAlerts: () => alerts }));
 vi.mock("@/hooks/use-client-session", () => ({
@@ -27,6 +36,7 @@ vi.mock("@/hooks/use-client-session", () => ({
 beforeEach(() => {
   vi.mocked(markNotificationsRead).mockClear();
   alerts.refresh.mockClear();
+  router.refresh.mockClear();
   vi.mocked(fetchJson).mockReset();
   vi.mocked(fetchJson).mockResolvedValue({
     view: "all",
@@ -35,24 +45,34 @@ beforeEach(() => {
   });
 });
 
-function renderFeed() {
-  render(
-    <MemoryRouter initialEntries={["/feed"]}>
-      <FeedRoute viewerId="owner" />
-    </MemoryRouter>,
-  );
-}
+const feed = () => (
+  <MemoryRouter initialEntries={["/feed"]}>
+    <FeedRoute viewerId="owner" />
+  </MemoryRouter>
+);
 
 it("dismisses unread send alerts once the feed loads", async () => {
   alerts.count = 2;
-  renderFeed();
+  render(feed());
   await waitFor(() => expect(alerts.refresh).toHaveBeenCalledOnce());
   expect(markNotificationsRead).toHaveBeenCalledOnce();
 });
 
 it("writes nothing when no alert is unread", async () => {
   alerts.count = 0;
-  renderFeed();
+  render(feed());
   await screen.findByText("No activity to show yet.");
+  expect(markNotificationsRead).not.toHaveBeenCalled();
+});
+
+it("reloads instead of dismissing an alert that arrives after the feed loaded", async () => {
+  alerts.count = 0;
+  const { rerender } = render(feed());
+  await screen.findByText("No activity to show yet.");
+
+  alerts.count = 1;
+  rerender(feed());
+
+  await waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
   expect(markNotificationsRead).not.toHaveBeenCalled();
 });

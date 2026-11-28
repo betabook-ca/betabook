@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { useSendAlertCount } from "@/components/feed/send-alerts-provider";
-import { FriendRequestBadge } from "@/components/friends/friend-request-badge";
+import { FriendRequestBadge, friendSendsCount } from "@/components/friends/friend-request-badge";
 import { useFriendRequestCount } from "@/components/friends/friend-requests-provider";
 import { SectionNavigation } from "@/components/ui/section-navigation";
 import { PageTitle } from "@/components/ui/typography";
@@ -27,7 +27,9 @@ export function WorkspaceShell({
   const badges: Record<string, ReactNode> =
     area === "community"
       ? {
-          "/feed": sendCount > 0 && <FriendRequestBadge count={sendCount} noun="new send" />,
+          "/feed": sendCount > 0 && (
+            <FriendRequestBadge count={sendCount} label={friendSendsCount} />
+          ),
           "/friends": requestCount > 0 && <FriendRequestBadge count={requestCount} />,
         }
       : {};

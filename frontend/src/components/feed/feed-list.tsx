@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useTransition, type ReactNode } from "react";
 
 import { NavigationPendingRegion } from "@/components/app-shell/navigation-pending";
 import { FeedTimeline } from "@/components/feed/feed-timeline";
@@ -19,12 +19,21 @@ import { signInUrl } from "@/lib/sign-in-redirect";
 import { fetchApi } from "@/spa/lib/api";
 import { useRouter } from "@/spa/lib/navigation";
 
-type FeedResultProps = { initialPage: FeedPage; view: FeedView; hasFriends: boolean };
+type FeedResultProps = {
+  initialPage: FeedPage;
+  view: FeedView;
+  hasFriends: boolean;
+  focusDate?: string | null;
+};
+
+/** Pages loaded while looking for a linked date; alerts reach back only a week. */
+const MAX_FOCUS_PAGES = 5;
 
 export function FeedList({
   initialPage,
   view,
   hasFriends,
+  focusDate = null,
   viewerId,
   toolbar,
   pending = false,
@@ -77,7 +86,13 @@ export function FeedList({
           </InlineAlert>
         )}
         {initialPage ? (
-          <FeedResults key={view} initialPage={initialPage} view={view} hasFriends={hasFriends} />
+          <FeedResults
+            key={view}
+            initialPage={initialPage}
+            view={view}
+            hasFriends={hasFriends}
+            focusDate={focusDate}
+          />
         ) : error ? null : (
           <div
             role="status"
@@ -93,7 +108,7 @@ export function FeedList({
   );
 }
 
-function FeedResults({ initialPage, view, hasFriends }: FeedResultProps) {
+function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedResultProps) {
   const { items, hasMore, loadingMore, loadMoreFailed, loadMore } = usePagedList<FeedDay, null>({
     initialItems: initialPage.days,
     initialHasMore: initialPage.hasMore,
@@ -116,6 +131,15 @@ function FeedResults({ initialPage, view, hasFriends }: FeedResultProps) {
       return { items: page.days, hasMore: page.hasMore, meta: null };
     },
   });
+  const focusPages = useRef(0);
+  const oldest = items.at(-1)?.date;
+  const needsOlder = focusDate !== null && oldest !== undefined && oldest > focusDate;
+  useEffect(() => {
+    if (!needsOlder || !hasMore || loadingMore || loadMoreFailed) return;
+    if (focusPages.current >= MAX_FOCUS_PAGES) return;
+    focusPages.current += 1;
+    void loadMore();
+  }, [needsOlder, hasMore, loadingMore, loadMoreFailed, loadMore]);
   return (
     <>
       {" "}
@@ -132,7 +156,7 @@ function FeedResults({ initialPage, view, hasFriends }: FeedResultProps) {
         />
       ) : (
         <>
-          <FeedTimeline days={items} view={view} />
+          <FeedTimeline days={items} view={view} focusDate={focusDate} />
           {hasMore ? (
             <LoadMoreButton onPress={loadMore} loading={loadingMore} failed={loadMoreFailed} />
           ) : (

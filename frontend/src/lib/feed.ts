@@ -11,3 +11,8 @@ export function feedDayHref(
 export function parseFeedView(value: unknown): FeedView {
   return value === "sends" ? "sends" : "all";
 }
+
+/** The `?date=` a send alert links to, or null when it isn't an ISO date. */
+export function parseFeedDate(value: string | null): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}

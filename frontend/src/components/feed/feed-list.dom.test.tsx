@@ -124,3 +124,31 @@ it("removes the old viewer's feed when the signed-in account changes", async () 
   await waitFor(() => expect(screen.queryByText("Alex's note")).not.toBeInTheDocument());
   expect(screen.getByText("Your account changed. Refresh to see your feed.")).toBeVisible();
 });
+
+it("loads older pages until a linked date is on screen, then scrolls to it", async () => {
+  const scrollIntoView = vi.fn<(options?: ScrollIntoViewOptions) => void>();
+  Element.prototype.scrollIntoView = scrollIntoView;
+  const older = {
+    ...day,
+    date: "2026-08-28",
+    activities: [{ ...day.activities[0], id: 4, body: "Linked note" }],
+  };
+  boundary.fetch
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ days: [friend], hasMore: true }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ days: [older], hasMore: true }) });
+  render(
+    <FeedList
+      initialPage={firstPage}
+      view="all"
+      hasFriends
+      viewerId="viewer"
+      focusDate="2026-08-28"
+    />,
+  );
+  expect(await screen.findByText("Linked note")).toBeVisible();
+  const section = screen.getByText("Linked note").closest("section");
+  expect(section).toHaveAttribute("aria-current", "date");
+  await waitFor(() => expect(section).toHaveFocus());
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+  expect(boundary.fetch).toHaveBeenCalledTimes(2);
+});

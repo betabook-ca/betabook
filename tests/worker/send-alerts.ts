@@ -63,10 +63,37 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
     return (await apiJson(response, "/api/notifications")).count;
   };
 
+  const imported = await postAction(
+    server,
+    climber,
+    "importSends",
+    [
+      {
+        climbId: await climb("Imported problem"),
+        ascentStyle: "flash",
+        dateSent: isoDay(-1),
+        comment: null,
+        gradeFeel: "solid",
+        gradeText: null,
+        rating: null,
+      },
+    ],
+    { gradeScale: "native", onConflict: "skip", batchId: "alerts-import" },
+  );
+  assert.equal(imported.ok && imported.value.imported, 1);
   assert.deepEqual(await send(await climb("Old problem"), isoDay(-30)), { ok: true });
   assert.deepEqual(await send(await climb("Fresh problem"), today), { ok: true });
   await waitForUnread();
   assert.equal(await unreadCount(), 1);
+  assert.deepEqual(
+    (
+      await db
+        .prepare("SELECT day FROM send_alerts WHERE recipient_id='alerts-friend'")
+        .all<{ day: string }>()
+    ).results.map((row) => row.day),
+    [today],
+    "imports and back-dated sends alert no one",
+  );
   assert.equal(await unreadCount(climber), 0);
 
   assert.deepEqual(await postAction(server, friend, "markNotificationsRead"), { ok: true });

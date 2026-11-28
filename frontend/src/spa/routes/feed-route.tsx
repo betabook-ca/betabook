@@ -1,11 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSearchParams } from "react-router";
 
 import { CurrentPageAuthCallout } from "@/components/auth/current-page-auth-callout";
 import { FeedActivityNav } from "@/components/feed/feed-activity-nav";
 import { FeedList } from "@/components/feed/feed-list";
 import { useSendAlerts } from "@/components/feed/send-alerts-provider";
-import { parseFeedView } from "@/lib/feed";
+import { parseFeedDate, parseFeedView } from "@/lib/feed";
 import { markNotificationsRead } from "@/spa/lib/actions-client";
 import { fetchApi } from "@/spa/lib/api";
 import { useRouter } from "@/spa/lib/navigation";
@@ -15,6 +15,7 @@ export default function FeedRoute({ viewerId }: { viewerId: string | null }) {
   const [searchParams] = useSearchParams();
   const router = useRouter();
   const view = parseFeedView(searchParams.get("view") ?? undefined);
+  const focusDate = parseFeedDate(searchParams.get("date"));
   const { data, error, pending } = useRetainedPage({
     resource: "feed:FeedRoute",
     scope: viewerId,
@@ -27,15 +28,21 @@ export default function FeedRoute({ viewerId }: { viewerId: string | null }) {
     }),
   });
   const { userId, count, refresh } = useSendAlerts();
-  const loaded = Boolean(data);
-  const unread = Boolean(viewerId && userId === viewerId && count);
+  const known = viewerId !== null && userId === viewerId ? count : null;
+  const checked = useRef<unknown>(null);
   useEffect(() => {
-    if (!loaded || !unread) return;
+    if (!data || known === null) return;
+    if (checked.current === data) {
+      if (known > 0) router.refresh();
+      return;
+    }
+    checked.current = data;
+    if (known === 0) return;
     void markNotificationsRead().then(
       () => refresh(),
       () => {},
     );
-  }, [loaded, unread, refresh]);
+  }, [data, known, refresh, router]);
   if (!viewerId) return <CurrentPageAuthCallout />;
   return (
     <FeedList
@@ -46,6 +53,7 @@ export default function FeedRoute({ viewerId }: { viewerId: string | null }) {
       error={Boolean(error)}
       onRetry={router.refresh}
       hasFriends={data?.hasFriends ?? false}
+      focusDate={focusDate}
       toolbar={<FeedActivityNav view={view} />}
     />
   );
