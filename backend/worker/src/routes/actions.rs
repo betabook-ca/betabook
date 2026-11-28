@@ -24,11 +24,11 @@ use betabook_db::sends::{
     update_send_with_journal,
 };
 use betabook_db::social::{
-    FriendshipEndOp, NotificationPreferences, VisibilityColumn, accept_friend_request,
-    dismiss_feature_announcement, end_friendship_relationship, friend_request_email_address,
-    get_friendship_status, get_user_profile, replace_user_image, reset_profile_share_link,
-    update_notification_preferences, update_user_display_name, update_user_grade_preferences,
-    update_user_private, update_user_visibility, upsert_product_tour_status,
+    FriendshipEndOp, VisibilityColumn, accept_friend_request, dismiss_feature_announcement,
+    end_friendship_relationship, friend_request_email_address, get_friendship_status,
+    get_user_profile, replace_user_image, reset_profile_share_link, update_user_display_name,
+    update_user_grade_preferences, update_user_private, update_user_visibility,
+    upsert_product_tour_status,
 };
 use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_problem};
 use betabook_domain::grades::{ClimbType, native_grade_array};
@@ -1132,25 +1132,46 @@ pub async fn dispatch_action(
             };
             let obj = call.args.first().and_then(Value::as_object);
             let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
-            let (Some(friend_request_emails), Some(friend_request_push), Some(friend_send_push)) = (
-                flag("friendRequestEmails"),
-                flag("friendRequestPush"),
-                flag("friendSendPush"),
-            ) else {
+            if let Some(endpoint) = obj.and_then(|o| o.get("endpoint")).and_then(Value::as_str) {
+                if obj.is_some_and(|o| o.contains_key("friendRequestEmails")) {
+                    return Ok(action_err("Reload the page and try again."));
+                }
+                let (Some(requests), Some(sends)) =
+                    (flag("friendRequestPush"), flag("friendSendPush"))
+                else {
+                    return Ok(action_err("Reload the page and try again."));
+                };
+                if !send_alerts::update_push_choices(
+                    state.db(),
+                    &session.user.id,
+                    endpoint,
+                    requests,
+                    sends,
+                )
+                .await?
+                {
+                    return Ok(action_err(
+                        "Turn on push notifications on this device first.",
+                    ));
+                }
+            } else if let Some(email) = flag("friendRequestEmails") {
+                if obj.is_some_and(|o| {
+                    o.contains_key("endpoint")
+                        || o.contains_key("friendRequestPush")
+                        || o.contains_key("friendSendPush")
+                }) {
+                    return Ok(action_err("Reload the page and try again."));
+                }
+                betabook_db::social::update_notification_email(
+                    state.db(),
+                    &session.user.id,
+                    email,
+                    state.now_ms(),
+                )
+                .await?;
+            } else {
                 return Ok(action_err("Reload the page and try again."));
-            };
-            let preferences = NotificationPreferences {
-                friend_request_emails,
-                friend_request_push,
-                friend_send_push,
-            };
-            update_notification_preferences(
-                state.db(),
-                &session.user.id,
-                preferences,
-                state.now_ms(),
-            )
-            .await?;
+            }
             Ok(action_ok())
         }
         Action::SavePushSubscription => {
@@ -1179,8 +1200,22 @@ pub async fn dispatch_action(
                 p256dh,
                 auth,
             };
-            send_alerts::save_push_subscription(state.db(), &session.user.id, &target).await?;
-            Ok(action_ok())
+            let choices = match obj.and_then(|o| o.get("choices")) {
+                None => None,
+                Some(value) => match (
+                    value["friendRequestPush"].as_bool(),
+                    value["friendSendPush"].as_bool(),
+                ) {
+                    (Some(requests), Some(sends)) => Some((requests, sends)),
+                    _ => return Ok(action_err("Reload the page and try again.")),
+                },
+            };
+            let (requests, sends) =
+                send_alerts::save_push_subscription(state.db(), &session.user.id, &target, choices)
+                    .await?;
+            Ok(action_value(
+                json!({"friendRequestPush": requests, "friendSendPush": sends}),
+            ))
         }
         Action::DeletePushSubscription => {
             let session = match require_member_session(&state, &headers).await {

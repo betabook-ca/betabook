@@ -120,20 +120,44 @@ pub async fn save_push_subscription<D: DbExecutor>(
     db: &D,
     user_id: &str,
     target: &PushTarget,
-) -> Result<(), DbError> {
-    db.execute(
-        "INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth) VALUES (?, ?, ?, ?)
+    choices: Option<(bool, bool)>,
+) -> Result<(bool, bool), DbError> {
+    let (requests, sends) = choices.unwrap_or_default();
+    let row = db.query_one(
+        "INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, push_friend_requests, push_friend_sends)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id,
-           p256dh = excluded.p256dh, auth = excluded.auth, created_at = excluded.created_at",
+           p256dh = excluded.p256dh, auth = excluded.auth,
+           push_friend_requests = CASE WHEN ? OR user_id != excluded.user_id THEN excluded.push_friend_requests ELSE push_friend_requests END,
+           push_friend_sends = CASE WHEN ? OR user_id != excluded.user_id THEN excluded.push_friend_sends ELSE push_friend_sends END
+         RETURNING push_friend_requests, push_friend_sends",
         &[
             DbParam::Text(target.endpoint.clone()),
             DbParam::Text(user_id.to_owned()),
             DbParam::Text(target.p256dh.clone()),
             DbParam::Text(target.auth.clone()),
+            DbParam::Int(i64::from(requests)),
+            DbParam::Int(i64::from(sends)),
+            DbParam::Int(i64::from(choices.is_some())),
+            DbParam::Int(i64::from(choices.is_some())),
         ],
-    )
-    .await?;
-    Ok(())
+    ).await?.ok_or_else(|| DbError::Query("Missing push subscription".into()))?;
+    Ok((
+        row.get_bool("push_friend_requests")?,
+        row.get_bool("push_friend_sends")?,
+    ))
+}
+
+pub async fn update_push_choices<D: DbExecutor>(
+    db: &D,
+    user: &str,
+    endpoint: &str,
+    requests: bool,
+    sends: bool,
+) -> Result<bool, DbError> {
+    Ok(db.query_one("UPDATE push_subscriptions SET push_friend_requests = ?, push_friend_sends = ? WHERE user_id = ? AND endpoint = ? RETURNING endpoint", &[
+        DbParam::Int(i64::from(requests)), DbParam::Int(i64::from(sends)), DbParam::Text(user.to_owned()), DbParam::Text(endpoint.to_owned()),
+    ]).await?.is_some())
 }
 
 pub async fn delete_push_subscription<D: DbExecutor>(
@@ -169,8 +193,7 @@ pub async fn friend_request_push_targets<D: DbExecutor>(
 ) -> Result<Vec<PushTarget>, DbError> {
     db.query_all(
         "SELECT p.endpoint, p.p256dh, p.auth FROM push_subscriptions p
-         JOIN user u ON u.id = p.user_id
-         WHERE p.user_id = ? AND u.push_friend_requests = 1 ORDER BY p.endpoint",
+         WHERE p.user_id = ? AND p.push_friend_requests = 1 ORDER BY p.endpoint",
         &[DbParam::Text(recipient_id.to_owned())],
     )
     .await?
@@ -199,7 +222,7 @@ pub async fn send_push_targets<D: DbExecutor>(
              JOIN user recipient ON recipient.id = f.id
              JOIN push_subscriptions p ON p.user_id = recipient.id
              JOIN user actor ON actor.id = ?
-             WHERE recipient.push_friend_sends = 1 AND {allowed}
+             WHERE p.push_friend_sends = 1 AND {allowed}
              ORDER BY p.endpoint"
         ),
         &params,

@@ -44,7 +44,7 @@ const COLUMN_FIELDS: { key: FieldKey; label: string; hint: string }[] = [
   },
   { key: "rating", label: "Rating", hint: "1 to 5 stars." },
   { key: "comment", label: "Comment", hint: "Notes on the send." },
-  { key: "climbType", label: "Climb type", hint: "Only used to tell same-named climbs apart." },
+  { key: "climbType", label: "Climb type", hint: "Helps match climbs that have the same name." },
   {
     key: "grade",
     label: "Posted grade",

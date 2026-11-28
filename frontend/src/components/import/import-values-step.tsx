@@ -89,7 +89,7 @@ export function ImportValuesStep({
 
       <ValueMappingSection
         title="Climb type"
-        description="Only used to tell same-named climbs apart."
+        description="Helps match climbs that have the same name."
         values={climbTypeValues}
         mapping={values.climbTypeMapping}
         onChange={set("climbTypeMapping")}

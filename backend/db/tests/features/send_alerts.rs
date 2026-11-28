@@ -4,12 +4,9 @@ use betabook_db::{
     send_alerts::{
         PushSummary, PushTarget, alerts_for_day, delete_push_subscription, fan_out,
         forget_push_endpoint, friend_request_push_targets, mark_read, push_summary,
-        save_push_subscription, send_push_targets, unread_count,
+        save_push_subscription, send_push_targets, unread_count, update_push_choices,
     },
-    social::{
-        NotificationPreferences, friend_request_email_address, get_account_user,
-        update_notification_preferences,
-    },
+    social::{friend_request_email_address, get_account_user, update_notification_email},
     sqlite::SqliteDb,
 };
 
@@ -33,7 +30,8 @@ fn push_starts_off_while_emails_start_on() -> Result<(), DbError> {
         assert!(!account.push_friend_sends);
         assert!(account.email_friend_requests);
 
-        save_push_subscription(&db, "stranger", &device("https://push.example/phone")).await?;
+        save_push_subscription(&db, "stranger", &device("https://push.example/phone"), None)
+            .await?;
         assert!(
             friend_request_push_targets(&db, "stranger")
                 .await?
@@ -48,16 +46,21 @@ fn devices_follow_their_latest_account_and_only_owners_unsubscribe() -> Result<(
     let db = migrated_db();
     run_async(async {
         fixture(&db).await?;
-        update_notification_preferences(&db, "quiet", prefs(true, true, false), 2).await?;
         let phone = device("https://push.example/phone");
-        save_push_subscription(&db, "friend", &phone).await?;
-        save_push_subscription(&db, "quiet", &device("https://push.example/laptop")).await?;
+        save_push_subscription(&db, "friend", &phone, Some((true, true))).await?;
+        save_push_subscription(
+            &db,
+            "quiet",
+            &device("https://push.example/laptop"),
+            Some((true, false)),
+        )
+        .await?;
         assert_eq!(
             friend_request_push_targets(&db, "friend").await?,
             std::slice::from_ref(&phone)
         );
 
-        save_push_subscription(&db, "quiet", &phone).await?;
+        save_push_subscription(&db, "quiet", &phone, Some((true, true))).await?;
         assert!(friend_request_push_targets(&db, "friend").await?.is_empty());
         delete_push_subscription(&db, "friend", &phone.endpoint).await?;
         assert_eq!(friend_request_push_targets(&db, "quiet").await?.len(), 2);
@@ -66,7 +69,7 @@ fn devices_follow_their_latest_account_and_only_owners_unsubscribe() -> Result<(
         assert!(friend_request_push_targets(&db, "quiet").await?.is_empty());
 
         assert!(
-            save_push_subscription(&db, "friend", &device("http://push.example/plain"))
+            save_push_subscription(&db, "friend", &device("http://push.example/plain"), None)
                 .await
                 .is_err()
         );
@@ -80,20 +83,19 @@ fn friend_request_pushes_follow_the_recipient_setting() -> Result<(), DbError> {
     run_async(async {
         fixture(&db).await?;
         let phone = device("https://push.example/phone");
-        save_push_subscription(&db, "friend", &phone).await?;
+        save_push_subscription(&db, "friend", &phone, Some((true, true))).await?;
         assert_eq!(
             friend_request_push_targets(&db, "friend").await?,
             std::slice::from_ref(&phone)
         );
         assert!(friend_request_push_targets(&db, "quiet").await?.is_empty());
 
-        update_notification_preferences(&db, "friend", prefs(true, false, true), 2).await?;
+        assert!(update_push_choices(&db, "friend", &phone.endpoint, false, true).await?);
         assert!(friend_request_push_targets(&db, "friend").await?.is_empty());
         assert_eq!(send_push_targets(&db, "climber", DAY).await?.len(), 1);
         let account = get_account_user(&db, "friend")
             .await?
             .ok_or(DbError::Query("missing account".into()))?;
-        assert!(!account.push_friend_requests);
         assert!(account.email_friend_requests);
         Ok(())
     })
@@ -106,14 +108,14 @@ fn send_pushes_follow_the_recipient_push_setting() -> Result<(), DbError> {
         fixture(&db).await?;
         let phone = device("https://push.example/phone");
         let laptop = device("https://push.example/laptop");
-        save_push_subscription(&db, "friend", &phone).await?;
-        save_push_subscription(&db, "quiet", &laptop).await?;
+        save_push_subscription(&db, "friend", &phone, Some((true, true))).await?;
+        save_push_subscription(&db, "quiet", &laptop, None).await?;
         for other in ["pending", "stranger"] {
-            update_notification_preferences(&db, other, prefs(true, true, true), 2).await?;
             save_push_subscription(
                 &db,
                 other,
                 &device(&format!("https://push.example/{other}")),
+                Some((true, true)),
             )
             .await?;
         }
@@ -122,8 +124,8 @@ fn send_pushes_follow_the_recipient_push_setting() -> Result<(), DbError> {
             std::slice::from_ref(&phone)
         );
 
-        update_notification_preferences(&db, "friend", prefs(true, false, false), 3).await?;
-        update_notification_preferences(&db, "quiet", prefs(true, false, true), 3).await?;
+        update_push_choices(&db, "friend", &phone.endpoint, false, false).await?;
+        update_push_choices(&db, "quiet", &laptop.endpoint, false, true).await?;
         assert_eq!(
             send_push_targets(&db, "climber", DAY).await?,
             std::slice::from_ref(&laptop)
@@ -133,6 +135,29 @@ fn send_pushes_follow_the_recipient_push_setting() -> Result<(), DbError> {
         db.execute("UPDATE user SET is_private=1 WHERE id='climber'", &[])
             .await?;
         assert!(send_push_targets(&db, "climber", DAY).await?.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn two_devices_receive_independent_event_types() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let phone = device("https://push.example/phone");
+        let laptop = device("https://push.example/laptop");
+        save_push_subscription(&db, "friend", &phone, Some((true, false))).await?;
+        save_push_subscription(&db, "friend", &laptop, Some((false, true))).await?;
+        assert!(!update_push_choices(&db, "quiet", &phone.endpoint, false, false).await?);
+        assert_eq!(
+            save_push_subscription(&db, "friend", &phone, None).await?,
+            (true, false)
+        );
+        assert_eq!(
+            friend_request_push_targets(&db, "friend").await?,
+            vec![phone]
+        );
+        assert_eq!(send_push_targets(&db, "climber", DAY).await?, vec![laptop]);
         Ok(())
     })
 }
@@ -153,18 +178,6 @@ fn summarizes_the_day_by_its_latest_send() -> Result<(), DbError> {
         assert_eq!(push_summary(&db, "climber", TODAY).await?, None);
         Ok(())
     })
-}
-
-fn prefs(
-    friend_request_emails: bool,
-    friend_request_push: bool,
-    friend_send_push: bool,
-) -> NotificationPreferences {
-    NotificationPreferences {
-        friend_request_emails,
-        friend_request_push,
-        friend_send_push,
-    }
 }
 
 const DAY: &str = "2026-03-01";
@@ -197,7 +210,6 @@ async fn fixture(db: &SqliteDb) -> Result<(), DbError> {
         &[],
     )
     .await?;
-    update_notification_preferences(db, "friend", prefs(true, true, true), 1).await?;
     send(db, 1, DAY).await
 }
 
@@ -316,7 +328,7 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
                 .as_deref(),
             Some("friend@example.test")
         );
-        update_notification_preferences(&db, "friend", prefs(false, false, false), 2).await?;
+        update_notification_email(&db, "friend", false, 2).await?;
         assert_eq!(friend_request_email_address(&db, "friend").await?, None);
         let account = get_account_user(&db, "friend")
             .await?

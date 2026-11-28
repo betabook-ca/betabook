@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { claimPushSubscription, enablePush, pushSupport, releaseForeignPush } from "@/lib/push";
-import { savePushSubscription } from "@/spa/lib/actions-client";
+import {
+  claimPushSubscription,
+  disablePush,
+  enablePush,
+  saveDeviceChoices,
+  pushSupport,
+  releaseForeignPush,
+} from "@/lib/push";
+import { savePushSubscription, setNotificationPreferences } from "@/spa/lib/actions-client";
 
 vi.mock("@/spa/lib/actions-client", () => ({
+  setNotificationPreferences: vi.fn<typeof setNotificationPreferences>(),
   savePushSubscription: vi.fn<() => Promise<unknown>>(),
   deletePushSubscription: vi.fn<() => Promise<unknown>>(),
 }));
@@ -82,10 +90,16 @@ function browserWith(subscription: { key: number[] } | null) {
 }
 
 it("re-saves this browser's subscription for the account that turned it on", async () => {
-  vi.mocked(savePushSubscription).mockResolvedValue({ ok: true, value: undefined });
+  vi.mocked(savePushSubscription).mockResolvedValue({
+    ok: true,
+    value: { friendRequestPush: true, friendSendPush: false },
+  });
   const unsubscribe = browserWith({ key: [4, 1, 2] });
   localStorage.setItem("betabook.push-owner", "climber");
-  expect(await claimPushSubscription("climber", KEY)).toBe(true);
+  expect(await claimPushSubscription("climber", KEY)).toEqual({
+    friendRequestPush: true,
+    friendSendPush: false,
+  });
   expect(savePushSubscription).toHaveBeenCalledOnce();
   expect(unsubscribe).not.toHaveBeenCalled();
 });
@@ -112,4 +126,59 @@ it("keeps the signed-in account's own subscription", async () => {
   localStorage.setItem("betabook.push-owner", "climber");
   await releaseForeignPush("climber");
   expect(unsubscribe).not.toHaveBeenCalled();
+});
+
+it("restores this account's choices on a replacement endpoint after disabling push", async () => {
+  browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  const choices = { friendRequestPush: false, friendSendPush: true };
+  vi.mocked(savePushSubscription).mockResolvedValue({ ok: true, value: choices });
+  await claimPushSubscription("climber", KEY);
+  await disablePush();
+  const endpoint = "https://fcm.googleapis.com/fcm/send/replacement";
+  const pushManager = {
+    getSubscription: async () => null,
+    subscribe: async () => ({
+      toJSON: () => ({ endpoint, keys: { p256dh: "key", auth: "auth" } }),
+    }),
+  };
+  vi.stubGlobal("navigator", { serviceWorker: { register: async () => ({ pushManager }) } });
+  vi.stubGlobal("Notification", { requestPermission: async () => "granted" });
+  expect(await enablePush("climber", KEY)).toEqual({ ok: true, choices });
+  expect(savePushSubscription).toHaveBeenLastCalledWith({
+    endpoint,
+    p256dh: "key",
+    auth: "auth",
+    choices,
+  });
+  await enablePush("another-climber", KEY);
+  expect(savePushSubscription).toHaveBeenLastCalledWith({
+    endpoint,
+    p256dh: "key",
+    auth: "auth",
+    choices: { friendRequestPush: false, friendSendPush: false },
+  });
+});
+
+it("keeps a successful device save when the browser cache is full", async () => {
+  browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  vi.mocked(setNotificationPreferences).mockResolvedValue({ ok: true, value: undefined });
+  const cache = vi.spyOn(localStorage, "setItem").mockImplementationOnce(() => {
+    throw new Error("Quota exceeded");
+  });
+  try {
+    expect(
+      await saveDeviceChoices("climber", { friendRequestPush: true, friendSendPush: false }),
+    ).toBeNull();
+  } finally {
+    cache.mockRestore();
+  }
+});
+
+it("reports an error when the server cannot confirm an existing subscription", async () => {
+  browserWith({ key: [4, 1, 2] });
+  localStorage.setItem("betabook.push-owner", "climber");
+  vi.mocked(savePushSubscription).mockResolvedValue({ ok: false, error: "Offline" });
+  await expect(claimPushSubscription("climber", KEY)).rejects.toThrow("Offline");
 });

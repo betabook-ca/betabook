@@ -123,20 +123,29 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
       friendRequestPush: true,
       friendSendPush: true,
     }),
+    { ok: false, error: "Reload the page and try again." },
+  );
+  assert.deepEqual(await notifications(), {
+    friendRequestEmails: true,
+    friendRequestPush: false,
+    friendSendPush: false,
+  });
+  assert.deepEqual(
+    await postAction(server, friend, "setNotificationPreferences", { friendRequestEmails: false }),
     { ok: true },
   );
   assert.equal(await unreadCount(), 1, "the badge has no setting");
   assert.deepEqual(await notifications(), {
     friendRequestEmails: false,
-    friendRequestPush: true,
-    friendSendPush: true,
+    friendRequestPush: false,
+    friendSendPush: false,
   });
   assert.equal(
     (
       await postAction(server, friend, "setNotificationPreferences", {
         friendRequestEmails: false,
         friendRequestPush: false,
-      } as never)
+      })
     ).ok,
     false,
   );
@@ -174,7 +183,21 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   assert.deepEqual(await devices(), []);
   assert.deepEqual(
     await postAction(server, friend, "savePushSubscription", { endpoint, ...keys }),
+    { ok: true, value: { friendRequestPush: false, friendSendPush: false } },
+  );
+  const pushChoices = { friendRequestPush: true, friendSendPush: false };
+  assert.equal(
+    (await postAction(server, climber, "setNotificationPreferences", { endpoint, ...pushChoices }))
+      .ok,
+    false,
+  );
+  assert.deepEqual(
+    await postAction(server, friend, "setNotificationPreferences", { endpoint, ...pushChoices }),
     { ok: true },
+  );
+  assert.deepEqual(
+    await postAction(server, friend, "savePushSubscription", { endpoint, ...keys }),
+    { ok: true, value: pushChoices },
   );
   assert.deepEqual(await devices(), ["alerts-friend"]);
   assert.deepEqual(await postAction(server, climber, "deletePushSubscription", endpoint), {

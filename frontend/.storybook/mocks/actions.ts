@@ -32,6 +32,12 @@ export const removeProfilePhoto = fn<typeof Actions.removeProfilePhoto>(async ()
   ok: true,
   value: undefined,
 }));
+export const setNotificationPreferences = fn<typeof Actions.setNotificationPreferences>(
+  async () => ({
+    ok: true,
+    value: undefined,
+  }),
+);
 export const setGradePreferences = fn<typeof Actions.setGradePreferences>(async () => ({
   ok: true,
   value: undefined,

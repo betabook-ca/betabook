@@ -10479,6 +10479,21 @@
                           "auth": {
                             "type": "string"
                           },
+                          "choices": {
+                            "properties": {
+                              "friendRequestPush": {
+                                "type": "boolean"
+                              },
+                              "friendSendPush": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "friendRequestPush",
+                              "friendSendPush"
+                            ],
+                            "type": "object"
+                          },
                           "endpoint": {
                             "type": "string"
                           },
@@ -10518,10 +10533,26 @@
                         "ok": {
                           "const": true,
                           "type": "boolean"
+                        },
+                        "value": {
+                          "properties": {
+                            "friendRequestPush": {
+                              "type": "boolean"
+                            },
+                            "friendSendPush": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "friendRequestPush",
+                            "friendSendPush"
+                          ],
+                          "type": "object"
                         }
                       },
                       "required": [
-                        "ok"
+                        "ok",
+                        "value"
                       ],
                       "type": "object"
                     },
@@ -11043,6 +11074,9 @@
                     "prefixItems": [
                       {
                         "properties": {
+                          "endpoint": {
+                            "type": "string"
+                          },
                           "friendRequestEmails": {
                             "type": "boolean"
                           },
@@ -11053,11 +11087,7 @@
                             "type": "boolean"
                           }
                         },
-                        "required": [
-                          "friendRequestEmails",
-                          "friendRequestPush",
-                          "friendSendPush"
-                        ],
+                        "required": [],
                         "title": "preferences",
                         "type": "object"
                       }

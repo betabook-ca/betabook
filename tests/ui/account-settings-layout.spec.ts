@@ -23,7 +23,7 @@ test(
   { tag: "@layout" },
   async ({ page }, info) => {
     await openStory(page, info, "components-account-settings-page--member");
-    const grid = page.locator("#notifications table");
+    const grid = page.locator("#notifications");
     const centerX = async (name: string) => {
       const header = await grid.getByRole("columnheader", { name, exact: true }).boundingBox();
       if (!header) throw new Error(`Missing ${name} column`);
@@ -31,7 +31,11 @@ test(
     };
     const columns = {
       Email: ["Email me about friend requests"],
-      Push: ["Push me about friend requests", "Push me when friends send"],
+      Push: [
+        "Enable push notifications on this device",
+        "Push me about friend requests",
+        "Push me when friends send",
+      ],
     };
     for (const [heading, switches] of Object.entries(columns)) {
       const expected = await centerX(heading);
@@ -44,5 +48,17 @@ test(
         expect(Math.abs(control.x + control.width / 2 - expected)).toBeLessThanOrEqual(1);
       }
     }
+  },
+);
+
+test(
+  "the space between the device label and switch activates push",
+  { tag: "@layout" },
+  async ({ page }, info) => {
+    await openStory(page, info, "components-account-settings-page--member");
+    const control = page.getByRole("switch", { name: "Enable push notifications on this device" });
+    const row = page.locator('label[for="device-push-switch"]').locator("..");
+    await row.click({ position: { x: 235, y: 20 } });
+    await expect(control).toBeChecked();
   },
 );
