@@ -29,10 +29,8 @@ it("confirms before clearing the photo, because the URL is gone afterwards", asy
 
   const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toHaveTextContent("Remove your profile photo?");
-  // The warning has to say it is permanent for either kind of photo: an
-  // uploaded object is deleted, and nothing re-fetches a Google URL.
-  expect(dialog).toHaveTextContent(/an uploaded photo is deleted/i);
-  expect(dialog).toHaveTextContent(/signing in with Google again won't bring that photo back/i);
+  expect(dialog).toHaveTextContent("This permanently removes your profile photo.");
+  expect(dialog).toHaveTextContent("Your initials will appear instead.");
   expect(remove).not.toHaveBeenCalled();
 
   await user.click(confirm());

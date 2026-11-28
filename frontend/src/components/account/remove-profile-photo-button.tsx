@@ -41,7 +41,7 @@ export function RemoveProfilePhotoButton() {
         noun="photo"
         state={confirmState}
         title="Remove your profile photo?"
-        description="Your initials will show instead. This can't be undone — an uploaded photo is deleted, and signing in with Google again won't bring that photo back."
+        description="This permanently removes your profile photo. Your initials will appear instead."
         confirmLabel="Remove"
         onConfirm={handleConfirm}
         isPending={isPending}

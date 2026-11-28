@@ -1,7 +1,6 @@
 "use client";
 
 import { Disclosure, Label, ListBox, Select } from "@heroui/react";
-import { Fragment } from "react";
 
 import { FieldFeedback } from "@/components/ui/field-support";
 import { InlineAlert } from "@/components/ui/inline-alert";
@@ -158,16 +157,6 @@ function AudienceField<T extends string>({
   );
 }
 
-const AUDIENCE_READERS = [
-  [
-    "Everyone",
-    "Anyone, including signed-out visitors and search engines, with your name on those sends. Send commentary only.",
-  ],
-  ["Members", "Anyone signed in to Betabook."],
-  ["Friends", "Climbers you're friends with."],
-  ["Only me", "Just you."],
-] as const;
-
 export function PrivacyDetails({ defaultExpanded = false }: { defaultExpanded?: boolean }) {
   return (
     <Disclosure defaultExpanded={defaultExpanded} className="py-2">
@@ -179,63 +168,20 @@ export function PrivacyDetails({ defaultExpanded = false }: { defaultExpanded?: 
       </Disclosure.Heading>
       <Disclosure.Content>
         <Disclosure.Body style={{ padding: 0 }}>
-          <div className="flex flex-col gap-4 pt-1 pb-3 text-sm text-muted">
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
-              {AUDIENCE_READERS.map(([audience, readers]) => (
-                <Fragment key={audience}>
-                  <dt className="font-medium text-foreground">{audience}</dt>
-                  <dd>{readers}</dd>
-                </Fragment>
-              ))}
-            </dl>
-            <ul className="flex list-disc flex-col gap-1.5 ps-4">
-              <li>Signed-out visitors see your recent sends on climb pages without your name.</li>
-              <li>
-                Anyone with your profile link sees your name, photo, send stats and latest sends.
-                Going private resets the link.
-              </li>
-              <li>
-                Sharing a project makes a link to that one climb. Anyone with the link sees your
-                name, sessions, notes and send, so it overrides the audiences above for that climb
-                and changes nothing about your feed. Climbers you tagged are not named. You choose
-                when it expires, Stop sharing ends it, and going private ends every project link.
-              </li>
-              <li>
-                Your Trips setting decides who else can open your trips, with their photos and
-                sends. Photos load from Google Photos. People who can read your journal can also see
-                a trip&apos;s journal entries and tagged friends. Your friends can read trip notes,
-                regardless of your Journal and goals setting.
-              </li>
-              <li>
-                Sharing a trip makes a link to that one trip. Anyone with the link sees its notes,
-                photos, journal entries, sends and analytics, so it overrides the audiences above
-                for that trip. Climbers you tagged are not named. You choose when it expires, Stop
-                sharing ends it, and going private ends every trip link.
-              </li>
-              <li>
-                Your Lists setting decides who else can open your lists. Sharing a list makes a link
-                to that one list. Anyone with the link sees its name, description, climbs and
-                grades, and your name, even when your lists are set to Only me. Stop sharing ends
-                it, and going private ends every list link.
-              </li>
-              <li>
-                Unless your profile is private, friends of your friends may see you suggested.
-              </li>
-              <li>
-                A private profile still shows your name to friends and to people you send requests
-                to. Climb pages list your sends without it.
-              </li>
-              <li>
-                Friends can see your finished goals in their feed when your Journal and goals
-                audience includes them.
-              </li>
-              <li>Your note on a send follows Send commentary, including in your journal.</li>
-              <li>
-                Changes apply to past and future entries and goal achievements. Your sends still
-                count toward community ratings.
-              </li>
-            </ul>
-          </div>
+          <ul className="flex list-disc flex-col gap-2 ps-4 pt-1 pb-3 text-sm text-muted">
+            <li>
+              Members are climbers who’ve signed in. If you choose Everyone for send commentary,
+              anyone can see your name and notes on climb pages.
+            </li>
+            <li>
+              Friends who can see a trip can read its notes. People who can see your journal can
+              also see who you tagged in an entry.
+            </li>
+            <li>
+              Anyone with the link can see what you shared. If you make your profile private, those
+              links stop working.
+            </li>
+          </ul>
         </Disclosure.Body>
       </Disclosure.Content>
     </Disclosure>

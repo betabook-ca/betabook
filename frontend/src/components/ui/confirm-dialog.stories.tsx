@@ -29,7 +29,7 @@ function Example({ label, ...props }: DialogProps & { label: string }) {
 const UNTRACK = {
   title: "Untrack Moonlight Arete?",
   description:
-    "It leaves your Projects tab only. Every session and journal entry on this climb is kept, and you can track it again whenever you like.",
+    "Your sessions and journal entries stay in your logbook. You can track this climb again later.",
   confirmLabel: "Untrack",
   cancelLabel: "Keep tracking",
   tone: "default",

@@ -297,7 +297,7 @@ it("asks before untracking, and says the climbing history is kept", async () => 
   expect(dialog).toHaveTextContent("Untrack Ash Crack?");
   // The whole reason for the confirmation: the button sits under the
   // climber's own notes and shouldn't read like it deletes them.
-  expect(dialog).toHaveTextContent(/session and journal entry on this climb is kept/);
+  expect(dialog).toHaveTextContent("Your sessions and journal entries stay in your logbook.");
   expect(unpinProject).not.toHaveBeenCalled();
 });
 

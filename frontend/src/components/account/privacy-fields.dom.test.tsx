@@ -110,32 +110,15 @@ it("prevents changes to every privacy control during a save", async () => {
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 });
 
-it("explains who can read trip notes", () => {
+it("explains public commentary, trip notes and the reach of share links", () => {
   render(<PrivacyDetails defaultExpanded />);
-
-  const trips = screen
-    .getAllByRole("listitem")
-    .find((item) => /who else can open your trips/.test(item.textContent ?? ""));
-  expect(trips).toHaveTextContent(
-    "Your friends can read trip notes, regardless of your Journal and goals setting.",
+  expect(screen.getByText(/choose Everyone/)).toHaveTextContent(
+    "anyone can see your name and notes on climb pages",
   );
-  expect(trips).toHaveTextContent(
-    "People who can read your journal can also see a trip's journal entries and tagged friends.",
+  expect(screen.getByText(/Friends who can see a trip/)).toHaveTextContent(
+    "People who can see your journal can also see who you tagged",
   );
-  expect(trips).not.toHaveTextContent("Trips follow the audiences above");
-});
-
-it("explains who can see trip photos and where they load from", () => {
-  render(<PrivacyDetails defaultExpanded />);
-
-  const items = screen.getAllByRole("listitem").map((item) => item.textContent ?? "");
-  const profileLink = items.find((item) => item.startsWith("Anyone with your profile link"));
-  expect(profileLink).toContain("name, photo, send stats and latest sends");
-  expect(profileLink).not.toMatch(/trip/i);
-  expect(items.find((item) => item.startsWith("Sharing a trip"))).toContain(
-    "Anyone with the link sees its notes, photos, journal entries, sends and analytics",
+  expect(screen.getByText(/Anyone with the link/)).toHaveTextContent(
+    "If you make your profile private, those links stop working",
   );
-  const trips = items.find((item) => /who else can open your trips/.test(item));
-  expect(trips).toContain("who else can open your trips, with their photos and sends");
-  expect(trips).toContain("Photos load from Google Photos.");
 });

@@ -133,7 +133,7 @@ export function ProjectCard({
           <ConfirmDialog
             state={confirm}
             title={`Untrack ${project.climbName}?`}
-            description="It leaves your Projects tab only. Every session and journal entry on this climb is kept, and you can track it again whenever you like."
+            description="Your sessions and journal entries stay in your logbook. You can track this climb again later."
             confirmLabel="Untrack"
             cancelLabel="Keep tracking"
             tone="default"
