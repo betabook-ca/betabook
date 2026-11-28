@@ -13,6 +13,7 @@ import { formatCount } from "@/lib/format";
 function notificationLabel(
   item: PrimaryDestination,
   requestCount: number,
+  sendCount: number,
   notificationCount: number | undefined,
   tab: boolean,
 ) {
@@ -21,8 +22,8 @@ function notificationLabel(
       ? `${item.label}, ${formatCount(notificationCount, "notification")}`
       : undefined;
   }
-  return item.id === "community" && requestCount > 0
-    ? withRequestCount(item.label, requestCount)
+  return item.id === "community" && requestCount + sendCount > 0
+    ? withRequestCount(item.label, requestCount, sendCount)
     : undefined;
 }
 
@@ -34,6 +35,7 @@ export function PrimaryNavigationLink({
   appearance,
   collapsed = false,
   requestCount = 0,
+  sendCount = 0,
   notificationCount,
   onNavigate,
 }: {
@@ -43,12 +45,14 @@ export function PrimaryNavigationLink({
   appearance: "sidebar" | "menu" | "tab";
   collapsed?: boolean;
   requestCount?: number;
+  sendCount?: number;
   notificationCount?: number;
   onNavigate?: () => void;
 }) {
   const community = item.id === "community";
   const tab = appearance === "tab";
-  const tabCount = notificationCount ?? (community ? requestCount : 0);
+  const communityCount = community ? requestCount + sendCount : 0;
+  const tabCount = notificationCount ?? communityCount;
   return (
     <NavLink
       href={item.href}
@@ -56,7 +60,7 @@ export function PrimaryNavigationLink({
       isCurrent={current}
       onClick={onNavigate}
       aria-description={item.id === "account" ? account.name : undefined}
-      aria-label={notificationLabel(item, requestCount, notificationCount, tab)}
+      aria-label={notificationLabel(item, requestCount, sendCount, notificationCount, tab)}
       className={
         tab
           ? undefined
@@ -79,7 +83,7 @@ export function PrimaryNavigationLink({
             count={tabCount}
             className="absolute top-0 left-[calc(50%+0.875rem)]"
           />
-        ) : community && collapsed && requestCount > 0 ? (
+        ) : collapsed && communityCount > 0 ? (
           <FriendRequestDot className="absolute -top-1 -right-1" />
         ) : null}
       </span>
@@ -89,7 +93,7 @@ export function PrimaryNavigationLink({
       {community && !tab && !collapsed && (
         <>
           {" "}
-          <FriendRequestBadge decorative count={requestCount} className="ms-auto" />
+          <FriendRequestBadge decorative count={communityCount} className="ms-auto" />
         </>
       )}
     </NavLink>

@@ -80,6 +80,9 @@
           "journalVisibility": {
             "$ref": "#/components/schemas/SharingAudience"
           },
+          "notifications": {
+            "$ref": "#/components/schemas/NotificationPreferences"
+          },
           "sendCommentVisibility": {
             "$ref": "#/components/schemas/CommentAudience"
           },
@@ -110,6 +113,7 @@
           "tripVisibility",
           "climbListVisibility",
           "gradePreferences",
+          "notifications",
           "shareUrl",
           "turnstileSiteKey",
           "catalogExport",
@@ -3279,6 +3283,21 @@
         },
         "required": [
           "selectedArea"
+        ],
+        "type": "object"
+      },
+      "NotificationPreferences": {
+        "properties": {
+          "friendRequestEmails": {
+            "type": "boolean"
+          },
+          "friendSends": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "friendRequestEmails",
+          "friendSends"
         ],
         "type": "object"
       },
@@ -7615,6 +7634,81 @@
         ]
       }
     },
+    "/api/actions/markNotificationsRead": {
+      "post": {
+        "operationId": "markNotificationsRead",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "args": {
+                    "const": [],
+                    "maxItems": 0,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "args"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "ok": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Action success or a handled validation or permission error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/actions/pinProject": {
       "post": {
         "operationId": "pinProject",
@@ -10585,6 +10679,100 @@
                         ],
                         "title": "visibility",
                         "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "args"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "ok": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Action success or a handled validation or permission error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/actions/setNotificationPreferences": {
+      "post": {
+        "operationId": "setNotificationPreferences",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "args": {
+                    "items": false,
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "prefixItems": [
+                      {
+                        "properties": {
+                          "friendRequestEmails": {
+                            "type": "boolean"
+                          },
+                          "friendSends": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "friendRequestEmails",
+                          "friendSends"
+                        ],
+                        "title": "preferences",
+                        "type": "object"
                       }
                     ],
                     "type": "array"
@@ -14012,6 +14200,43 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "operationId": "notifications",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "enum": [
+                "count"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingFriendCount"
+                }
+              }
+            },
+            "description": "Success"
           },
           "default": {
             "$ref": "#/components/responses/Error"

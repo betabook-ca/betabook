@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 
 import { PrimaryNavigationLink } from "@/components/app-shell/primary-navigation-link";
+import { useSendAlertCount } from "@/components/feed/send-alerts-provider";
 import { useFriendRequestCount } from "@/components/friends/friend-requests-provider";
 import { useClientSession } from "@/hooks/use-client-session";
 import { useMobileTabsVisible } from "@/hooks/use-mobile-tabs-visible";
@@ -19,10 +20,13 @@ type TabAccount = { id: string; name: string; image?: string | null };
 export function AppTabBar() {
   const session = useClientSession();
   const requestCount = useFriendRequestCount();
+  const sendCount = useSendAlertCount();
   const tabsVisible = useMobileTabsVisible();
   if (!session || !tabsVisible) return null;
 
-  return <FloatingAppTabBar account={session.user} requestCount={requestCount} />;
+  return (
+    <FloatingAppTabBar account={session.user} requestCount={requestCount} sendCount={sendCount} />
+  );
 }
 
 /** Shared live frame for the app and scroll-behavior gallery. */
@@ -129,10 +133,16 @@ export function FloatingAppTabBar(props: AppTabsProps) {
 type AppTabsProps = {
   account: TabAccount;
   requestCount?: number;
+  sendCount?: number;
   notificationCounts?: Partial<Record<PrimaryArea, number>>;
 };
 
-export function AppTabs({ account, requestCount = 0, notificationCounts }: AppTabsProps) {
+export function AppTabs({
+  account,
+  requestCount = 0,
+  sendCount = 0,
+  notificationCounts,
+}: AppTabsProps) {
   const current = primaryAreaForPath(usePathname(), account.id);
   return (
     <AppTabLinks
@@ -140,6 +150,7 @@ export function AppTabs({ account, requestCount = 0, notificationCounts }: AppTa
       current={current}
       destinations={primaryDestinations(account.id)}
       requestCount={requestCount}
+      sendCount={sendCount}
       notificationCounts={notificationCounts}
     />
   );
@@ -150,12 +161,14 @@ export function AppTabLinks({
   current,
   destinations,
   requestCount = 0,
+  sendCount = 0,
   notificationCounts,
 }: {
   account: { name: string; image?: string | null };
   current?: PrimaryArea;
   destinations: readonly PrimaryDestination[];
   requestCount?: number;
+  sendCount?: number;
   notificationCounts?: Partial<Record<PrimaryArea, number>>;
 }) {
   return (
@@ -168,6 +181,7 @@ export function AppTabLinks({
             current={current === item.id}
             appearance="tab"
             requestCount={requestCount}
+            sendCount={sendCount}
             notificationCount={notificationCounts?.[item.id]}
           />
         </li>

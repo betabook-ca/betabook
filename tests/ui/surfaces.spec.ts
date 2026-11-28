@@ -76,8 +76,8 @@ test("surface rules: account loading includes settings and semantic danger panel
 }, testInfo) => {
   await openStory(page, testInfo, "patterns-layout-and-feedback--account-placeholder");
   const cards = page.locator(".rounded-panel");
-  // Six settings panels + the danger panel.
-  await expect(cards).toHaveCount(7);
+  // Seven settings panels + the danger panel.
+  await expect(cards).toHaveCount(8);
   const danger = cards.last();
   const expected = await page.evaluate(() => {
     const probe = document.createElement("div");

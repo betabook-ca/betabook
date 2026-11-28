@@ -732,6 +732,8 @@ pub struct AccountUserRow {
     pub climb_list_visibility: String,
     pub boulder_grade_scale: String,
     pub rope_grade_scale: String,
+    pub receive_friend_send_alerts: bool,
+    pub email_friend_requests: bool,
 }
 
 pub async fn get_account_user<D: DbExecutor>(
@@ -746,7 +748,9 @@ pub async fn get_account_user<D: DbExecutor>(
                     trip_visibility AS tripVisibility,
                     climb_list_visibility AS climbListVisibility,
                     boulder_grade_scale AS boulderGradeScale,
-                    rope_grade_scale AS ropeGradeScale
+                    rope_grade_scale AS ropeGradeScale,
+                    receive_friend_send_alerts AS receiveFriendSendAlerts,
+                    email_friend_requests AS emailFriendRequests
              FROM user WHERE id = ? LIMIT 1",
             &[DbParam::Text(user_id.to_string())],
         )
@@ -767,7 +771,45 @@ pub async fn get_account_user<D: DbExecutor>(
         climb_list_visibility: row.get_string("climbListVisibility")?,
         boulder_grade_scale: row.get_string("boulderGradeScale")?,
         rope_grade_scale: row.get_string("ropeGradeScale")?,
+        receive_friend_send_alerts: row.get_bool("receiveFriendSendAlerts")?,
+        email_friend_requests: row.get_bool("emailFriendRequests")?,
     }))
+}
+
+pub async fn update_notification_preferences<D: DbExecutor>(
+    db: &D,
+    user_id: &str,
+    friend_request_emails: bool,
+    friend_sends: bool,
+    now_ms: i64,
+) -> Result<(), DbError> {
+    db.execute(
+        "UPDATE user SET email_friend_requests = ?, receive_friend_send_alerts = ?, updated_at = ?
+         WHERE id = ?",
+        &[
+            DbParam::Int(i64::from(friend_request_emails)),
+            DbParam::Int(i64::from(friend_sends)),
+            DbParam::Int(now_ms),
+            DbParam::Text(user_id.to_owned()),
+        ],
+    )
+    .await?;
+    Ok(())
+}
+
+/// The address for a friend request email, or `None` once the recipient has
+/// turned those emails off.
+pub async fn friend_request_email_address<D: DbExecutor>(
+    db: &D,
+    user_id: &str,
+) -> Result<Option<String>, DbError> {
+    db.query_one(
+        "SELECT email FROM user WHERE id = ? AND email_friend_requests = 1",
+        &[DbParam::Text(user_id.to_owned())],
+    )
+    .await?
+    .map(|row| row.get_string("email"))
+    .transpose()
 }
 
 pub async fn get_profile_share_token<D: DbExecutor>(

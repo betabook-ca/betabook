@@ -16,6 +16,7 @@ export function AppMenuPopover({
   onClose,
   account,
   requestCount,
+  sendCount,
   showPrimary = true,
   triggerRef,
 }: {
@@ -24,6 +25,7 @@ export function AppMenuPopover({
   onClose: () => void;
   account: MenuAccount | null | undefined;
   requestCount: number;
+  sendCount: number;
   showPrimary?: boolean;
   triggerRef: RefObject<Element | null>;
 }) {
@@ -48,6 +50,7 @@ export function AppMenuPopover({
             <AppMenuLinks
               account={account}
               requestCount={requestCount}
+              sendCount={sendCount}
               showPrimary={showPrimary}
               canInstall={isMobileDevice() && !isStandaloneDisplay()}
               onNavigate={onClose}

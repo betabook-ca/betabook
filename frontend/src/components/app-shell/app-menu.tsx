@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 
 import { BrandHomeLink } from "@/components/app-shell/brand";
 import { MENU_TRIGGER_CLASS } from "@/components/app-shell/nav-link";
+import { useSendAlertCount } from "@/components/feed/send-alerts-provider";
 import { useFriendRequestCount } from "@/components/friends/friend-requests-provider";
 import { DeferredLoadError } from "@/components/ui/deferred-load-error";
 import { BREAKPOINT_QUERY } from "@/hooks/use-breakpoint";
@@ -28,6 +29,7 @@ export function HeaderNavigation() {
   const openedAt = useRef<string | null>(null);
   const session = useClientSession();
   const requestCount = useFriendRequestCount();
+  const sendCount = useSendAlertCount();
   const tabsVisible = useMobileTabsVisible();
   const { Component: AppMenuPopover, load, failed } = useDeferredComponent(loadMenu);
 
@@ -89,6 +91,7 @@ export function HeaderNavigation() {
             }
           }
           requestCount={requestCount}
+          sendCount={sendCount}
           showPrimary={!tabsVisible}
         />
       )}

@@ -120,6 +120,10 @@ enum CommentAudience {
     Public,
     Everyone,
 }
+envelope!(NotificationPreferences {
+    friend_request_emails: bool,
+    friend_sends: bool
+});
 envelope!(AccountIdentity {id:String,name:String,email:String,image:Option<String>});
 envelope!(CatalogExportInfo {
     generated_at: String,
@@ -127,7 +131,7 @@ envelope!(CatalogExportInfo {
     climb_count: u64,
     size: u64
 });
-envelope!(AccountPage {user:AccountIdentity,is_private:bool,journal_visibility:SharingAudience,send_comment_visibility:CommentAudience,trip_visibility:SharingAudience,climb_list_visibility:SharingAudience,grade_preferences:GradePreferences,share_url:Option<String>,turnstile_site_key:Option<String>,catalog_export:Option<CatalogExportInfo>,is_admin:bool});
+envelope!(AccountPage {user:AccountIdentity,is_private:bool,journal_visibility:SharingAudience,send_comment_visibility:CommentAudience,trip_visibility:SharingAudience,climb_list_visibility:SharingAudience,grade_preferences:GradePreferences,notifications:NotificationPreferences,share_url:Option<String>,turnstile_site_key:Option<String>,catalog_export:Option<CatalogExportInfo>,is_admin:bool});
 envelope!(ReviewPerson {name:String,image:Option<String>});
 envelope!(ReviewApprover {id:String,name:String,image:Option<String>});
 envelope!(ReviewDescription {href:String,summary:String,requester_summary:String,details:Vec<String>});
@@ -392,6 +396,14 @@ pub(super) fn register(api: &mut ApiSpec) {
         "get",
         "q",
         json!({"type":"string"}),
+        false,
+    );
+    get!("/api/notifications", "notifications", PendingFriendCount);
+    api.query(
+        "/api/notifications",
+        "get",
+        "view",
+        json!({"enum":["count"]}),
         false,
     );
     get!("/api/feed", "feed", FeedPage);

@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+import { clsx } from "clsx";
+import { Fragment, useEffect, useRef } from "react";
 
 import { FeedActivityCard } from "@/components/feed/feed-activity-card";
 import { AppLink } from "@/components/ui/app-link";
@@ -11,11 +12,21 @@ export function FeedTimeline({
   days,
   view,
   links = true,
+  focusDate = null,
 }: {
   days: FeedDay[];
   view: FeedView;
   links?: boolean;
+  /** A date to scroll to and highlight once its section is on the page. */
+  focusDate?: string | null;
 }) {
+  const focused = useRef<HTMLElement>(null);
+  const focusShown = focusDate !== null && days.some((day) => day.date === focusDate);
+  useEffect(() => {
+    if (!focusShown) return;
+    focused.current?.scrollIntoView({ block: "start" });
+    focused.current?.focus({ preventScroll: true });
+  }, [focusShown]);
   const dates = new Map<string, FeedCard[]>();
   for (const card of buildFeedCards(days, view)) {
     const date = card.kind === "group" ? card.date : card.day.date;
@@ -26,7 +37,18 @@ export function FeedTimeline({
   return (
     <div className="flex w-full min-w-0 flex-col gap-5">
       {[...dates].map(([date, cards]) => (
-        <section key={date} aria-label={formatDate(date)} className="flex min-w-0 flex-col gap-3">
+        <section
+          key={date}
+          ref={date === focusDate ? focused : undefined}
+          tabIndex={date === focusDate ? -1 : undefined}
+          aria-label={formatDate(date)}
+          aria-current={date === focusDate ? "date" : undefined}
+          className={clsx(
+            "flex min-w-0 scroll-mt-20 flex-col gap-3",
+            date === focusDate &&
+              "-mx-3 rounded-panel bg-accent/5 p-3 ring-1 ring-accent/30 outline-none",
+          )}
+        >
           <h2 className="flex items-center gap-3 text-xs font-medium text-muted">
             <time dateTime={date}>{formatDate(date)}</time>
             <span aria-hidden className="h-px flex-1 bg-separator" />

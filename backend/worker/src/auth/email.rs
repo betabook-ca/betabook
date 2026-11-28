@@ -1,4 +1,5 @@
 use betabook_db::auth::{claim_welcome_email_once, get_referrer_for_user, insert_friend_request};
+use betabook_db::social::friend_request_email_address;
 use betabook_domain::email_template::{EmailLink, render_email};
 use serde_json::json;
 use url::Url;
@@ -136,13 +137,20 @@ pub async fn send_friend_request_email(
 ) -> Result<(), ApiError> {
     let base = state.auth_url().trim_end_matches('/').to_string();
     let requests_url = format!("{base}/friends?view=requests");
+    let settings_url = format!("{base}/account#notifications");
     let text = format!(
-        "{requester_name} sent you a friend request on Betabook.\n\nAccept or decline the request:\n{requests_url}"
+        "{requester_name} sent you a friend request on Betabook.\n\nAccept or decline the request:\n{requests_url}\n\nTo stop these emails, turn them off in your notification settings:\n{settings_url}"
     );
-    let links = [EmailLink {
-        href: &requests_url,
-        label: "View friend requests",
-    }];
+    let links = [
+        EmailLink {
+            href: &requests_url,
+            label: "View friend requests",
+        },
+        EmailLink {
+            href: &settings_url,
+            label: "Manage email notifications",
+        },
+    ];
     deliver_email(
         state,
         to,
@@ -171,7 +179,8 @@ pub async fn welcome_new_account_once(state: &AppState, user_id: &str, email: &s
             insert_friend_request(state.db(), user_id, &referrer.id).await,
             Ok(true)
         )
-        && let Err(err) = send_friend_request_email(state, &referrer.email, name).await
+        && let Ok(Some(to)) = friend_request_email_address(state.db(), &referrer.id).await
+        && let Err(err) = send_friend_request_email(state, &to, name).await
     {
         crate::observability::background_error("referral_email", err);
     }

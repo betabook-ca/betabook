@@ -6,6 +6,10 @@ import { DeleteAccountButton } from "@/components/account/delete-account-button"
 import { DisplayNameForm } from "@/components/account/display-name-form";
 import { ExportSendsButton } from "@/components/account/export-sends-button";
 import { GradeScaleControls } from "@/components/account/grade-scale-controls";
+import {
+  NotificationControls,
+  type NotificationPreferences,
+} from "@/components/account/notification-controls";
 import { PrivacyControls } from "@/components/account/privacy-controls";
 import { PrivacyDetails } from "@/components/account/privacy-fields";
 import { ProfilePhotoSettings } from "@/components/account/profile-photo-settings";
@@ -31,6 +35,7 @@ export function AccountSettings({
   tripVisibility,
   climbListVisibility,
   gradePreferences,
+  notifications,
   shareUrl,
   turnstileSiteKey,
   catalogExport,
@@ -43,6 +48,7 @@ export function AccountSettings({
   tripVisibility: SharingAudience;
   climbListVisibility: SharingAudience;
   gradePreferences: GradePreferences;
+  notifications: NotificationPreferences;
   /** Null while the profile is private. */
   shareUrl: string | null;
   turnstileSiteKey?: string | null;
@@ -77,6 +83,10 @@ export function AccountSettings({
           initialClimbListVisibility={climbListVisibility}
         />
         <PrivacyDetails />
+      </SettingsSection>
+
+      <SettingsSection id="notifications" title="Notifications">
+        <NotificationControls initial={notifications} />
       </SettingsSection>
 
       <SettingsSection id="sends" title="Sends">

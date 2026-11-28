@@ -18,14 +18,16 @@ use betabook_db::member_catalog::{
     create_area, create_climb, get_climb_by_id, update_area_description, update_climb_description,
 };
 use betabook_db::public_catalog::get_public_area;
+use betabook_db::send_alerts;
 use betabook_db::sends::{
     MutationError, create_undated_send, delete_user_send, get_send_by_id, get_user_send_for_climb,
     update_send_with_journal,
 };
 use betabook_db::social::{
     FriendshipEndOp, VisibilityColumn, accept_friend_request, dismiss_feature_announcement,
-    end_friendship_relationship, get_friendship_status, get_user_profile, replace_user_image,
-    reset_profile_share_link, update_user_display_name, update_user_grade_preferences,
+    end_friendship_relationship, friend_request_email_address, get_friendship_status,
+    get_user_profile, replace_user_image, reset_profile_share_link,
+    update_notification_preferences, update_user_display_name, update_user_grade_preferences,
     update_user_private, update_user_visibility, upsert_product_tour_status,
 };
 use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_problem};
@@ -932,11 +934,10 @@ pub async fn dispatch_action(
             }
             let inserted = insert_friend_request(state.db(), &session.user.id, &target_id).await?;
             let status = if inserted {
-                if let (Ok(Some(req_user)), Ok(Some(rec_user))) = (
+                if let (Ok(Some(req_user)), Ok(Some(to))) = (
                     get_user_by_id(state.db(), &session.user.id).await,
-                    get_user_by_id(state.db(), &target_id).await,
-                ) && let Err(err) =
-                    send_friend_request_email(&state, &rec_user.email, &req_user.name).await
+                    friend_request_email_address(state.db(), &target_id).await,
+                ) && let Err(err) = send_friend_request_email(&state, &to, &req_user.name).await
                 {
                     crate::observability::background_error("friend_request_email", err);
                 }
@@ -1086,6 +1087,35 @@ pub async fn dispatch_action(
                 state.now_ms(),
             )
             .await?;
+            Ok(action_ok())
+        }
+        Action::SetNotificationPreferences => {
+            let session = match require_member_session(&state, &headers).await {
+                Ok(s) => s,
+                Err(err) => return crate::routes::actions::session_error(err),
+            };
+            let obj = call.args.first().and_then(Value::as_object);
+            let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
+            let (Some(emails), Some(sends)) = (flag("friendRequestEmails"), flag("friendSends"))
+            else {
+                return Ok(action_err("Reload the page and try again."));
+            };
+            update_notification_preferences(
+                state.db(),
+                &session.user.id,
+                emails,
+                sends,
+                state.now_ms(),
+            )
+            .await?;
+            Ok(action_ok())
+        }
+        Action::MarkNotificationsRead => {
+            let session = match require_member_session(&state, &headers).await {
+                Ok(s) => s,
+                Err(err) => return crate::routes::actions::session_error(err),
+            };
+            send_alerts::mark_read(state.db(), &session.user.id, state.now_ms()).await?;
             Ok(action_ok())
         }
         Action::ResetProfileShareLink => {
@@ -1408,6 +1438,9 @@ pub async fn dispatch_action(
             .await;
             map_mutation_result(res, |_| {
                 super::goal_refresh::schedule(&state, &session.user.id);
+                if send_input_if_new.is_some() {
+                    super::send_alerts::schedule(&state, &session.user.id, &input.entry_date);
+                }
                 action_ok()
             })
         }
