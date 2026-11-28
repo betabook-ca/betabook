@@ -17,6 +17,7 @@ export function useTourFrame(frame: RefObject<HTMLDivElement | null>) {
     const resize = new ResizeObserver(measure);
     if (frame.current) resize.observe(frame.current);
     const unsubscribe = onVisualViewportChange(measure);
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-external-store-subscription, react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- the measured element exists only after commit.
     measure();
     return () => {
       resize.disconnect();
