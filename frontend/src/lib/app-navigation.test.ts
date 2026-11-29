@@ -26,6 +26,8 @@ it.each([
   ["/users/alex/lists", "progress"],
   ["/users/alex/lists/3", "progress"],
   ["/users/alex/analytics", "progress"],
+  ["/users/alex/year", undefined],
+  ["/users/alex/year/2026", undefined],
   ["/feed", "community"],
   ["/friends", "community"],
   ["/users/alex-other/analytics", "community"],

@@ -1079,3 +1079,6 @@ mod moderation;
 
 #[path = "features/journal_races.rs"]
 mod journal_races;
+
+#[path = "features/year_review.rs"]
+mod year_review;

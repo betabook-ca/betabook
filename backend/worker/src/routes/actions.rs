@@ -896,6 +896,9 @@ pub async fn dispatch_action(
         | Action::RemoveMyTripTag
         | Action::ShareTrip
         | Action::UnshareTrip => super::trips::action(&name, &call.args, &state, &headers).await,
+        Action::ShareYearReview | Action::UnshareYearReview => {
+            super::year_review::action(&name, &call.args, &state, &headers).await
+        }
         Action::AcceptTerms => {
             let Some(session) = resolve_optional_session(&state, &headers).await? else {
                 return Ok(action_err("Not signed in"));
@@ -925,7 +928,10 @@ pub async fn dispatch_action(
             let Some(feature_id) = call.args.first().and_then(Value::as_str) else {
                 return Ok(action_err("Invalid feature announcement."));
             };
-            if feature_id != "analytics-customize" {
+            // Each year's recap banner is dismissed once, like an announcement.
+            if feature_id != "analytics-customize"
+                && !betabook_domain::year_review::is_banner_feature_id(feature_id)
+            {
                 return Ok(action_err("Invalid feature announcement."));
             }
             dismiss_feature_announcement(state.db(), &session.user.id, feature_id).await?;

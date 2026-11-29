@@ -30,6 +30,9 @@ function within(pathname: string, root: string) {
 export function primaryAreaForPath(pathname: string, userId: string): PrimaryArea | undefined {
   const owner = `/users/${userId}`;
   if (within(pathname, "/account")) return "account";
+  // The year in review is a seasonal story, not a workspace tab: it stands
+  // alone, reached from its banner and journal card.
+  if (within(pathname, `${owner}/year`)) return undefined;
   if (
     within(pathname, `${owner}/goals`) ||
     within(pathname, `${owner}/projects`) ||

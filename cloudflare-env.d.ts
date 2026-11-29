@@ -28,6 +28,8 @@ interface CloudflareEnv {
   R2_ACCOUNT_ID: string;
   R2_PHOTO_ACCESS_KEY_ID?: string;
   R2_PHOTO_SECRET_ACCESS_KEY?: string;
+  /** "true" promotes the year in review every day, for local testing. */
+  YEAR_REVIEW_ALWAYS_OPEN?: string;
 }
 
 declare namespace Cloudflare {
@@ -58,5 +60,6 @@ declare namespace Cloudflare {
     R2_ACCOUNT_ID: CloudflareEnv["R2_ACCOUNT_ID"];
     R2_PHOTO_ACCESS_KEY_ID?: CloudflareEnv["R2_PHOTO_ACCESS_KEY_ID"];
     R2_PHOTO_SECRET_ACCESS_KEY?: CloudflareEnv["R2_PHOTO_SECRET_ACCESS_KEY"];
+    YEAR_REVIEW_ALWAYS_OPEN?: CloudflareEnv["YEAR_REVIEW_ALWAYS_OPEN"];
   }
 }

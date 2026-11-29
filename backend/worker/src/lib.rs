@@ -105,6 +105,12 @@ macro_rules! worker_routes {
             get "/api/pages/trips/{token}/photos" => routes::trips::shared_photos;
             get "/api/pages/trips/{token}" => routes::trips::shared;
             get "/api/pages/trips/{token}/analytics" => routes::trips::shared;
+            get "/users/{id}/year" => routes::year_review::owner_html;
+            get "/users/{id}/year/{year}" => routes::year_review::owner_html;
+            get "/year/{token}" => routes::year_review::shared_html;
+            get "/api/pages/users/{id}/year" => routes::year_review::page;
+            get "/api/pages/year/{token}" => routes::year_review::shared;
+            get "/api/year-review/status" => routes::year_review::status;
             get "/api/users/{id}/goals" => routes::goals::read;
             get "/api/pages/users/{id}/goals" => routes::goals::overview;
             get "/users/{id}/goals" => routes::seo::owner_progress_page;

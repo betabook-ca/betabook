@@ -27,6 +27,7 @@ import { testCatalogEdits, testMigrationObjects } from "./storage-invariants.ts"
 import { testTrips } from "./trips.ts";
 import { testUpstreamImports } from "./upstreams.ts";
 import { apiJson, checkedTransport } from "./validate-api.ts";
+import { testYearReview } from "./year-review.ts";
 
 void test("Rust Worker HTTP flows", async (t) => {
   const authSecret = "isolated-rust-worker-smoke-test-secret";
@@ -266,4 +267,5 @@ void test("Rust Worker HTTP flows", async (t) => {
     }),
   );
   await t.test("trips", () => testTrips({ server, db: DB, signIn }));
+  await t.test("year review", () => testYearReview({ server, db: DB, signIn }));
 });

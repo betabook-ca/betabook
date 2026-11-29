@@ -9,6 +9,7 @@ pnpm seed                                # 400 areas, 5,000 climbs, 50 climbers
 pnpm seed --email me@example.com --password local-password --name "Local Climber"
 pnpm seed --areas 50 --climbs 500 --users 3 --seed 7 --force
 pnpm seed --social                       # add feed scenarios to an existing local seed
+pnpm seed:year-review                     # a full current year for the year in review
 ```
 
 - The development account is upserted on every run, preserving its ID. Seeding preserves its

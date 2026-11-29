@@ -46,4 +46,5 @@ pub fn is_terms_exempt_path(pathname: &str) -> bool {
         || pathname.starts_with("/projects/")
         || pathname.starts_with("/trips/")
         || pathname.starts_with("/lists/")
+        || pathname.starts_with("/year/")
 }

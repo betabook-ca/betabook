@@ -1,6 +1,7 @@
 import { NavigationPendingProvider } from "@/components/app-shell/navigation-pending";
 import { UserSendsFilterToolbar } from "@/components/filters/sends-filter-toolbar";
 import { JournalFilterToolbar, JournalTimeline } from "@/components/journal";
+import { YearReviewCard } from "@/components/journal/year-review-card";
 import { ProductTour } from "@/components/product-tours/product-tour";
 import { ProfileHeading } from "@/components/profile/profile-heading";
 import { ProfileInvite } from "@/components/profile/profile-invite";
@@ -108,6 +109,7 @@ export function SpaJournalView({
     <NavigationPendingProvider>
       <div className="flex min-w-0 flex-col gap-4">
         {data.tourState && <ProductTour initialState={data.tourState} />}
+        {isOwner && <YearReviewCard ownerId={ownerId} />}
         <SectionHeading className="sr-only">Journal</SectionHeading>
         {data.hasEntries && (
           <JournalFilterToolbar

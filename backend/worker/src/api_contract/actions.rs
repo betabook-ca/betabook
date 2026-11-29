@@ -23,6 +23,9 @@ struct ActionForm {
 fn id() -> Value {
     json!({"type":"integer","minimum":1,"maximum":9007199254740991i64})
 }
+fn year() -> Value {
+    json!({"type":"integer","minimum":1950,"maximum":9999})
+}
 fn string() -> Value {
     json!({"type":"string"})
 }
@@ -247,6 +250,11 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
         DeleteSend => args([("sendId", id())]),
         DeleteTrip | RemoveMyTripTag | UnshareTrip => args([("tripId", id())]),
         DismissFeatureAnnouncement => args([("featureId", string())]),
+        UnshareYearReview => args([("year", year())]),
+        ShareYearReview => args([
+            ("year", year()),
+            ("expiry", enumeration(&["7d", "30d", "6mo", "never"])),
+        ]),
         GetSendEditorData => args([(
             "target",
             json!({"oneOf":[record([("sendId",id())]),record([("entryId",id())])]}),
@@ -463,7 +471,7 @@ fn result(api: &mut ApiSpec, action: Action) -> Value {
         UploadJournalPhoto => {
             Some(api.schema::<crate::routes::journal_photos::UploadedJournalPhoto>())
         }
-        ShareClimbList | ShareProject | ShareTrip => Some(record([
+        ShareClimbList | ShareProject | ShareTrip | ShareYearReview => Some(record([
             ("token", string()),
             ("expiresAt", nullable(string())),
         ])),
@@ -502,6 +510,7 @@ fn result(api: &mut ApiSpec, action: Action) -> Value {
         | UnshareClimbList
         | UnshareProject
         | UnshareTrip
+        | UnshareYearReview
         | UpdateArea
         | UpdateClimb
         | UpdateClimbList

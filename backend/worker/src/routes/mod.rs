@@ -24,3 +24,4 @@ pub mod static_pages;
 mod trip_album;
 pub mod trips;
 pub mod usage;
+pub mod year_review;
