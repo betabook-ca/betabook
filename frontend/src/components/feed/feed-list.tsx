@@ -23,7 +23,7 @@ type FeedResultProps = {
   initialPage: FeedPage;
   view: FeedView;
   hasFriends: boolean;
-  batch?: string;
+  focusSend?: number | null;
   focusDate?: string | null;
 };
 
@@ -35,7 +35,7 @@ export function FeedList({
   view,
   hasFriends,
   focusDate = null,
-  batch,
+  focusSend,
   viewerId,
   toolbar,
   pending = false,
@@ -89,8 +89,8 @@ export function FeedList({
         )}
         {initialPage ? (
           <FeedResults
-            key={batch || view}
-            batch={batch}
+            key={JSON.stringify([view, focusDate, focusSend])}
+            focusSend={focusSend}
             initialPage={initialPage}
             view={view}
             hasFriends={hasFriends}
@@ -111,7 +111,13 @@ export function FeedList({
   );
 }
 
-function FeedResults({ initialPage, view, hasFriends, batch, focusDate = null }: FeedResultProps) {
+function FeedResults({
+  initialPage,
+  view,
+  hasFriends,
+  focusSend,
+  focusDate = null,
+}: FeedResultProps) {
   const { items, hasMore, loadingMore, loadMoreFailed, loadMore } = usePagedList<FeedDay, null>({
     initialItems: initialPage.days,
     initialHasMore: initialPage.hasMore,
@@ -119,8 +125,8 @@ function FeedResults({ initialPage, view, hasFriends, batch, focusDate = null }:
     itemKey: (day) => JSON.stringify([day.date, day.userId]),
     mergeMeta: () => null,
     fetchPage: async (_offset, _page, last, signal) => {
-      const params = new URLSearchParams(batch);
-      params.set("view", view);
+      const params = new URLSearchParams({ view });
+      if (focusSend) params.set("send", String(focusSend));
       if (last)
         params.set(
           "cursor",
@@ -137,32 +143,34 @@ function FeedResults({ initialPage, view, hasFriends, batch, focusDate = null }:
   });
   const focusPages = useRef(0);
   const oldest = items.at(-1)?.date;
-  const needsOlder = focusDate !== null && oldest !== undefined && oldest > focusDate;
+  const needsOlder =
+    focusDate !== null &&
+    oldest !== undefined &&
+    (oldest > focusDate || (oldest === focusDate && !!focusSend)) &&
+    !items.some((day) => day.activities.some((a) => a.kind === "send" && a.id === focusSend));
   useEffect(() => {
     if (!needsOlder || !hasMore || loadingMore || loadMoreFailed) return;
-    if (focusPages.current >= MAX_FOCUS_PAGES) return;
+    if (!focusSend && focusPages.current >= MAX_FOCUS_PAGES) return;
     focusPages.current += 1;
     void loadMore();
-  }, [needsOlder, hasMore, loadingMore, loadMoreFailed, loadMore]);
+  }, [focusSend, needsOlder, hasMore, loadingMore, loadMoreFailed, loadMore]);
   return (
     <>
       {" "}
       {items.length === 0 ? (
         <EmptyState
           message={
-            batch
-              ? "These sends are no longer available."
-              : !hasFriends
-                ? "Add friends to see what they've been climbing."
-                : view === "sends"
-                  ? "No sends to show yet."
-                  : "No activity to show yet."
+            !hasFriends
+              ? "Add friends to see what they've been climbing."
+              : view === "sends"
+                ? "No sends to show yet."
+                : "No activity to show yet."
           }
-          cta={batch ? undefined : <AppLink href="/search?mode=climber">Find climbers</AppLink>}
+          cta={<AppLink href="/search?mode=climber">Find climbers</AppLink>}
         />
       ) : (
         <>
-          <FeedTimeline days={items} view={view} focusDate={focusDate} />
+          <FeedTimeline focusSend={focusSend} days={items} view={view} focusDate={focusDate} />
           {hasMore ? (
             <LoadMoreButton onPress={loadMore} loading={loadingMore} failed={loadMoreFailed} />
           ) : (

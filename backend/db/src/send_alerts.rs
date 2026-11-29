@@ -113,6 +113,8 @@ pub struct PushSummary {
     pub name: String,
     pub sends: i64,
     pub climbs: Vec<String>,
+    pub latest_send_id: i64,
+    pub latest_date: String,
 }
 
 /// Registers this device for the user, taking it over from any earlier account.
@@ -258,7 +260,8 @@ pub async fn push_summary<D: DbExecutor>(
     actor: &str,
     logged: &str,
 ) -> Result<Option<PushSummary>, DbError> {
-    let rows = db.query_all("SELECT u.name, count(*) OVER () AS sends, c.name AS climb
+    let rows = db.query_all("SELECT u.name, count(*) OVER () AS sends, c.name AS climb,
+        first_value(s.id) OVER (ORDER BY s.date_sent DESC, s.id DESC) AS latestId, max(s.date_sent) OVER () AS latestDate
         FROM sends s JOIN user u ON u.id=s.user_id JOIN climbs c ON c.id=s.climb_id
         WHERE s.user_id=? AND s.alert_logged_day=? AND s.date_sent IS NOT NULL AND u.is_private=0 ORDER BY s.id LIMIT 3",
         &[DbParam::Text(actor.into()), DbParam::Text(logged.into())]).await?;
@@ -268,6 +271,8 @@ pub async fn push_summary<D: DbExecutor>(
     Ok(Some(PushSummary {
         name: first.get_string("name")?,
         sends: first.get_i64("sends")?,
+        latest_send_id: first.get_i64("latestId")?,
+        latest_date: first.get_string("latestDate")?,
         climbs: rows
             .iter()
             .map(|row| row.get_string("climb"))

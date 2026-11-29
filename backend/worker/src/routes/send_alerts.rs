@@ -71,8 +71,8 @@ async fn push(state: &AppState, actor: &str, day: &str, logged: &str) -> Result<
         }
     };
     let query = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("sender", actor)
-        .append_pair("logged", logged)
+        .append_pair("date", &summary.latest_date)
+        .append_pair("send", &summary.latest_send_id.to_string())
         .finish();
     let payload = json!({
         "title": title, "body": body, "silent": summary.sends > 1,

@@ -6,7 +6,6 @@ import { feedStoryClimbs } from "@/stories/fixtures/feed-climbs";
 import { Example, StoryPage } from "@/stories/fixtures/story-layout";
 
 import { FeedTimeline } from "./feed-timeline";
-import { FeedToolbar } from "./feed-toolbar";
 
 const climbs = [...feedStoryClimbs, { ...feedStoryClimbs[0], climbId: 4, climbName: "Iron Man" }];
 const dates = ["2026-09-13", "2026-09-13", "2026-09-12", "2026-09-11"];
@@ -25,7 +24,7 @@ const sends = climbs.map((climb, i) => ({
     {
       ...sample.activities[0],
       ...climb,
-      id: i + 1,
+      id: 101 + i,
       kind: "send" as const,
       ascentStyle: "flash" as const,
       companions: [],
@@ -68,23 +67,15 @@ function batchDays(count: number) {
 
 function Preview({ initial }: { initial: number }) {
   const [count, setCount] = useState(initial);
-  if (count === -1)
+  if (count) {
+    const days = [...feedDays, ...batchDays(count)].sort((a, b) => b.date.localeCompare(a.date));
+    // The second send shares the first send's date. Later logs are backdated.
     return (
       <StoryPage title="Feed">
-        <FeedTimeline days={feedDays} view="all" links={false} />
+        <FeedTimeline days={days} view="all" focusSend={count === 1 ? 101 : 102} links={false} />
       </StoryPage>
     );
-  if (count)
-    return (
-      <StoryPage title="Feed">
-        <FeedToolbar>
-          <button type="button" className="text-sm text-accent" onClick={() => setCount(-1)}>
-            View full Feed
-          </button>
-        </FeedToolbar>
-        <FeedTimeline days={batchDays(count)} view="sends" links={false} />
-      </StoryPage>
-    );
+  }
   return (
     <StoryPage title="Send notifications">
       {variations.map(({ label, title, body }, i) => (
@@ -115,4 +106,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const PushVariations: Story = { render: () => <Preview initial={0} /> };
-export const FilteredFeed: Story = { render: () => <Preview initial={4} /> };
+export const AnchoredFeed: Story = { render: () => <Preview initial={4} /> };

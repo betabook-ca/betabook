@@ -12,14 +12,17 @@ export function FeedTimeline({
   days,
   view,
   links = true,
-  focusDate = null,
+  focusSend,
+  focusDate: linkedDate = null,
 }: {
+  focusSend?: number | null;
   days: FeedDay[];
   view: FeedView;
   links?: boolean;
   /** A date to scroll to and highlight once its section is on the page. */
   focusDate?: string | null;
 }) {
+  const focusDate = focusSend ? null : linkedDate;
   const focused = useRef<HTMLElement>(null);
   const loadedFocusDate = days.find((day) => day.date === focusDate)?.date;
   useEffect(() => {
@@ -56,7 +59,13 @@ export function FeedTimeline({
           {cards.map((card) => {
             if (card.kind === "group")
               return (
-                <FeedActivityCard key={card.key} entries={card.entries} view={view} links={links} />
+                <FeedActivityCard
+                  focusSend={focusSend}
+                  key={card.key}
+                  entries={card.entries}
+                  view={view}
+                  links={links}
+                />
               );
             const { day } = card;
             const remaining =
@@ -72,6 +81,7 @@ export function FeedTimeline({
                 {day.activities.map((activity) => (
                   <FeedActivityCard
                     key={`${activity.kind}:${activity.id}`}
+                    focusSend={focusSend}
                     entries={[{ day, activity }]}
                     view={view}
                     links={links}

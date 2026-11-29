@@ -96,37 +96,26 @@ pub async fn get_feed_page<D: DbExecutor>(
     page_size: usize,
     prefs: GradePreferences,
 ) -> Result<FeedPage, DbError> {
-    get_filtered_feed_page(db, viewer_id, view, cursor, page_size, prefs, None).await
+    get_feed_page_with_anchor(db, viewer_id, view, cursor, page_size, prefs, None).await
 }
 
-pub async fn get_filtered_feed_page<D: DbExecutor>(
+pub async fn get_feed_page_with_anchor<D: DbExecutor>(
     db: &D,
     viewer_id: &str,
     view: &str,
     cursor: Option<&FeedCursor>,
     page_size: usize,
     prefs: GradePreferences,
-    batch: Option<(&str, &str)>,
+    focus_send: Option<i64>,
 ) -> Result<FeedPage, DbError> {
     let limit = clamp_page_size(page_size, FEED_PAGE_SIZE, FEED_PAGE_SIZE);
-    let show_all = i64::from(batch.is_none() && view != "sends");
+    let show_all = i64::from(view != "sends");
     let mut params = Vec::new();
 
     let friends_cte = accepted_friend_ids_sql(viewer_id, &mut params);
     let j_vis = journal_visible_sql(Some(viewer_id), "u.id", &mut params);
     let s_vis = send_comment_visible_sql(Some(viewer_id), "u.id", &mut params);
 
-    let batch_filter = if let Some((actor, logged)) = batch {
-        params.extend([DbParam::Text(actor.into()), DbParam::Text(logged.into())]);
-        "AND s.user_id=? AND s.alert_logged_day=?"
-    } else {
-        ""
-    };
-    let preview_limit = if batch.is_some() {
-        ""
-    } else {
-        "AND (p.position <= 3 OR p.kind = 'goal')"
-    };
     let send_cursor = if let Some(c) = cursor {
         params.push(DbParam::Text(c.date.clone()));
         params.push(DbParam::Text(c.user_id.clone()));
@@ -167,6 +156,8 @@ pub async fn get_filtered_feed_page<D: DbExecutor>(
 
     params.push(DbParam::Int((limit + 1) as i64));
 
+    params.push(DbParam::Int(focus_send.unwrap_or(0)));
+
     let sql = format!(
         "WITH friends AS ({friends_cte}), authors AS (
       SELECT u.id, u.name, u.image, {j_vis} AS journalVisible, {s_vis} AS sendCommentVisible
@@ -180,7 +171,7 @@ pub async fn get_filtered_feed_page<D: DbExecutor>(
         CASE WHEN u.sendCommentVisible THEN s.videos ELSE NULL END AS videos,
         u.name, u.image, u.journalVisible
       FROM authors u JOIN sends s ON s.user_id = u.id
-      WHERE s.date_sent IS NOT NULL {batch_filter} {send_cursor}
+      WHERE s.date_sent IS NOT NULL {send_cursor}
       UNION ALL
       SELECT j.user_id, j.entry_date, j.id,
         CASE WHEN j.kind = 'training' THEN 'training' WHEN j.sent = 1 THEN 'repeat' ELSE 'session' END,
@@ -229,7 +220,7 @@ pub async fn get_filtered_feed_page<D: DbExecutor>(
       AND p.kind IN ('send', 'repeat')
     LEFT JOIN areas area_parent ON area_parent.id = a.parent_id
     LEFT JOIN areas area_grandparent ON area_grandparent.id = area_parent.parent_id
-    WHERE p.dayRank <= ? {preview_limit}
+    WHERE p.dayRank <= ? AND (p.position <= 3 OR p.kind = 'goal' OR (p.kind = 'send' AND p.id = ?))
     ORDER BY p.date DESC, p.userId DESC, (p.kind = 'goal') DESC, p.position"
     );
 

@@ -102,21 +102,24 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   await waitForUnread();
 
   assert.deepEqual(await send(await climb("Earlier ascent"), isoDay(-2)), { ok: true });
-  const batchUrl = `/api/pages/feed?view=sends&sender=alerts-climber&logged=${today}`;
-  const deadline = Date.now() + 10_000;
-  let names: string[] = [];
-  do {
-    const feed = await apiJson(
-      await server.fetch(batchUrl, { headers: { cookie: friend } }),
-      "/api/pages/feed",
-    );
-    names = feed.page.days.flatMap((day) =>
-      day.activities.map((activity) => activity.climbName ?? ""),
-    );
-    if (names.length >= 3) break;
-    await delay(50);
-  } while (Date.now() < deadline);
-  assert.deepEqual(names.sort(), ["Earlier ascent", "Fresh problem", "Second problem"]);
+  const sendId = required(
+    await db
+      .prepare(
+        "SELECT id FROM sends WHERE user_id='alerts-climber' AND date_sent=? ORDER BY id DESC LIMIT 1",
+      )
+      .bind(today)
+      .first<number>("id"),
+  );
+  const feed = await apiJson(
+    await server.fetch(`/api/pages/feed?send=${sendId}`, { headers: { cookie: friend } }),
+    "/api/pages/feed",
+  );
+  const activities = feed.page.days.flatMap((day) => day.activities);
+  assert.ok(activities.some((a) => a.kind === "send" && a.id === sendId));
+  assert.ok(
+    activities.some((a) => a.climbName === "Old problem"),
+    "the normal Feed still includes sends outside the batch",
+  );
 
   const notifications = async () =>
     (

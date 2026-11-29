@@ -52,7 +52,7 @@ it("shows each alert under its day's tag without buzzing again for updates", asy
     title: "Sam logged 3 sends",
     body: "Iron Man, The Pearl, and Quiet Arete",
     silent: true,
-    url: "/feed?sender=sam&logged=2026-11-21",
+    url: "/feed?date=2026-11-21&send=42",
     tag: "send-alert:sam:2026-11-21",
   };
   await sw.dispatch("push", { data: { json: () => message } });
@@ -79,8 +79,8 @@ it("navigates an open Betabook window to the alert", async () => {
   const focus = vi.fn<() => Promise<unknown>>(async () => ({}));
   const navigate = vi.fn<(url: string) => Promise<unknown>>(async (url) => ({ url, focus }));
   const sw = worker([{ url: `${ORIGIN}/feed`, navigate, focus: async () => ({}) }]);
-  await sw.dispatch("notificationclick", click("/feed?sender=sam&logged=2026-11-21"));
-  expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/feed?sender=sam&logged=2026-11-21`);
+  await sw.dispatch("notificationclick", click("/feed?date=2026-11-21&send=42"));
+  expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/feed?date=2026-11-21&send=42`);
   expect(focus).toHaveBeenCalled();
   expect(sw.openWindow).not.toHaveBeenCalled();
 });
@@ -98,6 +98,6 @@ it("navigates to the send when launching the installed app opens its home URL", 
   const sw = worker();
   const navigate = vi.fn<() => Promise<null>>(async () => null);
   sw.openWindow.mockResolvedValue({ url: ORIGIN + "/", navigate, focus: async () => ({}) });
-  await sw.dispatch("notificationclick", click("/feed?sender=sam&logged=2026-11-21"));
-  expect(navigate).toHaveBeenCalledWith(ORIGIN + "/feed?sender=sam&logged=2026-11-21");
+  await sw.dispatch("notificationclick", click("/feed?date=2026-11-21&send=42"));
+  expect(navigate).toHaveBeenCalledWith(ORIGIN + "/feed?date=2026-11-21&send=42");
 });

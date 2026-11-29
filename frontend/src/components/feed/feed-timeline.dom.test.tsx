@@ -361,3 +361,12 @@ it("stops a video in the extra rows when they collapse", async () => {
   // Hidden content keeps playing; collapsed rows have to go entirely.
   expect(document.querySelector("iframe")).toBeNull();
 });
+
+it("focuses the linked send while keeping another climber's same-day activity visible", () => {
+  render(
+    <FeedTimeline days={[friend, day]} view="all" focusDate={day.date} focusSend={activity.id} />,
+  );
+  expect(screen.getByText("Still trying.")).toBeVisible();
+  expect(document.activeElement).toContainElement(screen.getByText("Found the sequence."));
+  expect(document.activeElement).not.toContainElement(screen.getByText("Still trying."));
+});
