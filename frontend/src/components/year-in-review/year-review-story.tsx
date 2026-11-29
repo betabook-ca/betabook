@@ -138,7 +138,7 @@ function Rankings({ disciplines }: { disciplines: DisciplineRanking[] }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {disciplines.map(({ type, rows }) => (
-        <div key={type} className="flex flex-col gap-2">
+        <div key={type} className="flex min-w-0 flex-col gap-2">
           <DisciplineChip type={type} />
           <ol className="flex flex-col divide-y divide-separator">
             {rows.map((row) => (
@@ -148,7 +148,7 @@ function Rankings({ disciplines }: { disciplines: DisciplineRanking[] }) {
                 <span className="flex min-w-0 flex-1 flex-col">
                   <AppLink
                     href={climbHref(row.climbId, row.climbName)}
-                    className="truncate font-medium"
+                    className="max-w-full truncate font-medium"
                   >
                     {row.climbName}
                   </AppLink>
@@ -161,7 +161,7 @@ function Rankings({ disciplines }: { disciplines: DisciplineRanking[] }) {
                   <Chip
                     variant="soft"
                     size="sm"
-                    className={ASCENT_STYLE_CHIP_CLASSNAME[row.ascentStyle]}
+                    className={`shrink-0 ${ASCENT_STYLE_CHIP_CLASSNAME[row.ascentStyle]}`}
                   >
                     {ASCENT_STYLE_LABELS[row.ascentStyle]}
                   </Chip>
@@ -697,7 +697,7 @@ export function YearReviewStory({ review, ownerId, ownerName, mode }: StoryProps
         "New grade unlocked",
         <div className="grid gap-4 md:grid-cols-2">
           {c.newGrades.disciplines.map(({ type, steps, firstYear }) => (
-            <div key={type} className="flex flex-col gap-2">
+            <div key={type} className="flex min-w-0 flex-col gap-2">
               <DisciplineChip type={type} />
               {firstYear && (
                 <p className="text-sm">
