@@ -191,6 +191,7 @@ export function JournalEntryFields({
     }
 
     if (isAscent) {
+      if (!isUndatedSend) formData.set("loggedDay", today);
       formData.set("ascentStyle", ascentStyle);
       formData.set("rating", rating == null ? "" : String(rating));
       formData.set("suggestedGrade", suggestedGrade);

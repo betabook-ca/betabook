@@ -109,6 +109,7 @@ it.each(["outdoor", "repeat", "training"])(
       ["companion", "sam"],
       ...(kind === "outdoor"
         ? [
+            ["loggedDay", "2026-09-06"],
             ["ascentStyle", "redpoint"],
             ["rating", ""],
             ["suggestedGrade", "5"],

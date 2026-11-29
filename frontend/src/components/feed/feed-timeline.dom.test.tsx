@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { FeedDay } from "@/lib/community-types";
 
@@ -56,6 +56,18 @@ const friend: FeedDay = {
     },
   ],
 };
+
+it("scrolls to the newly linked date when both sections are already loaded", () => {
+  const days = [{ ...day, date: "2026-09-02" }, day];
+  const scroll = vi.mocked(Element.prototype.scrollIntoView);
+  const { rerender } = render(<FeedTimeline days={days} view="all" focusDate={day.date} />);
+  expect(screen.getByRole("region", { name: "Sep 1, 2026" })).toHaveFocus();
+
+  rerender(<FeedTimeline days={days} view="all" focusDate="2026-09-02" />);
+  const today = screen.getByRole("region", { name: "Sep 2, 2026" });
+  expect(scroll.mock.contexts.at(-1)).toBe(today);
+  expect(today).toHaveFocus();
+});
 
 it("uses a shared climb heading and one date, retaining statuses, notes and grade ownership", () => {
   render(<FeedTimeline days={[day, friend]} view="all" />);

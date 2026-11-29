@@ -10,7 +10,7 @@ use axum::{
 };
 use betabook_db::auth::get_share_link_owner;
 use betabook_db::content_access::{can_read_journal, get_profile_access};
-use betabook_db::feed::{FEED_PAGE_SIZE, FeedCursor, get_feed_page};
+use betabook_db::feed::{FEED_PAGE_SIZE, FeedCursor, get_filtered_feed_page};
 use betabook_db::fts::PAGE_SIZE;
 use betabook_db::journal::{
     CLIMB_JOURNAL_ENTRY_LIMIT, JOURNAL_PAGE_SIZE, JournalCursor, JournalFilter,
@@ -325,13 +325,15 @@ pub async fn feed_api(
         &session.user.boulder_grade_scale,
         &session.user.rope_grade_scale,
     );
-    let mut page = get_feed_page(
+    let batch = first_param(&pairs, "sender").zip(first_param(&pairs, "logged"));
+    let mut page = get_filtered_feed_page(
         state.db(),
         &session.user.id,
         view,
         cursor.as_ref(),
         FEED_PAGE_SIZE,
         prefs,
+        batch,
     )
     .await?;
     super::journal_photos::sign_feed(&state, &mut page);
@@ -618,13 +620,15 @@ pub async fn feed_page_loader(
         &session.user.boulder_grade_scale,
         &session.user.rope_grade_scale,
     );
-    let mut page = get_feed_page(
+    let batch = first_param(&pairs, "sender").zip(first_param(&pairs, "logged"));
+    let mut page = get_filtered_feed_page(
         state.db(),
         &session.user.id,
         view,
         None,
         FEED_PAGE_SIZE,
         prefs,
+        batch,
     )
     .await?;
     super::journal_photos::sign_feed(&state, &mut page);

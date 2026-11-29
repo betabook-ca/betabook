@@ -21,12 +21,12 @@ export function FeedTimeline({
   focusDate?: string | null;
 }) {
   const focused = useRef<HTMLElement>(null);
-  const focusShown = focusDate !== null && days.some((day) => day.date === focusDate);
+  const loadedFocusDate = days.find((day) => day.date === focusDate)?.date;
   useEffect(() => {
-    if (!focusShown) return;
+    if (!loadedFocusDate) return;
     focused.current?.scrollIntoView({ block: "start" });
     focused.current?.focus({ preventScroll: true });
-  }, [focusShown]);
+  }, [loadedFocusDate]);
   const dates = new Map<string, FeedCard[]>();
   for (const card of buildFeedCards(days, view)) {
     const date = card.kind === "group" ? card.date : card.day.date;

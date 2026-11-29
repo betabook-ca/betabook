@@ -20,6 +20,7 @@ self.addEventListener("push", (event) => {
       icon: "/branding/app-icon-192.png",
       tag: message.tag || "send-alert",
       renotify: false,
+      silent: message.silent === true,
       data: { url },
     }),
   );
@@ -31,12 +32,16 @@ const openAlert = async (href) => {
   if (open) {
     try {
       const navigated = await open.navigate(href);
-      if (navigated) return navigated.focus();
+      if (navigated?.url === href) return navigated.focus();
     } catch {
       // navigate() rejects for a window this worker no longer controls.
     }
   }
-  return self.clients.openWindow(href);
+  const launched = await self.clients.openWindow(href);
+  if (launched && launched.url !== href) {
+    // A standalone app can launch at its start URL instead of the alert URL.
+    await launched.navigate(href);
+  }
 };
 
 self.addEventListener("notificationclick", (event) => {

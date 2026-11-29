@@ -5,6 +5,7 @@ import { CurrentPageAuthCallout } from "@/components/auth/current-page-auth-call
 import { FeedActivityNav } from "@/components/feed/feed-activity-nav";
 import { FeedList } from "@/components/feed/feed-list";
 import { useSendAlerts } from "@/components/feed/send-alerts-provider";
+import { AppLink } from "@/components/ui/app-link";
 import { parseFeedDate, parseFeedView } from "@/lib/feed";
 import { markNotificationsRead } from "@/spa/lib/actions-client";
 import { fetchApi } from "@/spa/lib/api";
@@ -14,17 +15,22 @@ import { useRetainedPage } from "@/spa/lib/use-retained-page";
 export default function FeedRoute({ viewerId }: { viewerId: string | null }) {
   const [searchParams] = useSearchParams();
   const router = useRouter();
-  const view = parseFeedView(searchParams.get("view") ?? undefined);
+  const sender = searchParams.get("sender");
+  const logged = parseFeedDate(searchParams.get("logged"));
+  const batch = sender && logged ? new URLSearchParams({ sender, logged }).toString() : "";
+  const view = batch ? "sends" : parseFeedView(searchParams.get("view") ?? undefined);
+  const query = new URLSearchParams(batch);
+  query.set("view", view);
   const focusDate = parseFeedDate(searchParams.get("date"));
   const { data, error, pending } = useRetainedPage({
     resource: "feed:FeedRoute",
-    scope: viewerId,
+    scope: viewerId && JSON.stringify([viewerId, batch]),
     query: view,
-    load: (signal) => fetchApi("/api/pages/feed", { query: { view }, signal, sessionEvents: true }),
+    load: (signal) => fetchApi("/api/pages/feed", { query, signal, sessionEvents: true }),
     refine: async (previous, _oldView, signal) => ({
       ...previous,
       view,
-      page: await fetchApi("/api/feed", { query: { view }, signal, sessionEvents: true }),
+      page: await fetchApi("/api/feed", { query, signal, sessionEvents: true }),
     }),
   });
   const { userId, count, refresh } = useSendAlerts();
@@ -54,7 +60,10 @@ export default function FeedRoute({ viewerId }: { viewerId: string | null }) {
       onRetry={router.refresh}
       hasFriends={data?.hasFriends ?? false}
       focusDate={focusDate}
-      toolbar={<FeedActivityNav view={view} />}
+      batch={batch}
+      toolbar={
+        batch ? <AppLink href="/feed">View full Feed</AppLink> : <FeedActivityNav view={view} />
+      }
     />
   );
 }

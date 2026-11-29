@@ -23,6 +23,7 @@ type FeedResultProps = {
   initialPage: FeedPage;
   view: FeedView;
   hasFriends: boolean;
+  batch?: string;
   focusDate?: string | null;
 };
 
@@ -34,6 +35,7 @@ export function FeedList({
   view,
   hasFriends,
   focusDate = null,
+  batch,
   viewerId,
   toolbar,
   pending = false,
@@ -87,7 +89,8 @@ export function FeedList({
         )}
         {initialPage ? (
           <FeedResults
-            key={view}
+            key={batch || view}
+            batch={batch}
             initialPage={initialPage}
             view={view}
             hasFriends={hasFriends}
@@ -108,7 +111,7 @@ export function FeedList({
   );
 }
 
-function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedResultProps) {
+function FeedResults({ initialPage, view, hasFriends, batch, focusDate = null }: FeedResultProps) {
   const { items, hasMore, loadingMore, loadMoreFailed, loadMore } = usePagedList<FeedDay, null>({
     initialItems: initialPage.days,
     initialHasMore: initialPage.hasMore,
@@ -116,7 +119,8 @@ function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedRe
     itemKey: (day) => JSON.stringify([day.date, day.userId]),
     mergeMeta: () => null,
     fetchPage: async (_offset, _page, last, signal) => {
-      const params = new URLSearchParams({ view });
+      const params = new URLSearchParams(batch);
+      params.set("view", view);
       if (last)
         params.set(
           "cursor",
@@ -146,13 +150,15 @@ function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedRe
       {items.length === 0 ? (
         <EmptyState
           message={
-            !hasFriends
-              ? "Add friends to see what they've been climbing."
-              : view === "sends"
-                ? "No sends to show yet."
-                : "No activity to show yet."
+            batch
+              ? "These sends are no longer available."
+              : !hasFriends
+                ? "Add friends to see what they've been climbing."
+                : view === "sends"
+                  ? "No sends to show yet."
+                  : "No activity to show yet."
           }
-          cta={<AppLink href="/search?mode=climber">Find climbers</AppLink>}
+          cta={batch ? undefined : <AppLink href="/search?mode=climber">Find climbers</AppLink>}
         />
       ) : (
         <>
