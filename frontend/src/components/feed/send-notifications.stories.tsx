@@ -120,10 +120,11 @@ function Preview({ initial }: { initial: number }) {
 
 const meta = {
   title: "Patterns/Community/Send notifications",
+  component: StoryPage,
   parameters: { fullWidth: true },
-} satisfies Meta;
+} satisfies Meta<typeof StoryPage>;
 export default meta;
-type Story = StoryObj<typeof meta>;
+type Story = StoryObj;
 
 export const PushVariations: Story = { render: () => <Preview initial={0} /> };
 export const AnchoredFeed: Story = { render: () => <Preview initial={4} /> };
