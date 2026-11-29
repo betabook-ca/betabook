@@ -370,7 +370,7 @@ it("focuses the linked send while keeping another climber's same-day activity vi
   expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
     card?.querySelector("h3"),
   );
-  expect(card).toHaveClass("ring-2");
+  expect(card).not.toHaveClass("ring-2");
   expect(screen.getByText("Still trying.")).toBeVisible();
   expect(document.activeElement).toContainElement(screen.getByText("Found the sequence."));
   expect(document.activeElement).not.toContainElement(screen.getByText("Still trying."));

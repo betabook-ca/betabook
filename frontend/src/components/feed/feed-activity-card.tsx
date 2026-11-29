@@ -177,10 +177,7 @@ export function FeedActivityCard({
     );
   };
   return (
-    <article
-      aria-label={title}
-      className={clsx(cardClass("none", "bordered"), targetIndex >= 0 && "ring-2 ring-accent")}
-    >
+    <article aria-label={title} className={cardClass("none", "bordered")}>
       <header className="px-4 pt-3 pb-2">
         <h3 className="text-base font-bold break-words">
           {links && activity.climbId != null && activity.climbName ? (
