@@ -39,17 +39,17 @@ const variations = [
   {
     label: "Second send · silent update",
     title: "Sam logged 2 sends",
-    body: "Cedar Arete and Pine Slab",
+    body: "Pine Slab and Cedar Arete",
   },
   {
     label: "Third send · silent update",
     title: "Sam logged 3 sends",
-    body: "Cedar Arete, Pine Slab, and Birch Wall",
+    body: "Pine Slab, Cedar Arete, and Birch Wall",
   },
   {
     label: "Fourth send · silent update",
     title: "Sam logged 4 sends",
-    body: "Cedar Arete, Pine Slab, and 2 more",
+    body: "Pine Slab, Cedar Arete, and 2 more",
   },
 ];
 

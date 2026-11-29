@@ -194,7 +194,7 @@ fn groups_eligible_sends_by_logging_day_across_climb_dates() -> Result<(), DbErr
             sends: 3,
             latest_send_id: 2,
             latest_date: TODAY.into(),
-            climbs: vec!["Easy".into(), "Hard".into(), "Mid".into()],
+            climbs: vec!["Hard".into(), "Mid".into(), "Easy".into()],
         };
         assert_eq!(push_summary(&db, "climber", TODAY).await?, Some(summary));
         assert_eq!(push_summary(&db, "climber", DAY).await?, None);

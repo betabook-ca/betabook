@@ -261,9 +261,9 @@ pub async fn push_summary<D: DbExecutor>(
     logged: &str,
 ) -> Result<Option<PushSummary>, DbError> {
     let rows = db.query_all("SELECT u.name, count(*) OVER () AS sends, c.name AS climb,
-        first_value(s.id) OVER (ORDER BY s.date_sent DESC, s.id DESC) AS latestId, max(s.date_sent) OVER () AS latestDate
+        s.id AS latestId, s.date_sent AS latestDate
         FROM sends s JOIN user u ON u.id=s.user_id JOIN climbs c ON c.id=s.climb_id
-        WHERE s.user_id=? AND s.alert_logged_day=? AND s.date_sent IS NOT NULL AND u.is_private=0 ORDER BY s.id LIMIT 3",
+        WHERE s.user_id=? AND s.alert_logged_day=? AND s.date_sent IS NOT NULL AND u.is_private=0 ORDER BY s.date_sent DESC, s.id DESC LIMIT 3",
         &[DbParam::Text(actor.into()), DbParam::Text(logged.into())]).await?;
     let Some(first) = rows.first() else {
         return Ok(None);

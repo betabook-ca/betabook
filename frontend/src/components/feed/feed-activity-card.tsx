@@ -64,10 +64,9 @@ export function FeedActivityCard({
     if (targetIndex < 0) return;
     const row = target.current;
     if (!row) return;
-    const anchor = entries.length === 1 ? row.closest("article") : row;
-    anchor?.scrollIntoView({ block: "start" });
+    row.closest("article")?.querySelector("h3")?.scrollIntoView({ block: "center" });
     row.focus({ preventScroll: true });
-  }, [focusSend, targetIndex, entries.length]);
+  }, [focusSend, targetIndex]);
   const moreId = useId();
   const first = entries[0];
   if (!first) return null;
@@ -86,7 +85,7 @@ export function FeedActivityCard({
   const targetProps = {
     ref: target,
     tabIndex: -1,
-    className: "py-3 scroll-mt-20 rounded-panel bg-accent/5 ring-1 ring-accent/30 outline-none",
+    className: clsx("py-3 outline-none", entries.length > 1 && "rounded-panel bg-accent/10"),
   };
   const row = ({ day, activity: item }: FeedEntry) => {
     const grade = activityGrade(
@@ -180,7 +179,7 @@ export function FeedActivityCard({
   return (
     <article
       aria-label={title}
-      className={clsx(cardClass("none", "bordered"), targetIndex >= 0 && "scroll-mt-20")}
+      className={clsx(cardClass("none", "bordered"), targetIndex >= 0 && "ring-2 ring-accent")}
     >
       <header className="px-4 pt-3 pb-2">
         <h3 className="text-base font-bold break-words">
