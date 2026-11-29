@@ -7,14 +7,18 @@ import { Example, StoryPage } from "@/stories/fixtures/story-layout";
 
 import { FeedTimeline } from "./feed-timeline";
 
-const climbs = [...feedStoryClimbs, { ...feedStoryClimbs[0], climbId: 4, climbName: "Iron Man" }];
-const dates = ["2026-09-13", "2026-09-13", "2026-09-12", "2026-09-11"];
+const logs = [
+  { climb: feedStoryClimbs[1], date: "2026-11-27" },
+  { climb: feedStoryClimbs[0], date: "2026-11-23" },
+  { climb: feedStoryClimbs[2], date: "2026-11-22" },
+  { climb: { ...feedStoryClimbs[0], climbId: 4, climbName: "Iron Man" }, date: "2026-11-21" },
+];
 const sample = feedDays[0];
-const sends = climbs.map((climb, i) => ({
+const sends = logs.map(({ climb, date }, i) => ({
   ...sample,
   name: "Sam",
   userId: "sam",
-  date: dates[i],
+  date,
   sends: 1,
   sessions: 0,
   repeats: 0,
@@ -35,7 +39,7 @@ const sends = climbs.map((climb, i) => ({
 }));
 
 const variations = [
-  { label: "First send", title: "Sam sent Cedar Arete", body: "Tap to view the send." },
+  { label: "First send", title: "Sam sent Pine Slab", body: "Tap to view the send." },
   {
     label: "Second send · silent update",
     title: "Sam logged 2 sends",
@@ -53,31 +57,23 @@ const variations = [
   },
 ];
 
-function batchDays(count: number) {
-  const days: typeof sends = [];
-  for (const send of sends.slice(0, count)) {
-    const previous = days.at(-1);
-    if (previous?.date === send.date) {
-      previous.activities.push(...send.activities);
-      previous.sends += 1;
-    } else days.push({ ...send, activities: [...send.activities] });
-  }
-  return days;
-}
-
 function Preview({ initial }: { initial: number }) {
   const [count, setCount] = useState(initial);
   if (count) {
-    const days = [...feedDays, ...batchDays(count)].sort((a, b) => b.date.localeCompare(a.date));
-    // The second send shares the first send's date. Later logs are backdated.
+    const days = [...feedDays, ...sends.slice(0, count)].sort((a, b) =>
+      b.date.localeCompare(a.date),
+    );
     return (
       <StoryPage title="Feed">
-        <FeedTimeline days={days} view="all" focusSend={count === 1 ? 101 : 102} links={false} />
+        <FeedTimeline days={days} view="all" focusSend={sends[0].activities[0].id} links={false} />
       </StoryPage>
     );
   }
   return (
-    <StoryPage title="Send notifications">
+    <StoryPage
+      title="Send notifications"
+      description="On Nov 28, 2026, Sam logs Pine Slab at 10:00 am (sent Nov 27) and Cedar Arete at 10:05 am (sent Nov 23). Tap the two-send notification to see where it lands."
+    >
       {variations.map(({ label, title, body }, i) => (
         <Example key={label} title={label}>
           <button
