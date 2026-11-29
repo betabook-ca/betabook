@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { FeedDay } from "@/lib/community-types";
 
@@ -56,6 +56,18 @@ const friend: FeedDay = {
     },
   ],
 };
+
+it("scrolls to the newly linked date when both sections are already loaded", () => {
+  const days = [{ ...day, date: "2026-09-02" }, day];
+  const scroll = vi.mocked(Element.prototype.scrollIntoView);
+  const { rerender } = render(<FeedTimeline days={days} view="all" focusDate={day.date} />);
+  expect(screen.getByRole("region", { name: "Sep 1, 2026" })).toHaveFocus();
+
+  rerender(<FeedTimeline days={days} view="all" focusDate="2026-09-02" />);
+  const today = screen.getByRole("region", { name: "Sep 2, 2026" });
+  expect(scroll.mock.contexts.at(-1)).toBe(today);
+  expect(today).toHaveFocus();
+});
 
 it("uses a shared climb heading and one date, retaining statuses, notes and grade ownership", () => {
   render(<FeedTimeline days={[day, friend]} view="all" />);
@@ -348,4 +360,18 @@ it("stops a video in the extra rows when they collapse", async () => {
   await user.click(screen.getByRole("button", { name: "Show less activity" }));
   // Hidden content keeps playing; collapsed rows have to go entirely.
   expect(document.querySelector("iframe")).toBeNull();
+});
+
+it("focuses the linked send while keeping another climber's same-day activity visible", () => {
+  render(
+    <FeedTimeline days={[friend, day]} view="all" focusDate={day.date} focusSend={activity.id} />,
+  );
+  const card = screen.getByText("Found the sequence.").closest("article");
+  const scroll = vi.mocked(Element.prototype.scrollIntoView);
+  expect(scroll.mock.contexts.at(-1)).toBe(card);
+  expect(scroll).toHaveBeenLastCalledWith({ block: "start" });
+  expect(card).not.toHaveClass("ring-2");
+  expect(screen.getByText("Still trying.")).toBeVisible();
+  expect(document.activeElement).toContainElement(screen.getByText("Found the sequence."));
+  expect(document.activeElement).not.toContainElement(screen.getByText("Still trying."));
 });

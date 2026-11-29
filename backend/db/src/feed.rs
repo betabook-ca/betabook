@@ -96,6 +96,18 @@ pub async fn get_feed_page<D: DbExecutor>(
     page_size: usize,
     prefs: GradePreferences,
 ) -> Result<FeedPage, DbError> {
+    get_feed_page_with_anchor(db, viewer_id, view, cursor, page_size, prefs, None).await
+}
+
+pub async fn get_feed_page_with_anchor<D: DbExecutor>(
+    db: &D,
+    viewer_id: &str,
+    view: &str,
+    cursor: Option<&FeedCursor>,
+    page_size: usize,
+    prefs: GradePreferences,
+    focus_send: Option<i64>,
+) -> Result<FeedPage, DbError> {
     let limit = clamp_page_size(page_size, FEED_PAGE_SIZE, FEED_PAGE_SIZE);
     let show_all = i64::from(view != "sends");
     let mut params = Vec::new();
@@ -143,6 +155,8 @@ pub async fn get_feed_page<D: DbExecutor>(
     };
 
     params.push(DbParam::Int((limit + 1) as i64));
+
+    params.push(DbParam::Int(focus_send.unwrap_or(0)));
 
     let sql = format!(
         "WITH friends AS ({friends_cte}), authors AS (
@@ -206,7 +220,7 @@ pub async fn get_feed_page<D: DbExecutor>(
       AND p.kind IN ('send', 'repeat')
     LEFT JOIN areas area_parent ON area_parent.id = a.parent_id
     LEFT JOIN areas area_grandparent ON area_grandparent.id = area_parent.parent_id
-    WHERE p.dayRank <= ? AND (p.position <= 3 OR p.kind = 'goal')
+    WHERE p.dayRank <= ? AND (p.position <= 3 OR p.kind = 'goal' OR (p.kind = 'send' AND p.id = ?))
     ORDER BY p.date DESC, p.userId DESC, (p.kind = 'goal') DESC, p.position"
     );
 

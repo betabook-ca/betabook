@@ -14,10 +14,11 @@ use crate::state::{ApiError, AppState};
 
 /// Alert the climber's friends after the response. A failure leaves the send
 /// committed; the next same-day send retries the fan-out.
-pub(super) fn schedule(state: &AppState, actor: &str, day: &str) {
+pub(super) fn schedule(state: &AppState, actor: &str, climb_id: i64, day: &str, logged: &str) {
     if !send_alerts::alerts_for_day(day, &super::actions::today_utc(state)) {
         return;
     }
+    let logged = logged.to_owned();
     let background = state.clone();
     let actor = actor.to_owned();
     let day = day.to_owned();
@@ -27,13 +28,19 @@ pub(super) fn schedule(state: &AppState, actor: &str, day: &str) {
         {
             crate::observability::background_error("send_alerts", error);
         }
-        if let Err(error) = push(&background, &actor, &day).await {
+        if let Err(error) =
+            send_alerts::record_alert_send(background.db(), &actor, climb_id, &day, &logged).await
+        {
+            crate::observability::background_error("send_alerts", error);
+            return;
+        }
+        if let Err(error) = push(&background, &actor, &day, &logged).await {
             crate::observability::background_error("send_alerts", error);
         }
     });
 }
 
-async fn push(state: &AppState, actor: &str, day: &str) -> Result<(), ApiError> {
+async fn push(state: &AppState, actor: &str, day: &str, logged: &str) -> Result<(), ApiError> {
     let Some(vapid) = super::push::vapid(state) else {
         return Ok(());
     };
@@ -41,25 +48,36 @@ async fn push(state: &AppState, actor: &str, day: &str) -> Result<(), ApiError> 
     if targets.is_empty() {
         return Ok(());
     }
-    let Some(summary) = send_alerts::push_summary(state.db(), actor, day).await? else {
+    let Some(summary) = send_alerts::push_summary(state.db(), actor, logged).await? else {
         return Ok(());
     };
-    let (title, body) = if summary.sends == 1 {
-        (
-            format!("{} sent {}", summary.name, summary.latest_climb),
-            "Tap to open your feed.".to_owned(),
-        )
-    } else {
-        (
-            format!("{} sent {} climbs", summary.name, summary.sends),
-            format!("Latest: {}.", summary.latest_climb),
-        )
+    let names = &summary.climbs;
+    let (title, body) = match names.as_slice() {
+        [] => return Ok(()),
+        [one] => (
+            format!("{} sent {one}", summary.name),
+            "Tap to view the send.".to_owned(),
+        ),
+        [one, two, ..] => {
+            let body = match summary.sends {
+                2 => format!("{one} and {two}"),
+                3 => format!("{one}, {two}, and {}", names[2]),
+                n => format!("{one}, {two}, and {} more", n - 2),
+            };
+            (
+                format!("{} logged {} sends", summary.name, summary.sends),
+                body,
+            )
+        }
     };
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("date", &summary.latest_date)
+        .append_pair("send", &summary.latest_send_id.to_string())
+        .finish();
     let payload = json!({
-        "title": title,
-        "body": body,
-        "url": format!("/feed?date={day}"),
-        "tag": format!("send-alert:{actor}:{day}"),
+        "title": title, "body": body, "silent": summary.sends > 1,
+        "url": format!("/feed?{query}"),
+        "tag": format!("send-alert:{actor}:{logged}"),
     })
     .to_string();
     super::push::notify(state, &vapid, &targets, &payload).await;

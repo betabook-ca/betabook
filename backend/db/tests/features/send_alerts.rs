@@ -163,19 +163,41 @@ fn two_devices_receive_independent_event_types() -> Result<(), DbError> {
 }
 
 #[test]
-fn summarizes_the_day_by_its_latest_send() -> Result<(), DbError> {
+fn groups_eligible_sends_by_logging_day_across_climb_dates() -> Result<(), DbError> {
     let db = migrated_db();
     run_async(async {
         fixture(&db).await?;
-        send(&db, 2, DAY).await?;
+        send(&db, 2, TODAY).await?;
         send(&db, 3, DAY).await?;
+        for (climb, sent) in [(1, DAY), (2, TODAY), (3, DAY)] {
+            betabook_db::send_alerts::record_alert_send(&db, "climber", climb, sent, TODAY).await?;
+        }
+        let page = betabook_db::feed::get_feed_page_with_anchor(
+            &db,
+            "friend",
+            "sends",
+            None,
+            20,
+            Default::default(),
+            Some(2),
+        )
+        .await?;
+        assert_eq!(
+            page.days
+                .iter()
+                .map(|day| (day.date.as_str(), day.activities.len()))
+                .collect::<Vec<_>>(),
+            [(TODAY, 1), (DAY, 2)]
+        );
         let summary = PushSummary {
             name: "Climber".to_owned(),
             sends: 3,
-            latest_climb: "Mid".to_owned(),
+            latest_send_id: 2,
+            latest_date: TODAY.into(),
+            climbs: vec!["Hard".into(), "Mid".into(), "Easy".into()],
         };
-        assert_eq!(push_summary(&db, "climber", DAY).await?, Some(summary));
-        assert_eq!(push_summary(&db, "climber", TODAY).await?, None);
+        assert_eq!(push_summary(&db, "climber", TODAY).await?, Some(summary));
+        assert_eq!(push_summary(&db, "climber", DAY).await?, None);
         Ok(())
     })
 }

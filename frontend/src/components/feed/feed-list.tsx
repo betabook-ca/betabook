@@ -23,6 +23,7 @@ type FeedResultProps = {
   initialPage: FeedPage;
   view: FeedView;
   hasFriends: boolean;
+  focusSend?: number | null;
   focusDate?: string | null;
 };
 
@@ -34,6 +35,7 @@ export function FeedList({
   view,
   hasFriends,
   focusDate = null,
+  focusSend,
   viewerId,
   toolbar,
   pending = false,
@@ -87,7 +89,8 @@ export function FeedList({
         )}
         {initialPage ? (
           <FeedResults
-            key={view}
+            key={JSON.stringify([view, focusDate, focusSend])}
+            focusSend={focusSend}
             initialPage={initialPage}
             view={view}
             hasFriends={hasFriends}
@@ -108,7 +111,13 @@ export function FeedList({
   );
 }
 
-function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedResultProps) {
+function FeedResults({
+  initialPage,
+  view,
+  hasFriends,
+  focusSend,
+  focusDate = null,
+}: FeedResultProps) {
   const { items, hasMore, loadingMore, loadMoreFailed, loadMore } = usePagedList<FeedDay, null>({
     initialItems: initialPage.days,
     initialHasMore: initialPage.hasMore,
@@ -117,6 +126,7 @@ function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedRe
     mergeMeta: () => null,
     fetchPage: async (_offset, _page, last, signal) => {
       const params = new URLSearchParams({ view });
+      if (focusSend) params.set("send", String(focusSend));
       if (last)
         params.set(
           "cursor",
@@ -133,13 +143,17 @@ function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedRe
   });
   const focusPages = useRef(0);
   const oldest = items.at(-1)?.date;
-  const needsOlder = focusDate !== null && oldest !== undefined && oldest > focusDate;
+  const needsOlder =
+    focusDate !== null &&
+    oldest !== undefined &&
+    (oldest > focusDate || (oldest === focusDate && !!focusSend)) &&
+    !items.some((day) => day.activities.some((a) => a.kind === "send" && a.id === focusSend));
   useEffect(() => {
     if (!needsOlder || !hasMore || loadingMore || loadMoreFailed) return;
-    if (focusPages.current >= MAX_FOCUS_PAGES) return;
+    if (!focusSend && focusPages.current >= MAX_FOCUS_PAGES) return;
     focusPages.current += 1;
     void loadMore();
-  }, [needsOlder, hasMore, loadingMore, loadMoreFailed, loadMore]);
+  }, [focusSend, needsOlder, hasMore, loadingMore, loadMoreFailed, loadMore]);
   return (
     <>
       {" "}
@@ -156,7 +170,7 @@ function FeedResults({ initialPage, view, hasFriends, focusDate = null }: FeedRe
         />
       ) : (
         <>
-          <FeedTimeline days={items} view={view} focusDate={focusDate} />
+          <FeedTimeline focusSend={focusSend} days={items} view={view} focusDate={focusDate} />
           {hasMore ? (
             <LoadMoreButton onPress={loadMore} loading={loadingMore} failed={loadMoreFailed} />
           ) : (

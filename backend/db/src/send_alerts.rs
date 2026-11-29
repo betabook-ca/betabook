@@ -112,7 +112,9 @@ pub struct PushTarget {
 pub struct PushSummary {
     pub name: String,
     pub sends: i64,
-    pub latest_climb: String,
+    pub climbs: Vec<String>,
+    pub latest_send_id: i64,
+    pub latest_date: String,
 }
 
 /// Registers this device for the user, taking it over from any earlier account.
@@ -241,30 +243,39 @@ fn push_target(row: &DbRow) -> Result<PushTarget, DbError> {
     })
 }
 
-/// The climber's name, their send count that day and the latest climb sent.
+pub async fn record_alert_send<D: DbExecutor>(
+    db: &D,
+    actor: &str,
+    climb_id: i64,
+    sent: &str,
+    logged: &str,
+) -> Result<(), DbError> {
+    db.execute("UPDATE sends SET alert_logged_day=? WHERE user_id=? AND climb_id=? AND date_sent=? AND alert_logged_day IS NULL AND EXISTS (SELECT 1 FROM user WHERE id=sends.user_id AND is_private=0)",
+        &[DbParam::Text(logged.into()), DbParam::Text(actor.into()), DbParam::Int(climb_id), DbParam::Text(sent.into())]).await?;
+    Ok(())
+}
+
 pub async fn push_summary<D: DbExecutor>(
     db: &D,
-    actor_id: &str,
-    day: &str,
+    actor: &str,
+    logged: &str,
 ) -> Result<Option<PushSummary>, DbError> {
-    let Some(row) = db
-        .query_one(
-            "SELECT u.name, count(*) OVER () AS sends, c.name AS climbName
-             FROM sends s JOIN user u ON u.id = s.user_id JOIN climbs c ON c.id = s.climb_id
-             WHERE s.user_id = ? AND s.date_sent = ?
-             ORDER BY s.id DESC LIMIT 1",
-            &[
-                DbParam::Text(actor_id.to_owned()),
-                DbParam::Text(day.to_owned()),
-            ],
-        )
-        .await?
-    else {
+    let rows = db.query_all("SELECT u.name, count(*) OVER () AS sends, c.name AS climb,
+        s.id AS latestId, s.date_sent AS latestDate
+        FROM sends s JOIN user u ON u.id=s.user_id JOIN climbs c ON c.id=s.climb_id
+        WHERE s.user_id=? AND s.alert_logged_day=? AND s.date_sent IS NOT NULL AND u.is_private=0 ORDER BY s.date_sent DESC, s.id DESC LIMIT 3",
+        &[DbParam::Text(actor.into()), DbParam::Text(logged.into())]).await?;
+    let Some(first) = rows.first() else {
         return Ok(None);
     };
     Ok(Some(PushSummary {
-        name: row.get_string("name")?,
-        sends: row.get_i64("sends")?,
-        latest_climb: row.get_string("climbName")?,
+        name: first.get_string("name")?,
+        sends: first.get_i64("sends")?,
+        latest_send_id: first.get_i64("latestId")?,
+        latest_date: first.get_string("latestDate")?,
+        climbs: rows
+            .iter()
+            .map(|row| row.get_string("climb"))
+            .collect::<Result<_, _>>()?,
     }))
 }

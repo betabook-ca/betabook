@@ -101,6 +101,26 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   assert.deepEqual(await send(await climb("Second problem"), today), { ok: true });
   await waitForUnread();
 
+  assert.deepEqual(await send(await climb("Earlier ascent"), isoDay(-2)), { ok: true });
+  const sendId = required(
+    await db
+      .prepare(
+        "SELECT id FROM sends WHERE user_id='alerts-climber' AND date_sent=? ORDER BY id DESC LIMIT 1",
+      )
+      .bind(today)
+      .first<number>("id"),
+  );
+  const feed = await apiJson(
+    await server.fetch(`/api/pages/feed?send=${sendId}`, { headers: { cookie: friend } }),
+    "/api/pages/feed",
+  );
+  const activities = feed.page.days.flatMap((day) => day.activities);
+  assert.ok(activities.some((a) => a.kind === "send" && a.id === sendId));
+  assert.ok(
+    activities.some((a) => a.climbName === "Old problem"),
+    "the normal Feed still includes sends outside the batch",
+  );
+
   const notifications = async () =>
     (
       await apiJson(
@@ -134,7 +154,7 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
     await postAction(server, friend, "setNotificationPreferences", { friendRequestEmails: false }),
     { ok: true },
   );
-  assert.equal(await unreadCount(), 1, "the badge has no setting");
+  assert.equal(await unreadCount(), 2, "the badge counts both climb dates");
   assert.deepEqual(await notifications(), {
     friendRequestEmails: false,
     friendRequestPush: false,

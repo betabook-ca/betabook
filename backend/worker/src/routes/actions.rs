@@ -1569,8 +1569,23 @@ pub async fn dispatch_action(
             .await;
             map_mutation_result(res, |_| {
                 super::goal_refresh::schedule(&state, &session.user.id);
-                if send_input_if_new.is_some() {
-                    super::send_alerts::schedule(&state, &session.user.id, &input.entry_date);
+                if send_input_if_new.is_some()
+                    && let Some(climb_id) = input.climb_id
+                {
+                    let logged = form
+                        .get("loggedDay")
+                        .filter(|value| {
+                            betabook_domain::sends::days_between(value, &today)
+                                .is_some_and(|days| days.abs() <= 1)
+                        })
+                        .unwrap_or(&today);
+                    super::send_alerts::schedule(
+                        &state,
+                        &session.user.id,
+                        climb_id,
+                        &input.entry_date,
+                        logged,
+                    );
                 }
                 action_ok()
             })
