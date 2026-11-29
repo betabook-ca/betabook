@@ -367,9 +367,9 @@ it("focuses the linked send while keeping another climber's same-day activity vi
     <FeedTimeline days={[friend, day]} view="all" focusDate={day.date} focusSend={activity.id} />,
   );
   const card = screen.getByText("Found the sequence.").closest("article");
-  expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(
-    card?.querySelector("h3"),
-  );
+  const scroll = vi.mocked(Element.prototype.scrollIntoView);
+  expect(scroll.mock.contexts.at(-1)).toBe(card);
+  expect(scroll).toHaveBeenLastCalledWith({ block: "start" });
   expect(card).not.toHaveClass("ring-2");
   expect(screen.getByText("Still trying.")).toBeVisible();
   expect(document.activeElement).toContainElement(screen.getByText("Found the sequence."));

@@ -72,3 +72,21 @@ test(
     expect(collapseBox.y).toBeGreaterThanOrEqual(lastBox.y + lastBox.height);
   },
 );
+
+test(
+  "notification opens the offscreen send at the top of the Feed",
+  { tag: "@layout" },
+  async ({ page }, info) => {
+    await openStory(page, info, "patterns-community-send-notifications--anchored-feed");
+    const card = page
+      .getByRole("region", { name: "Nov 27, 2026" })
+      .getByRole("article", { name: "Pine Slab", exact: true })
+      .filter({ has: page.getByText("Sam", { exact: true }) });
+    await expect(card).not.toBeInViewport();
+    await page.getByRole("button", { name: "Open Sam’s send notification" }).click();
+    await expect
+      .poll(async () => Math.abs(await card.evaluate((el) => el.getBoundingClientRect().top)))
+      .toBeLessThanOrEqual(1);
+    await expect(card.getByRole("heading", { name: "Pine Slab" })).toBeInViewport({ ratio: 1 });
+  },
+);

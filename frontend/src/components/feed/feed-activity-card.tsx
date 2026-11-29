@@ -64,7 +64,7 @@ export function FeedActivityCard({
     if (targetIndex < 0) return;
     const row = target.current;
     if (!row) return;
-    row.closest("article")?.querySelector("h3")?.scrollIntoView({ block: "center" });
+    row.closest("article")?.scrollIntoView({ block: "start" });
     row.focus({ preventScroll: true });
   }, [focusSend, targetIndex]);
   const moreId = useId();
