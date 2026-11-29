@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 
-import { feedDays } from "@/stories/fixtures/feed";
+import { feedDays, feedEdgeDays } from "@/stories/fixtures/feed";
 import { feedStoryClimbs } from "@/stories/fixtures/feed-climbs";
 import { Example, StoryPage } from "@/stories/fixtures/story-layout";
 
@@ -57,15 +57,39 @@ const variations = [
   },
 ];
 
+const newerActivity = feedEdgeDays
+  .filter((day) => day.date === feedEdgeDays[0].date)
+  .map((day) => ({ ...day, date: "2026-11-28" }));
+
+const surroundingActivity = feedDays.map((day) => ({
+  ...day,
+  date: day.date === "2026-09-13" ? "2026-11-27" : "2026-11-20",
+}));
+
 function Preview({ initial }: { initial: number }) {
+  const [anchorEnabled, setAnchorEnabled] = useState(initial === 0);
   const [count, setCount] = useState(initial);
   if (count) {
-    const days = [...feedDays, ...sends.slice(0, count)].sort((a, b) =>
+    const days = [...newerActivity, ...surroundingActivity, ...sends.slice(0, count)].sort((a, b) =>
       b.date.localeCompare(a.date),
     );
     return (
       <StoryPage title="Feed">
-        <FeedTimeline days={days} view="all" focusSend={sends[0].activities[0].id} links={false} />
+        {initial > 0 && !anchorEnabled && (
+          <button
+            type="button"
+            className="self-start text-sm text-accent"
+            onClick={() => setAnchorEnabled(true)}
+          >
+            Open Sam’s send notification
+          </button>
+        )}
+        <FeedTimeline
+          days={days}
+          view="all"
+          focusSend={anchorEnabled ? sends[0].activities[0].id : null}
+          links={false}
+        />
       </StoryPage>
     );
   }
