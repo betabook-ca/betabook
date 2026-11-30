@@ -1,5 +1,6 @@
+use crate::sends::MutationError;
 use betabook_domain::grades::ClimbType;
-use betabook_domain::public_catalog::PublicAreaDetails;
+use betabook_domain::public_catalog::{PublicAreaDetails, validate_catalog_text};
 use serde::Serialize;
 
 use crate::executor::{DbError, DbExecutor, DbParam};
@@ -158,7 +159,8 @@ pub async fn create_area<D: DbExecutor>(
     parent_id: i64,
     name: &str,
     description: Option<&str>,
-) -> Result<i64, DbError> {
+) -> Result<i64, MutationError> {
+    validate_catalog_text(Some(name), description).map_err(MutationError::Validation)?;
     let row = db
         .query_one(
             "INSERT INTO areas (parent_id, name, description) VALUES (?, ?, ?) RETURNING id",
@@ -173,14 +175,15 @@ pub async fn create_area<D: DbExecutor>(
         )
         .await?
         .ok_or(DbError::Column("id"))?;
-    row.get_i64("id")
+    Ok(row.get_i64("id")?)
 }
 
 pub async fn update_area_description<D: DbExecutor>(
     db: &D,
     area_id: i64,
     description: Option<&str>,
-) -> Result<(), DbError> {
+) -> Result<(), MutationError> {
+    validate_catalog_text(None, description).map_err(MutationError::Validation)?;
     db.execute(
         "UPDATE areas SET description = ? WHERE id = ?",
         &[
@@ -202,7 +205,8 @@ pub async fn create_climb<D: DbExecutor>(
     climb_type: ClimbType,
     grade: i64,
     description: Option<&str>,
-) -> Result<i64, DbError> {
+) -> Result<i64, MutationError> {
+    validate_catalog_text(Some(name), description).map_err(MutationError::Validation)?;
     let row = db
         .query_one(
             "INSERT INTO climbs (area_id, name, type, grade, description) VALUES (?, ?, ?, ?, ?) RETURNING id",
@@ -219,14 +223,15 @@ pub async fn create_climb<D: DbExecutor>(
         )
         .await?
         .ok_or(DbError::Column("id"))?;
-    row.get_i64("id")
+    Ok(row.get_i64("id")?)
 }
 
 pub async fn update_climb_description<D: DbExecutor>(
     db: &D,
     climb_id: i64,
     description: Option<&str>,
-) -> Result<(), DbError> {
+) -> Result<(), MutationError> {
+    validate_catalog_text(None, description).map_err(MutationError::Validation)?;
     db.execute(
         "UPDATE climbs SET description = ? WHERE id = ?",
         &[

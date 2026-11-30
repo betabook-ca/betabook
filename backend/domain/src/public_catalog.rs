@@ -9,6 +9,24 @@ pub const DEFAULT_BOULDER_RANGE: [i64; 2] = [0, (BOULDER_HUECO.len() as i64) - 1
 pub const DEFAULT_SPORT_RANGE: [i64; 2] = [0, (ROPE_YDS.len() as i64) - 1];
 pub const DEFAULT_TRAD_RANGE: [i64; 2] = [0, (ROPE_YDS.len() as i64) - 1];
 
+pub const CATALOG_NAME_MAX_LENGTH: usize = 200;
+pub const CATALOG_DESCRIPTION_MAX_LENGTH: usize = 4_000;
+
+/// HTML maxLength counts UTF-16 units, including two for supplementary characters.
+pub fn validate_catalog_text(name: Option<&str>, description: Option<&str>) -> Result<(), String> {
+    if name.is_some_and(|s| s.encode_utf16().count() > CATALOG_NAME_MAX_LENGTH) {
+        return Err(format!(
+            "Name must be {CATALOG_NAME_MAX_LENGTH} characters or fewer"
+        ));
+    }
+    if description.is_some_and(|s| s.encode_utf16().count() > CATALOG_DESCRIPTION_MAX_LENGTH) {
+        return Err(format!(
+            "Description must be {CATALOG_DESCRIPTION_MAX_LENGTH} characters or fewer"
+        ));
+    }
+    Ok(())
+}
+
 pub const MAX_RATING: i64 = 5;
 pub const DEFAULT_RATING_RANGE: [i64; 2] = [0, 0];
 
