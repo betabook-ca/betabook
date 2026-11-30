@@ -18,7 +18,12 @@ export default function UserJournalRoute({ viewerId }: { viewerId: string | null
   const query = params.toString();
   const filter = journalFilter(query);
   const load = (signal: AbortSignal) =>
-    fetchApi("/api/pages/users/{id}/journal", { path: { id }, query: params, signal });
+    fetchApi("/api/pages/users/{id}/journal", {
+      sessionEvents: true,
+      path: { id },
+      query: params,
+      signal,
+    });
   const {
     data,
     query: committed,
