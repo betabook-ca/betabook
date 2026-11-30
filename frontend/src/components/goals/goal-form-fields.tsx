@@ -285,10 +285,7 @@ export function GoalTimeframeField({
         value={repeat === "none" ? period : repeat}
         onChange={(value) => {
           if (repeat === "none") setPeriod(value);
-          else if (value !== "custom") {
-            setCadence(value);
-            setPeriod(value);
-          }
+          else if (value !== "custom") setCadence(value);
           clearError();
         }}
         className={`${sentenceTimeframeWidth(repeat === "none" ? period : repeat)} ${SENTENCE_SELECT_TEXT_CLASS}`}

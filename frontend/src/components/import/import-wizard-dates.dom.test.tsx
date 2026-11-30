@@ -293,7 +293,10 @@ it.each(["saved", "unconfirmed"] as const)(
   },
 );
 
-it("stops looking up later batches when the climber goes back", async () => {
+it.each([
+  { scenario: "continues matching", goBack: false },
+  { scenario: "goes back", goBack: true },
+])("requests only the relevant batches when the climber $scenario", async ({ goBack }) => {
   let finish!: (value: Awaited<ReturnType<typeof resolveImportClimbs>>) => void;
   const pending = new Promise<Awaited<ReturnType<typeof resolveImportClimbs>>>((resolve) => {
     finish = resolve;
@@ -312,7 +315,11 @@ it("stops looking up later batches when the climber goes back", async () => {
   );
   await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file);
   await waitFor(() => expect(resolveImportClimbs).toHaveBeenCalledTimes(1));
-  await userEvent.click(screen.getByRole("button", { name: "1 Upload" }));
+  if (goBack) await userEvent.click(screen.getByRole("button", { name: "1 Upload" }));
   await act(async () => finish({ ok: true, value: [] }));
-  expect(resolveImportClimbs).toHaveBeenCalledTimes(1);
+  if (goBack) {
+    expect(resolveImportClimbs).toHaveBeenCalledTimes(1);
+  } else {
+    await waitFor(() => expect(resolveImportClimbs).toHaveBeenNthCalledWith(2, ["Climb 101"]));
+  }
 });

@@ -252,7 +252,7 @@ it("excludes yearly training and preserves custom dates across recurrence toggle
   await user.click(screen.getByRole("checkbox", { name: "Make this a recurring goal" }));
   await user.click(screen.getByRole("button", { name: /Timeframe/ }));
   expect(screen.queryByRole("option", { name: "every year" })).not.toBeInTheDocument();
-  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("option", { name: "every week" }));
   await user.click(screen.getByRole("checkbox", { name: "Make this a recurring goal" }));
   await user.click(screen.getByRole("button", { name: "Create goal" }));
   await waitFor(() =>
