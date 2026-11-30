@@ -377,10 +377,23 @@ pub struct SendVerificationBody {
 #[worker::send]
 pub async fn send_verification_email_route(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<SendVerificationBody>,
 ) -> Result<Response, ApiError> {
     let email = body.email.trim().to_ascii_lowercase();
-    if let Some(user) = find_user_by_email(state.db(), &email).await?
+    let limiter = state
+        .env()
+        .rate_limiter("VERIFICATION_RESEND_RATE_LIMITER")?;
+    let address = super::limits::client_address(&headers);
+    if !limiter.limit(format!("ip:{address}")).await?.success {
+        return Ok(super::limits::too_many_requests(60));
+    }
+    let recipient = hex::encode(Sha256::digest(email.as_bytes()));
+    if limiter
+        .limit(format!("recipient:{recipient}"))
+        .await?
+        .success
+        && let Some(user) = find_user_by_email(state.db(), &email).await?
         && !user.email_verified
     {
         let ver_id = random_hex(16).map_err(ApiError::internal)?;
