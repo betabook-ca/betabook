@@ -51,7 +51,7 @@ export function ClimbListIndex({
       )}
 
       {lists.length > 0 && (
-        <ul className="flex flex-col gap-3">
+        <ul role="list" className="flex flex-col gap-3">
           {lists.map((list) => (
             <IndexCard
               key={list.id}

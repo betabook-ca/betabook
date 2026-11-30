@@ -27,7 +27,7 @@ export function ProjectSuggestionList({
   return (
     <section className="flex flex-col gap-2">
       <Eyebrow as="h3">Recommended projects</Eyebrow>
-      <ul aria-label="Suggested projects" className="flex flex-col gap-1.5">
+      <ul role="list" aria-label="Suggested projects" className="flex flex-col gap-1.5">
         {suggestions.map((climb) => (
           <li key={climb.climbId}>
             <Button

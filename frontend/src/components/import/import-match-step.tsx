@@ -216,7 +216,7 @@ export function ImportMatchStep({
               }
             />
           ) : (
-            <ul className="flex flex-col divide-y divide-separator">
+            <ul role="list" className="flex flex-col divide-y divide-separator">
               {visible.slice(0, shown).map((r) => (
                 <MatchRow
                   key={r.row.rowIndex}

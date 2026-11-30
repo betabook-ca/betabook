@@ -111,7 +111,7 @@ export function ImportReviewStep({
           <summary className={`${TEXT_BUTTON_CLASS} text-sm text-muted`}>
             View rows that can&apos;t be imported
           </summary>
-          <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
+          <ul role="list" className="mt-2 flex flex-col gap-1 text-xs text-muted">
             {invalid.map((row) => (
               <li key={row.rowIndex}>
                 Row {row.rowIndex + 1}: {row.reason}
@@ -125,7 +125,7 @@ export function ImportReviewStep({
         <div className="flex flex-col gap-1">
           <p className="text-sm">Some values will be adjusted during import:</p>
           <InlineAlert status="warning">
-            <ul className="flex flex-col gap-1">
+            <ul role="list" className="flex flex-col gap-1">
               {warnings.map((warning) => (
                 <li key={warning.field}>
                   {warning.count} {warning.count === 1 ? "row" : "rows"}: {warning.message} (

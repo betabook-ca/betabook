@@ -91,7 +91,7 @@ export function ReviewQueue({
                     </span>
                   )}
                   {description.details.length > 0 && (
-                    <ul className="flex flex-col gap-0.5 text-xs text-muted">
+                    <ul role="list" className="flex flex-col gap-0.5 text-xs text-muted">
                       {description.details.map((detail) => (
                         <li key={detail}>{detail}</li>
                       ))}

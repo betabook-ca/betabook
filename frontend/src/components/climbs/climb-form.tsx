@@ -170,8 +170,8 @@ export function ClimbForm({
         <DisciplinePicker value={type} onChange={handleTypeChange} isRequired />
 
         <div className="flex flex-col gap-2">
-          <Label isRequired>Grade</Label>
           <OptionSelect
+            showLabel
             ariaLabel="Grade"
             isRequired
             className={FIELD_WIDTH_CLASS.short}

@@ -40,7 +40,7 @@ export function RunningCosts({
           )}
         </div>
         {meters ? (
-          <ul className={PANEL_CLASS}>
+          <ul role="list" className={PANEL_CLASS}>
             {meters.map((meter) => (
               <li key={meter.key} className="flex flex-col gap-2 p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

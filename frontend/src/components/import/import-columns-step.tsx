@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Label } from "@heroui/react";
+import { Button } from "@heroui/react";
 
 import { cardClass } from "@/components/ui/card";
 import { choicePillClass } from "@/components/ui/choice-pill";
@@ -112,8 +112,8 @@ export function ImportColumnsStep({
     return (
       // Allow the grid cell to shrink below a long preview's intrinsic width.
       <div key={key} className="flex min-w-0 flex-col gap-2">
-        <Label>{label}</Label>
         <OptionSelect
+          showLabel
           ariaLabel={label}
           value={value ? columnKey(value) : NO_COLUMN}
           onChange={(chosen) => onChange({ ...columnMapping, [key]: headerOf(chosen) })}

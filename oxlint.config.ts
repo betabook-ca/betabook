@@ -131,9 +131,9 @@ export default defineConfig({
     "jsx-a11y/no-redundant-roles": ["error", { ul: ["list"], ol: ["list"] }],
 
     // Composite interactive containers (comboboxes, radiogroups) manage roving tabindex and keys across children.
-    "jsx-a11y/no-noninteractive-element-to-interactive-role": "off",
-    "jsx-a11y/click-events-have-key-events": "off",
-    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+    "jsx-a11y/click-events-have-key-events": "error",
+    "jsx-a11y/interactive-supports-focus": "error",
 
     // Tests narrowing TypeScript discriminated unions (if (res.kind === "ok") expect(...)) need conditional asserts.
     "vitest/no-conditional-expect": "off",
@@ -210,6 +210,14 @@ export default defineConfig({
     "react/no-multi-comp": "off",
   },
   overrides: [
+    {
+      // The combobox owns DOM focus and handles keyboard selection of its active descendant.
+      files: ["frontend/src/components/search/search-results.tsx"],
+      rules: {
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/interactive-supports-focus": "off",
+      },
+    },
     {
       // These loops consume a cursor or stream, wait on queued work, or reuse one build/browser context.
       files: [
