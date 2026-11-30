@@ -222,10 +222,12 @@ function OutroSlide({
   year,
   onReplay,
   onClose,
+  extra,
 }: {
   year: number;
   onReplay: () => void;
   onClose: () => void;
+  extra?: ReactNode;
 }) {
   return (
     <>
@@ -253,6 +255,7 @@ function OutroSlide({
         >
           See the full recap
         </Button>
+        {extra}
       </div>
     </>
   );
@@ -327,11 +330,14 @@ export function SlideContent({
   whose,
   onReplay,
   onClose,
+  extra,
 }: {
   slide: StorySlide;
   whose: string;
   onReplay: () => void;
   onClose: () => void;
+  /** Shown under the closing card's buttons: the owner's download. */
+  extra?: ReactNode;
 }) {
   switch (slide.kind) {
     case "title":
@@ -500,7 +506,7 @@ export function SlideContent({
     case "pump":
       return <PumpSlide climbName={slide.climbName} label={slide.label} rating={slide.rating} />;
     case "outro":
-      return <OutroSlide year={slide.year} onReplay={onReplay} onClose={onClose} />;
+      return <OutroSlide year={slide.year} onReplay={onReplay} onClose={onClose} extra={extra} />;
     default:
       return null;
   }

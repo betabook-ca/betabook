@@ -8,11 +8,13 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 
 import type { StorySlide } from "@/lib/year-in-review";
 
 import { SlideContent, slideTheme } from "./story-slides";
+import { StoryVideoDownload, useStoryVideo } from "./story-video-download";
 
 import styles from "./story-player.module.css";
 
@@ -33,10 +35,13 @@ export function StoryStage({
   slides,
   whose,
   onClose,
+  closingExtra,
 }: {
   slides: StorySlide[];
   whose: string;
   onClose: () => void;
+  /** Shown on the closing card, under its buttons. */
+  closingExtra?: ReactNode;
 }) {
   const [index, setIndex] = useState(0);
   // Bumped by "Watch again", so the first card remounts and replays.
@@ -148,7 +153,13 @@ export function StoryStage({
         onPointerLeave={() => setHeld(false)}
       >
         <div key={`${round}-${slide.kind}`} className="contents">
-          <SlideContent slide={slide} whose={whose} onReplay={replay} onClose={onClose} />
+          <SlideContent
+            slide={slide}
+            whose={whose}
+            onReplay={replay}
+            onClose={onClose}
+            extra={closingExtra}
+          />
         </div>
       </div>
       <div className="sr-only" aria-live="polite">
@@ -183,13 +194,17 @@ export function YearReviewStoryPlayer({
   slides,
   year,
   whose,
+  canDownload = false,
 }: {
   slides: StorySlide[];
   year: number;
   /** "Your" on the owner's page, the owner's name on a link. */
   whose: string;
+  /** Owner only: a file escapes the link's expiry and revocation. */
+  canDownload?: boolean;
 }) {
   const state = useOverlayState();
+  const video = useStoryVideo({ slides, whose, year, enabled: canDownload && slides.length > 0 });
   if (slides.length === 0) return null;
   return (
     <>
@@ -223,22 +238,34 @@ export function YearReviewStoryPlayer({
             {slides.length} cards · about {Math.round((slides.length * SLIDE_MS) / 1000)} seconds
           </span>
         </div>
-        <Button
-          size="lg"
-          onPress={state.open}
-          className="relative shrink-0 rounded-full bg-[var(--palette-paper)] text-[var(--palette-ink)]"
-        >
-          <Play aria-hidden className="size-5 fill-current" />
-          Play
-        </Button>
+        <div className="relative flex shrink-0 flex-col items-end gap-3">
+          <Button
+            size="lg"
+            onPress={state.open}
+            className="rounded-full bg-[var(--palette-paper)] text-[var(--palette-ink)]"
+          >
+            <Play aria-hidden className="size-5 fill-current" />
+            Play
+          </Button>
+        </div>
       </section>
+      {video.supported && (
+        <div className="-mt-3 flex justify-end">
+          <StoryVideoDownload video={video} />
+        </div>
+      )}
       <Modal.Backdrop isOpen={state.isOpen} onOpenChange={state.setOpen}>
         <Modal.Container placement="center" className="max-md:p-0">
           <Modal.Dialog
             aria-label={`${whose} ${year} in climbing`}
             className="h-svh w-screen max-w-none overflow-hidden rounded-none p-0 md:aspect-[9/16] md:h-[min(90svh,52rem)] md:w-auto md:rounded-panel"
           >
-            <StoryStage slides={slides} whose={whose} onClose={state.close} />
+            <StoryStage
+              slides={slides}
+              whose={whose}
+              onClose={state.close}
+              closingExtra={video.supported ? <StoryVideoDownload video={video} /> : null}
+            />
           </Modal.Dialog>
         </Modal.Container>
       </Modal.Backdrop>

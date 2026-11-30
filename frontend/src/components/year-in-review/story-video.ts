@@ -1,0 +1,594 @@
+import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
+import { formatDate } from "@/lib/format-date";
+import { monthName, type StorySlide } from "@/lib/year-in-review";
+import { CARD_MS, pose, riseAt, tickAt, type Pose } from "@/lib/year-in-review/story-motion";
+
+/** The downloadable story: every card drawn frame by frame on a canvas from
+ * the same motion as the web player, then encoded to H.264 MP4 in the
+ * browser. Nothing is uploaded. */
+
+const VIDEO_WIDTH = 1080;
+const VIDEO_HEIGHT = 1920;
+const FPS = 30;
+const PAD = 110;
+const CONTENT = VIDEO_WIDTH - PAD * 2;
+/** The closing card holds a little less than the others. */
+const OUTRO_MS = 4000;
+/** H.264 High at level 4.0 covers 1080×1920 at 30 fps. */
+const CODEC = "avc1.640028";
+/** Drawn only on the closing frame: the light lockup reads on the rust fill. */
+const LOGO_SRC = "/branding/betabook-lockup-dark.svg";
+
+const BODY = '"DM Sans", Arial, sans-serif';
+const DISPLAY = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+const MONTH_INITIALS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+type Palette = { fill: string; ink: string };
+type Draw = { ctx: CanvasRenderingContext2D; t: number; ink: string };
+
+/** Whether this browser can make the MP4. Checked against the browser's own
+ * encoder, so the muxer loads only when someone downloads. */
+export async function canMakeStoryVideo(): Promise<boolean> {
+  if (typeof VideoEncoder === "undefined" || typeof VideoFrame === "undefined") return false;
+  try {
+    const { supported } = await VideoEncoder.isConfigSupported({
+      codec: CODEC,
+      width: VIDEO_WIDTH,
+      height: VIDEO_HEIGHT,
+      framerate: FPS,
+      bitrate: 8_000_000,
+    });
+    return supported === true;
+  } catch {
+    return false;
+  }
+}
+
+function hex(value: string) {
+  const digits = value.trim().replace("#", "");
+  return [0, 2, 4].map((i) => Number.parseInt(digits.slice(i, i + 2), 16));
+}
+/** Mixes two hex colours, `share` of the first. */
+function mix(a: string, b: string, share: number) {
+  const [x, y] = [hex(a), hex(b)];
+  return `rgb(${x.map((channel, i) => Math.round(channel * share + y[i] * (1 - share))).join(",")})`;
+}
+
+/** The player's slide fills, read from the page's palette. */
+function palettes(): Record<"rust" | "blue" | "ochre" | "night", Palette> {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+  const primary = read("--palette-primary", "#994b35");
+  const support = read("--palette-support", "#557bb5");
+  const trad = read("--palette-trad", "#94713b");
+  const night = read("--palette-night", "#191e25");
+  const ink = read("--palette-ink", "#252423");
+  const paper = read("--palette-paper", "#faf9f5");
+  return {
+    rust: { fill: primary, ink: paper },
+    blue: { fill: mix(support, night, 0.78), ink: paper },
+    ochre: { fill: mix(trad, ink, 0.82), ink: paper },
+    night: { fill: night, ink: paper },
+  };
+}
+
+const THEME: Record<StorySlide["kind"], "rust" | "blue" | "ochre" | "night"> = {
+  title: "rust",
+  days: "night",
+  totals: "blue",
+  rampage: "ochre",
+  hardest: "rust",
+  pyramid: "night",
+  "new-ground": "blue",
+  trip: "ochre",
+  partner: "rust",
+  project: "night",
+  pump: "night",
+  outro: "rust",
+};
+
+function cardMs(slide: StorySlide) {
+  return slide.kind === "outro" ? OUTRO_MS : CARD_MS;
+}
+
+/** Splits `text` into lines no wider than `width` in the current font. */
+function wrap(ctx: CanvasRenderingContext2D, text: string, width: number, max = 3): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && ctx.measureText(next).width > width) {
+      lines.push(line);
+      line = word;
+    } else line = next;
+  }
+  if (line) lines.push(line);
+  if (lines.length <= max) return lines;
+  const kept = lines.slice(0, max);
+  kept[max - 1] = `${kept[max - 1].replace(/\s+\S*$/, "")}…`;
+  return kept;
+}
+
+/** Shortens `text` with an ellipsis to fit `width` in the current font. */
+function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  if (ctx.measureText(text).width <= width) return text;
+  let cut = text;
+  while (cut.length > 1 && ctx.measureText(`${cut}…`).width > width) cut = cut.slice(0, -1);
+  return `${cut}…`;
+}
+
+type TextOptions = {
+  size: number;
+  font?: "body" | "display";
+  weight?: number;
+  align?: CanvasTextAlign;
+  alpha?: number;
+  tracking?: number;
+  pose?: Pose;
+};
+
+/** Draws one line at baseline `y`, posed (faded, lifted, scaled or turned
+ * about its middle) for the moment being drawn. */
+function text(draw: Draw, value: string, x: number, y: number, options: TextOptions) {
+  const { ctx, ink } = draw;
+  const p = options.pose ?? { alpha: 1, dy: 0, scale: 1, rotate: 0 };
+  if (p.alpha <= 0) return;
+  ctx.save();
+  ctx.font = `${options.weight ?? 400} ${options.size}px ${options.font === "display" ? DISPLAY : BODY}`;
+  ctx.letterSpacing = `${options.tracking ?? 0}px`;
+  ctx.textAlign = options.align ?? "left";
+  ctx.fillStyle = ink;
+  ctx.globalAlpha = p.alpha * (options.alpha ?? 1);
+  const width = ctx.measureText(value).width;
+  const middle =
+    options.align === "right" ? x - width / 2 : options.align === "center" ? x : x + width / 2;
+  ctx.translate(middle, y - options.size * 0.35 + p.dy * options.size * 0.4);
+  ctx.rotate((p.rotate * Math.PI) / 180);
+  ctx.scale(p.scale, p.scale);
+  ctx.fillText(value, x - middle, options.size * 0.35);
+  ctx.restore();
+}
+
+function eyebrow(draw: Draw, value: string, y: number, delay = 0) {
+  text(draw, value.toUpperCase(), PAD, y, {
+    size: 40,
+    weight: 600,
+    tracking: 8,
+    alpha: 0.8,
+    pose: pose.up(draw.t, delay),
+  });
+}
+
+function big(draw: Draw, value: number | string, y: number, delay = 0) {
+  text(draw, typeof value === "number" ? value.toLocaleString() : value, PAD, y, {
+    size: 300,
+    font: "display",
+    weight: 600,
+    pose: pose.pop(draw.t, delay),
+  });
+}
+
+function line(draw: Draw, value: string, y: number, delay: number, size = 60, alpha = 1) {
+  text(draw, value, PAD, y, { size, alpha, pose: pose.up(draw.t, delay) });
+}
+
+/** Lines of wrapped display type from baseline `y`; returns the next baseline. */
+function heading(draw: Draw, value: string, y: number, size: number, motion: Pose) {
+  draw.ctx.font = `600 ${size}px ${DISPLAY}`;
+  let baseline = y;
+  for (const part of wrap(draw.ctx, value, CONTENT, 2)) {
+    text(draw, part, PAD, baseline, { size, font: "display", weight: 600, pose: motion });
+    baseline += size * 1.1;
+  }
+  return baseline;
+}
+
+function shapes(draw: Draw) {
+  const { ctx, t, ink } = draw;
+  const drift = Math.sin((t / 6000) * Math.PI);
+  ctx.save();
+  ctx.fillStyle = ink;
+  ctx.globalAlpha = 0.1;
+  ctx.beginPath();
+  ctx.arc(VIDEO_WIDTH - 80 + drift * 40, 220 - drift * 30, 260, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 0.07;
+  ctx.beginPath();
+  ctx.roundRect(-120 + drift * 30, VIDEO_HEIGHT - 420 - drift * 20, 560, 560, 220);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTitle(draw: Draw, year: number, whose: string) {
+  shapes(draw);
+  eyebrow(draw, "Year in review", 760);
+  const { ctx } = draw;
+  ctx.font = `600 340px ${DISPLAY}`;
+  let x = PAD;
+  const digits = String(year);
+  for (let index = 0; index < digits.length; index += 1) {
+    const digit = digits.charAt(index);
+    text(draw, digit, x, 1090, {
+      size: 340,
+      font: "display",
+      weight: 600,
+      pose: pose.pop(draw.t, 200 + index * 140),
+    });
+    ctx.font = `600 340px ${DISPLAY}`;
+    x += ctx.measureText(digit).width;
+  }
+  line(draw, `${whose} year in climbing`, 1210, 900, 66);
+}
+
+function drawDays(draw: Draw, slide: Extract<StorySlide, { kind: "days" }>) {
+  eyebrow(draw, "Days outside", 520);
+  big(draw, tickAt(slide.daysOut, draw.t), 820);
+  line(draw, slide.daysOut === 1 ? "day out" : "days out", 910, 200);
+  const { ctx, ink } = draw;
+  const gap = 18;
+  const width = (CONTENT - gap * 11) / 12;
+  const max = Math.max(1, ...slide.byMonth);
+  for (const [index, days] of slide.byMonth.entries()) {
+    const height = Math.max(12, (days / max) * 400) * riseAt(draw.t, 500 + index * 70);
+    const x = PAD + index * (width + gap);
+    ctx.save();
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = index === slide.peakMonth ? 1 : 0.4;
+    ctx.beginPath();
+    ctx.roundRect(x, 1400 - height, width, height, [10, 10, 0, 0]);
+    ctx.fill();
+    ctx.restore();
+    text(draw, MONTH_INITIALS[index], x + width / 2, 1460, {
+      size: 36,
+      align: "center",
+      alpha: 0.7,
+    });
+  }
+  if (slide.peakMonth !== null)
+    line(draw, `Busiest month: ${monthName(slide.peakMonth + 1)}`, 1570, 1500, 52);
+}
+
+function drawTotals(draw: Draw, slide: Extract<StorySlide, { kind: "totals" }>) {
+  shapes(draw);
+  eyebrow(draw, "The year at a glance", 560);
+  big(draw, tickAt(slide.sends, draw.t), 860);
+  line(draw, slide.sends === 1 ? "send" : "sends", 950, 200);
+  big(draw, tickAt(slide.areas, draw.t, 500), 1290, 500);
+  line(draw, slide.areas === 1 ? "area visited" : "areas visited", 1380, 700);
+}
+
+function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>) {
+  const { ctx, t, ink } = draw;
+  eyebrow(draw, `Biggest day · ${DISCIPLINE_LABELS[slide.type]}`, 520);
+  big(draw, tickAt(slide.day.sends, t), 820);
+  const where = slide.day.place ? ` at ${slide.day.place.name}` : "";
+  ctx.font = `400 56px ${BODY}`;
+  const lines = wrap(ctx, `sends on ${formatDate(slide.day.date)}${where}`, CONTENT, 2);
+  for (const [index, part] of lines.entries()) line(draw, part, 910 + index * 68, 200, 56);
+  let x = PAD;
+  let y = 990 + lines.length * 68;
+  for (const [index, climb] of slide.day.list.slice(0, 10).entries()) {
+    ctx.font = `500 40px ${BODY}`;
+    const label = fit(ctx, `${climb.climbName} ${climb.label}`, CONTENT - 48);
+    const width = ctx.measureText(label).width + 48;
+    if (x + width > VIDEO_WIDTH - PAD) {
+      x = PAD;
+      y += 92;
+    }
+    const p = pose.pop(t, 700 + index * 120);
+    if (p.alpha > 0) {
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.translate(x + width / 2, y + 36);
+      ctx.scale(p.scale, p.scale);
+      ctx.fillStyle = "rgba(0,0,0,0.2)";
+      ctx.beginPath();
+      ctx.roundRect(-width / 2, -36, width, 72, 36);
+      ctx.fill();
+      ctx.fillStyle = ink;
+      ctx.textAlign = "center";
+      ctx.fillText(label, 0, 14);
+      ctx.restore();
+    }
+    x += width + 16;
+  }
+}
+
+function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>) {
+  shapes(draw);
+  eyebrow(draw, `Hardest send · ${DISCIPLINE_LABELS[slide.type]}`, 640);
+  text(draw, slide.label, PAD, 980, {
+    size: 280,
+    font: "display",
+    weight: 600,
+    pose: pose.stamp(draw.t, 300),
+  });
+  const next = heading(draw, slide.climbName, 1120, 76, pose.up(draw.t, 900));
+  line(draw, formatDate(slide.dateSent), next + 10, 1100, 48, 0.8);
+}
+
+function drawPyramid(draw: Draw, slide: Extract<StorySlide, { kind: "pyramid" }>) {
+  const { ctx, t, ink } = draw;
+  eyebrow(draw, `Grade pyramid · ${DISCIPLINE_LABELS[slide.type]}`, 520);
+  const max = Math.max(1, ...slide.rows.map((row) => row.count));
+  const left = PAD + 150;
+  const right = VIDEO_WIDTH - PAD - 110;
+  const span = right - left;
+  for (const [index, row] of slide.rows.entries()) {
+    const y = 640 + index * 100;
+    text(draw, row.label, PAD + 120, y + 52, { size: 46, weight: 600, align: "right" });
+    const grow = riseAt(t, 300 + (slide.rows.length - 1 - index) * 160, 650);
+    const width = Math.max(20, (row.count / max) * span) * grow;
+    ctx.save();
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.roundRect(left + (span - width) / 2, y + 10, width, 64, 8);
+    ctx.fill();
+    ctx.restore();
+    text(draw, String(row.count), VIDEO_WIDTH - PAD, y + 52, {
+      size: 40,
+      align: "right",
+      alpha: 0.8,
+    });
+  }
+}
+
+function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-ground" }>) {
+  const { ctx, ink } = draw;
+  shapes(draw);
+  eyebrow(draw, "Exploring new areas", 520);
+  big(draw, tickAt(slide.areas, draw.t), 820);
+  line(draw, slide.areas === 1 ? "new area" : "new areas", 910, 200);
+  for (const [index, visit] of slide.firstVisits.entries()) {
+    const y = 1070 + index * 130;
+    const motion = pose.up(draw.t, 800 + index * 250);
+    const days = plural(visit.days, "day");
+    ctx.font = `400 52px ${BODY}`;
+    const daysWidth = ctx.measureText(days).width;
+    ctx.font = `600 56px ${BODY}`;
+    const name = fit(ctx, visit.name, CONTENT - daysWidth - 40);
+    text(draw, name, PAD, y, { size: 56, weight: 600, pose: motion });
+    text(draw, days, VIDEO_WIDTH - PAD, y, { size: 52, align: "right", alpha: 0.8, pose: motion });
+    ctx.save();
+    ctx.globalAlpha = 0.3 * motion.alpha;
+    ctx.fillStyle = ink;
+    ctx.fillRect(PAD, y + 34, CONTENT, 3);
+    ctx.restore();
+  }
+}
+
+function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
+  eyebrow(draw, "Biggest trip", 560);
+  heading(draw, slide.trip.name, 740, 120, pose.stamp(draw.t, 200));
+  big(draw, tickAt(slide.trip.climbingDays, draw.t, 600), 1200, 600);
+  line(draw, slide.trip.climbingDays === 1 ? "day climbing" : "days climbing", 1290, 800);
+  const { ctx } = draw;
+  ctx.font = `400 46px ${BODY}`;
+  const summary = `${plural(slide.trip.sends, "send")} · ${plural(slide.trips, "trip")} and ${plural(slide.totalDays, "day")} on the road this year`;
+  for (const [index, part] of wrap(ctx, summary, CONTENT, 2).entries())
+    line(draw, part, 1400 + index * 58, 1200, 46, 0.8);
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return (
+    (parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")
+  ).toUpperCase();
+}
+
+function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>) {
+  const { ctx, t, ink } = draw;
+  shapes(draw);
+  eyebrow(draw, "Favourite partner", 560);
+  // Initials only: the file can travel anywhere, so no one's photo goes in it.
+  const p = pose.pop(t, 200);
+  if (p.alpha > 0) {
+    ctx.save();
+    ctx.globalAlpha = p.alpha;
+    ctx.translate(PAD + 150, 790);
+    ctx.scale(p.scale, p.scale);
+    ctx.fillStyle = ink;
+    ctx.globalAlpha = p.alpha * 0.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 150, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    text(draw, initials(slide.name), PAD + 150, 830, {
+      size: 110,
+      font: "display",
+      weight: 600,
+      align: "center",
+      pose: p,
+    });
+  }
+  const next = heading(draw, slide.name, 1100, 110, pose.up(t, 500));
+  line(
+    draw,
+    `${tickAt(slide.days, t, 700)} ${slide.days === 1 ? "day" : "days"} out together`,
+    next + 20,
+    700,
+  );
+}
+
+function drawProject(draw: Draw, slide: Extract<StorySlide, { kind: "project" }>) {
+  eyebrow(draw, "Still working on it", 560);
+  const next = heading(draw, slide.climbName, 740, 120, pose.up(draw.t, 200));
+  line(draw, slide.label, next, 400, 66, 0.8);
+  big(draw, tickAt(slide.sessions, draw.t, 700), next + 380, 700);
+  line(draw, "sessions and counting", next + 470, 900);
+}
+
+function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
+  eyebrow(draw, "Not worth the pump", 560);
+  const next = heading(draw, slide.climbName, 740, 120, pose.up(draw.t, 200));
+  line(draw, slide.label, next, 400, 66, 0.8);
+  for (let star = 1; star <= 5; star += 1) {
+    text(draw, "★", PAD + (star - 1) * 150, next + 230, {
+      size: 140,
+      alpha: star > slide.rating ? 0.3 : 1,
+      pose: pose.pop(draw.t, 700 + star * 150),
+    });
+  }
+}
+
+/** The closing frame, the one card with the Betabook mark. */
+function drawOutro(draw: Draw, year: number, logo: HTMLImageElement | null) {
+  const { ctx, t } = draw;
+  shapes(draw);
+  eyebrow(draw, "Year in review", 640);
+  heading(draw, `That was ${year}.`, 860, 170, pose.pop(t, 200));
+  const fade = pose.up(t, 900);
+  if (logo && fade.alpha > 0) {
+    const width = 560;
+    const height = (width * logo.naturalHeight) / Math.max(1, logo.naturalWidth);
+    ctx.save();
+    ctx.globalAlpha = fade.alpha;
+    ctx.drawImage(logo, (VIDEO_WIDTH - width) / 2, 1360 + fade.dy * 30, width, height);
+    ctx.restore();
+  }
+  text(draw, "betabook.ca", VIDEO_WIDTH / 2, 1800, {
+    size: 48,
+    weight: 600,
+    align: "center",
+    pose: pose.up(t, 1100),
+  });
+}
+
+/** Draws `slide` as it looks `t` ms after it appears. */
+function drawCard(
+  ctx: CanvasRenderingContext2D,
+  slide: StorySlide,
+  t: number,
+  whose: string,
+  logo: HTMLImageElement | null,
+  colours = palettes(),
+) {
+  const palette = colours[THEME[slide.kind]];
+  ctx.save();
+  ctx.fillStyle = palette.fill;
+  ctx.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
+  ctx.restore();
+  const draw: Draw = { ctx, t, ink: palette.ink };
+  switch (slide.kind) {
+    case "title":
+      return drawTitle(draw, slide.year, whose);
+    case "days":
+      return drawDays(draw, slide);
+    case "totals":
+      return drawTotals(draw, slide);
+    case "rampage":
+      return drawRampage(draw, slide);
+    case "hardest":
+      return drawHardest(draw, slide);
+    case "pyramid":
+      return drawPyramid(draw, slide);
+    case "new-ground":
+      return drawNewGround(draw, slide);
+    case "trip":
+      return drawTrip(draw, slide);
+    case "partner":
+      return drawPartner(draw, slide);
+    case "project":
+      return drawProject(draw, slide);
+    case "pump":
+      return drawPump(draw, slide);
+    case "outro":
+      return drawOutro(draw, slide.year, logo);
+    default:
+      return undefined;
+  }
+}
+
+async function loadLogo(): Promise<HTMLImageElement | null> {
+  const image = new Image();
+  image.src = LOGO_SRC;
+  try {
+    await image.decode();
+    return image;
+  } catch {
+    return null;
+  }
+}
+
+/** Renders the story to an MP4, faster than real time: each frame is drawn
+ * at its own moment rather than captured while playing. */
+export async function renderStoryVideo({
+  slides,
+  whose,
+  onProgress,
+  signal,
+}: {
+  slides: StorySlide[];
+  whose: string;
+  onProgress: (share: number) => void;
+  signal: AbortSignal;
+}): Promise<Blob> {
+  const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH } =
+    await import("mediabunny");
+  await Promise.all([
+    document.fonts.load(`400 40px ${BODY}`),
+    document.fonts.load(`600 40px ${BODY}`),
+  ]);
+  const logo = await loadLogo();
+  const colours = palettes();
+  const canvas = document.createElement("canvas");
+  canvas.width = VIDEO_WIDTH;
+  canvas.height = VIDEO_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Couldn't draw the video.");
+
+  const output = new Output({
+    format: new Mp4OutputFormat({ fastStart: "in-memory" }),
+    target: new BufferTarget(),
+  });
+  const source = new CanvasSource(canvas, { codec: "avc", quality: QUALITY_HIGH });
+  output.addVideoTrack(source, { frameRate: FPS });
+  await output.start();
+
+  const total = slides.reduce((sum, slide) => sum + Math.round((cardMs(slide) / 1000) * FPS), 0);
+  let frame = 0;
+  for (const slide of slides) {
+    const frames = Math.round((cardMs(slide) / 1000) * FPS);
+    for (let index = 0; index < frames; index += 1) {
+      if (signal.aborted) {
+        await output.cancel();
+        throw new DOMException("Cancelled", "AbortError");
+      }
+      drawCard(ctx, slide, (index * 1000) / FPS, whose, logo, colours);
+      await source.add(frame / FPS, 1 / FPS);
+      frame += 1;
+      if (frame % 10 === 0) {
+        onProgress(frame / total);
+        // Lets the page paint the progress between batches.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+  }
+  await output.finalize();
+  const buffer = output.target.buffer;
+  if (!buffer) throw new Error("Couldn't finish the video.");
+  onProgress(1);
+  return new Blob([buffer], { type: "video/mp4" });
+}
+
+/** Hands the file to the share sheet on phones (Photos, Instagram,
+ * Messages), and downloads it everywhere else. */
+export async function saveStoryVideo(blob: Blob, name: string): Promise<void> {
+  const file = new File([blob], name, { type: "video/mp4" });
+  const phone = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+  if (phone && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

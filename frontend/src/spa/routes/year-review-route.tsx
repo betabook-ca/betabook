@@ -56,7 +56,12 @@ function OwnerRecap({ data, ownerId }: { data: OwnerPage; ownerId: string }) {
           isPrivate={data.isPrivate}
         />
       </header>
-      <YearReviewStoryPlayer slides={storySlides(review)} year={review.year} whose="Your" />
+      <YearReviewStoryPlayer
+        slides={storySlides(review)}
+        year={review.year}
+        whose="Your"
+        canDownload
+      />
       <YearReviewStory review={review} ownerId={ownerId} ownerName={data.ownerName} mode="owner" />
       <YearReviewFootnote review={review} ownerId={ownerId} />
     </div>
