@@ -592,7 +592,7 @@ mod argument_tests {
     #[test]
     fn multipart_requires_the_named_form_field() {
         use futures_util::FutureExt;
-        let data = bytes::Bytes::from_static(b"--abc\r\nContent-Disposition: form-data; name=\"unrelated\"; filename=\"photo\"\r\n\r\nwrong\r\n--abc\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"x.webp\"\r\nContent-Type: image/webp\r\n\r\ncorrect\r\n--abc--\r\n");
+        let data = axum::body::Bytes::from_static(b"--abc\r\nContent-Disposition: form-data; name=\"unrelated\"; filename=\"photo\"\r\n\r\nwrong\r\n--abc\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"x.webp\"\r\nContent-Type: image/webp\r\n\r\ncorrect\r\n--abc--\r\n");
         let run =
             images::extract_multipart_field(data, "multipart/form-data; BOUNDARY=abc", "photo")
                 .now_or_never()
