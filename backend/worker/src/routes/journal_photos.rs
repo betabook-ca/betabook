@@ -289,30 +289,6 @@ async fn delete_keys(bucket: &Bucket, keys: Vec<String>) -> Result<(), worker::E
     bucket.delete_multiple(keys).await
 }
 
-pub(crate) async fn delete_account_photos(state: &AppState, user_id: &str) -> Result<(), ApiError> {
-    let Ok(bucket) = state.env().bucket(BUCKET_BINDING) else {
-        return Ok(());
-    };
-    let prefix = format!("{user_id}/");
-    let mut cursor: Option<String> = None;
-    loop {
-        let mut list = bucket.list().prefix(&prefix);
-        if let Some(c) = cursor.take() {
-            list = list.cursor(c);
-        }
-        let page = list.execute().await?;
-        let keys: Vec<String> = page.objects().into_iter().map(|obj| obj.key()).collect();
-        delete_keys(&bucket, keys).await?;
-        if !page.truncated() {
-            return Ok(());
-        }
-        cursor = Some(
-            page.cursor()
-                .ok_or_else(|| ApiError::internal("Missing photo-list cursor"))?,
-        );
-    }
-}
-
 pub async fn run_daily_cleanup(env: &Env, now_ms: i64) -> Result<(), String> {
     let db = betabook_db::d1::D1Db::new(env.d1("DB").map_err(|e| e.to_string())?);
     sweep_unattached(&db, now_ms - UNATTACHED_PHOTO_TTL_MS)

@@ -142,11 +142,13 @@ function FeedResults({
     },
   });
   const focusPages = useRef(0);
+  const anchor = initialPage.focusSend;
+  const linkedDate = focusSend ? (anchor?.id === focusSend ? anchor.date : null) : focusDate;
   const oldest = items.at(-1)?.date;
   const needsOlder =
-    focusDate !== null &&
+    linkedDate !== null &&
     oldest !== undefined &&
-    (oldest > focusDate || (oldest === focusDate && !!focusSend)) &&
+    (oldest > linkedDate || (oldest === linkedDate && !!focusSend)) &&
     !items.some((day) => day.activities.some((a) => a.kind === "send" && a.id === focusSend));
   useEffect(() => {
     if (!needsOlder || !hasMore || loadingMore || loadMoreFailed) return;

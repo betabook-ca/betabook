@@ -34,3 +34,9 @@ fn encode_segment(segment: &str) -> percent_encoding::PercentEncode<'_> {
         .remove(b'~');
     percent_encoding::utf8_percent_encode(segment, SET)
 }
+
+/// JSON action IDs may be encoded as integral floats by JavaScript clients.
+fn positive_id(value: &serde_json::Value) -> Option<i64> {
+    let n = value.as_f64()?;
+    (n.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&n)).then_some(n as i64)
+}

@@ -46,6 +46,7 @@ function serializeArg(arg: unknown): unknown {
 async function callAction<N extends ActionName>(
   name: N,
   args: ActionArgs<N>,
+  signal?: AbortSignal,
 ): Promise<ClientResult<N>> {
   try {
     const photo =
@@ -56,6 +57,7 @@ async function callAction<N extends ActionName>(
     const response = await fetch(`/api/actions/${encodeURIComponent(name)}`, {
       method: "POST",
       credentials: "same-origin",
+      signal,
       ...(photo
         ? { body: photo }
         : {
@@ -162,7 +164,8 @@ export const updateClimbList = actionProxy("updateClimbList");
 export const updateDisplayName = actionProxy("updateDisplayName");
 export const updateJournalEntry = actionProxy("updateJournalEntry");
 export const updateSend = actionProxy("updateSend");
-export const uploadJournalPhoto = actionProxy("uploadJournalPhoto");
+export const uploadJournalPhoto = (data: FormData, signal?: AbortSignal) =>
+  callAction("uploadJournalPhoto", [data], signal);
 export const uploadProfilePhoto = actionProxy("uploadProfilePhoto");
 
 export const submitContact = actionProxy("submitContactMessage");

@@ -1,4 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -7,7 +15,7 @@ import { PHOTO_GONE_MESSAGE } from "@/lib/journal-photos";
 import type { JournalEntry, UploadedJournalPhoto } from "@/lib/logbook-types";
 
 import { JournalEntryFields, type JournalEntryFieldsProps } from "./journal-entry-fields";
-import type { UploadJournalPhoto } from "./journal-photo-picker";
+import { useJournalPhotoUploads, type UploadJournalPhoto } from "./journal-photo-picker";
 
 const climb = { id: 17, type: "boulder" as const, grade: 5, brokenOn: null };
 const success: ActionResult = { ok: true, value: undefined };
@@ -268,4 +276,49 @@ it("removes a saved photo only when the edit is saved", async () => {
     ["photosChanged", "true"],
     ["photo", "12"],
   ]);
+});
+
+it("releases an already-waiting save when a photo is removed during preparation", async () => {
+  const file = new File(["photo"], "photo.jpg");
+  let finish!: (file: File) => void;
+  const prepare = vi.fn<() => Promise<File>>(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const upload = vi.fn<UploadJournalPhoto>().mockResolvedValue(uploaded(25));
+  const { result, unmount } = renderHook(() => useJournalPhotoUploads({ prepare, upload }));
+  act(() => result.current.add([file, file]));
+  await waitFor(() => expect(prepare).toHaveBeenCalledTimes(1));
+  const saved = result.current.settleForSave();
+  act(() => {
+    for (const photo of result.current.items) result.current.remove(photo.key);
+  });
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+  await expect(saved).resolves.toEqual({ ok: true, changed: true, ids: [] });
+  await act(async () => finish(file));
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(upload).not.toHaveBeenCalled();
+  unmount();
+  expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
+});
+
+it("aborts a removed upload, waits for the retained photo, and never retries the removed one", async () => {
+  const { upload, settle } = deferredUpload();
+  const { user, onSave } = setup({ uploadPhoto: upload });
+  pick(2);
+  await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+  await user.click(screen.getByRole("button", { name: "Remove Photo 1" }));
+  expect(upload.mock.calls[0][1].aborted).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Save entry" }));
+  expect(onSave).not.toHaveBeenCalled();
+  settle(1, uploaded(12));
+  await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+  expect(photoFields(onSave.mock.calls[0][0])).toEqual([
+    ["photosChanged", "true"],
+    ["photo", "12"],
+  ]);
+  await act(async () => settle(0, { ok: false, error: GENERIC_ERROR_MESSAGE }));
+  expect(upload).toHaveBeenCalledTimes(2);
 });

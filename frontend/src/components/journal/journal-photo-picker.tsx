@@ -14,12 +14,15 @@ import { MAX_JOURNAL_PHOTOS_PER_ENTRY, PHOTO_GONE_MESSAGE } from "@/lib/journal-
 import type { JournalPhoto, UploadedJournalPhoto } from "@/lib/logbook-types";
 import { uploadJournalPhoto } from "@/spa/lib/actions-client";
 
-export type UploadJournalPhoto = (file: File) => Promise<ActionResult<UploadedJournalPhoto>>;
+export type UploadJournalPhoto = (
+  file: File,
+  signal: AbortSignal,
+) => Promise<ActionResult<UploadedJournalPhoto>>;
 
-const defaultUpload: UploadJournalPhoto = (file) => {
+const defaultUpload: UploadJournalPhoto = (file, signal) => {
   const data = new FormData();
   data.set("photo", file);
-  return uploadJournalPhoto(data);
+  return uploadJournalPhoto(data, signal);
 };
 
 const MAX_PARALLEL_UPLOADS = 2;
@@ -70,7 +73,7 @@ export function useJournalPhotoUploads({
   // Mirrors of state for a save that awaits uploads: it reads what they ended
   // as, not what the form showed when Save was pressed.
   const latest = useRef({ items, changed: false });
-  const inFlight = useRef(new Set<Promise<void>>());
+  const inFlight = useRef(new Map<string, { controller: AbortController; done: Promise<void> }>());
   const [changed, setChangedState] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [uploadsLeft, setUploadsLeft] = useState<number | null>(null);
@@ -83,7 +86,9 @@ export function useJournalPhotoUploads({
 
   useEffect(() => {
     const owned = previews.current;
+    const uploads = inFlight.current;
     return () => {
+      for (const { controller } of uploads.values()) controller.abort();
       for (const url of owned) URL.revokeObjectURL(url);
     };
   }, []);
@@ -104,14 +109,18 @@ export function useJournalPhotoUploads({
     );
   }
 
-  async function prepareAndUpload(key: string, source: File) {
+  async function prepareAndUpload(key: string, source: File, signal: AbortSignal) {
     update(key, { status: "working", error: undefined });
     let prepared: File;
     try {
-      const turn = preparing.current.then(() => prepare(source));
+      const turn = preparing.current.then(() => {
+        signal.throwIfAborted();
+        return prepare(source);
+      });
       preparing.current = turn.catch(() => undefined);
       prepared = await turn;
     } catch (cause) {
+      if (signal.aborted) return;
       update(key, {
         status: "failed",
         error: cause instanceof UnreadablePhotoError ? cause.message : GENERIC_ERROR_MESSAGE,
@@ -120,9 +129,16 @@ export function useJournalPhotoUploads({
     }
     // One silent retry covers a dropped connection; a refusal the server
     // explains, such as a spent monthly allowance, would only repeat.
-    let result = await withUploadSlot(slots.current, () => upload(prepared)).catch(() => null);
+    const uploadPrepared = () => {
+      signal.throwIfAborted();
+      return upload(prepared, signal);
+    };
+    if (signal.aborted) return;
+    let result = await withUploadSlot(slots.current, uploadPrepared).catch(() => null);
+    if (signal.aborted) return;
     if (!result || (!result.ok && result.error === GENERIC_ERROR_MESSAGE)) {
-      result = await withUploadSlot(slots.current, () => upload(prepared)).catch(() => null);
+      result = await withUploadSlot(slots.current, uploadPrepared).catch(() => null);
+      if (signal.aborted) return;
     }
     if (!result || !result.ok) {
       update(key, { status: "failed", error: result?.error ?? GENERIC_ERROR_MESSAGE });
@@ -134,9 +150,16 @@ export function useJournalPhotoUploads({
   }
 
   function send(key: string, source: File) {
-    const task = prepareAndUpload(key, source);
-    inFlight.current.add(task);
-    void task.finally(() => inFlight.current.delete(task));
+    if (inFlight.current.has(key)) return;
+    const controller = new AbortController();
+    // Save may already be waiting while an image is decoding. Removing the
+    // photo releases that wait even when the decoder cannot be interrupted.
+    const removed = new Promise<void>((resolve) => {
+      controller.signal.addEventListener("abort", () => resolve(), { once: true });
+    });
+    const task = prepareAndUpload(key, source, controller.signal);
+    const done = Promise.race([task, removed]).finally(() => inFlight.current.delete(key));
+    inFlight.current.set(key, { controller, done });
   }
 
   function add(files: readonly File[]) {
@@ -160,6 +183,9 @@ export function useJournalPhotoUploads({
   }
 
   function remove(key: string) {
+    inFlight.current.get(key)?.controller.abort();
+    const removed = latest.current.items.find((item) => item.key === key);
+    if (removed && previews.current.delete(removed.preview)) URL.revokeObjectURL(removed.preview);
     setItems((current) => current.filter((item) => item.key !== key));
     markChanged();
     setNotice(null);
@@ -181,9 +207,11 @@ export function useJournalPhotoUploads({
   async function settleForSave(): Promise<
     { ok: true; changed: boolean; ids: number[] } | { ok: false; error: string }
   > {
-    while (inFlight.current.size > 0) await Promise.allSettled(inFlight.current);
+    while (inFlight.current.size > 0) {
+      await Promise.allSettled(Array.from(inFlight.current.values(), (upload) => upload.done));
+    }
     const settled = latest.current.items;
-    const failed = settled.filter((item) => item.status === "failed").length;
+    const failed = settled.filter((item) => item.status !== "done").length;
     if (failed > 0) return { ok: false, error: failedPhotosMessage(failed) };
     return { ok: true, changed: latest.current.changed, ids: doneIds(settled) };
   }
