@@ -2,6 +2,7 @@ use super::{ConcurrentWrite, migrated_db, run_async};
 use betabook_db::{
     DbError, DbExecutor,
     moderation::{review, review_queue, submit},
+    sends::MutationError,
     sqlite::SqliteDb,
 };
 use serde_json::json;
@@ -205,6 +206,15 @@ fn revalidates_payloads_and_keeps_failed_decision_pending() {
         let queue = review_queue(&db, "a", None).await.expect("queue");
         let id = queue["rows"][0]["id"].as_i64().expect("request");
         assert!(review(&db, "a", id, true, None, DAY).await.is_err());
+        assert!(
+            db.query_all(
+                "SELECT user_id FROM change_request_approvals WHERE request_id=?",
+                &[id.into()]
+            )
+            .await
+            .expect("votes")
+            .is_empty()
+        );
         let decision = review(
             &db,
             "a",
@@ -268,5 +278,79 @@ fn direct_merges_abort_when_either_climb_breaks_or_a_grant_disappears() {
             assert_eq!(row.get_i64("requests").expect("audit"), 0);
             assert_eq!(row.get_i64("approvals").expect("approvals"), 0);
         }
+    });
+}
+
+#[test]
+fn failed_apply_preserves_prior_votes_and_catalog() {
+    run_async(async {
+        let db = migrated_db();
+        fixture(&db).await.expect("fixture");
+        submit(&db, "m", "area_reparent", 3, json!({"newParentId":2}), DAY)
+            .await
+            .expect("submit");
+        let queue = review_queue(&db, "a", None).await.expect("queue");
+        let id = queue["rows"][0]["id"].as_i64().expect("request");
+        assert!(
+            review(&db, "a", id, true, None, DAY)
+                .await
+                .expect("partial vote")
+                .awaiting
+        );
+        // The destination moves under the source after validation, before the final batch.
+        let raced = ConcurrentWrite {
+            db: &db,
+            sql: "UPDATE areas SET parent_id=3 WHERE id=2",
+        };
+        assert!(matches!(
+            review(&raced, "b", id, true, None, DAY).await,
+            Err(MutationError::Validation(_))
+        ));
+        let result = db.query_one(
+            "SELECT status,(SELECT group_concat(user_id) FROM change_request_approvals WHERE request_id=r.id) AS voters,
+                    (SELECT parent_id FROM areas WHERE id=3) AS parent FROM change_requests r WHERE id=?",
+            &[id.into()],
+        ).await.expect("query").expect("request");
+        assert_eq!(result.get_string("status").unwrap(), "pending");
+        assert_eq!(result.get_string("voters").unwrap(), "a");
+        assert_eq!(result.get_i64("parent").unwrap(), 1);
+    });
+}
+
+#[test]
+fn concurrent_send_blocks_discipline_change_without_recording_approval() {
+    run_async(async {
+        let db = migrated_db();
+        fixture(&db).await.expect("fixture");
+        submit(
+            &db,
+            "m",
+            "climb_edit",
+            4,
+            json!({"name":"Source","type":"sport","grade":1}),
+            DAY,
+        )
+        .await
+        .expect("submit");
+        let id = review_queue(&db, "a", None).await.expect("queue")["rows"][0]["id"]
+            .as_i64()
+            .expect("request");
+        let raced = ConcurrentWrite {
+            db: &db,
+            sql: "INSERT INTO sends(user_id,climb_id,ascent_style) VALUES('s',4,'redpoint')",
+        };
+        assert!(matches!(
+            review(&raced, "a", id, true, None, DAY).await,
+            Err(MutationError::Validation(_))
+        ));
+        assert!(
+            db.query_all(
+                "SELECT user_id FROM change_request_approvals WHERE request_id=?",
+                &[id.into()]
+            )
+            .await
+            .expect("votes")
+            .is_empty()
+        );
     });
 }
