@@ -4,7 +4,7 @@ import { mocked, userEvent, within } from "storybook/test";
 import { Markdown } from "@/components/ui/markdown";
 import { saveTripNotes } from "@/spa/lib/actions-client";
 import { StoryPage } from "@/stories/fixtures/story-layout";
-import { TRIP_NOTES } from "@/stories/fixtures/trips";
+import { TRIP_NOTES, TRIP_REHYPE_PLUGINS } from "@/stories/fixtures/trips";
 
 import { TripNotes } from "./trip-notes";
 
@@ -17,7 +17,7 @@ const meta = {
     tripId: 2,
     notes,
     canEdit: true,
-    children: <Markdown tripUnderline>{notes}</Markdown>,
+    children: <Markdown rehypePlugins={TRIP_REHYPE_PLUGINS}>{notes}</Markdown>,
   },
   decorators: [
     (Story) => (

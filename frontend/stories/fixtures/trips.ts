@@ -110,3 +110,45 @@ export const TRIP_NOTES = `Ten days in the **Buttermilks** and the *Happies* wit
 > Bring more tape than you think you need.
 
 [Topo and approach notes](https://example.com/guides/bishop)`;
+
+type MarkdownNode = {
+  type: string;
+  value?: string;
+  children?: MarkdownNode[];
+  tagName?: string;
+  properties?: Record<string, unknown>;
+};
+
+/** Constructs underline elements from exact, balanced inline markers. All
+ * other raw nodes still go through ReactMarkdown's escaping path. */
+function rehypeTripUnderline() {
+  function transform(node: MarkdownNode) {
+    if (!node.children) return;
+    const groups: MarkdownNode[][] = [[]];
+    for (const child of node.children) {
+      const current = groups[groups.length - 1];
+      if (child.type === "raw" && child.value === "<u>") {
+        groups.push([]);
+      } else if (child.type === "raw" && child.value === "</u>" && groups.length > 1) {
+        groups.pop();
+        groups[groups.length - 1].push({
+          type: "element",
+          tagName: "u",
+          properties: {},
+          children: current,
+        });
+      } else {
+        transform(child);
+        current.push(child);
+      }
+    }
+    while (groups.length > 1) {
+      const unclosed = groups.pop() ?? [];
+      groups[groups.length - 1].push({ type: "raw", value: "<u>" }, ...unclosed);
+    }
+    node.children = groups[0];
+  }
+  return transform;
+}
+
+export const TRIP_REHYPE_PLUGINS = [rehypeTripUnderline];
