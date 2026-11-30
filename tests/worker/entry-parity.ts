@@ -20,6 +20,40 @@ export async function testEntryParity({ server, db, signIn }: SmokeContext) {
   );
   const pendingId = "entry-pending";
   const cookie = await signIn(pendingId);
+  const owner = "entry-share-owner";
+  const ownerCookie = await signIn(owner);
+  for (const path of ["/account", "/feed", "/friends", "/areas/new", "/climbs/new"]) {
+    for (const viewer of [undefined, cookie]) {
+      const response = await fetch(path, viewer);
+      assert.equal(response.status, 200, path);
+      assert.equal(response.headers.get("cache-control"), "private, no-store", path);
+    }
+  }
+  for (const path of [`/users/${owner}`, `/users/${owner}/journal`, `/users/${owner}/sends`]) {
+    const allowed = await fetch(path, ownerCookie);
+    assert.equal(allowed.status, 200, path);
+    const denied = await fetch(path, cookie);
+    assert.equal(denied.status, 404, path);
+    assert.equal(denied.headers.get("cache-control"), "private, no-store", path);
+  }
+  for (const path of [
+    "/tutorial/unknown-tour",
+    "/tutorial/journal/unknown-step",
+    "/lists/malformed",
+    "/lists/" + "0".repeat(32),
+  ]) {
+    const response = await fetch(path, cookie);
+    assert.equal(response.status, 404, path);
+    assert.equal(response.headers.get("cache-control"), "private, no-store", path);
+  }
+  await db
+    .prepare("UPDATE user SET is_private=0, journal_visibility='private' WHERE id=?")
+    .bind(owner)
+    .run();
+  assert.equal((await fetch(`/users/${owner}`, cookie)).status, 200);
+  const privateJournal = await fetch(`/users/${owner}/journal`, cookie);
+  assert.equal(privateJournal.status, 404);
+  assert.equal(privateJournal.headers.get("cache-control"), "private, no-store");
   const memberHome = await fetch("/", cookie);
   assert.equal(memberHome.status, 307);
   assert.equal(memberHome.headers.get("location"), "/users/" + pendingId);
@@ -43,9 +77,6 @@ export async function testEntryParity({ server, db, signIn }: SmokeContext) {
   assert.equal(guestHome.status, 200);
   assert.match(await guestHome.text(), /id="public-entry"/);
 
-  const owner = "entry-share-owner";
-  await signIn(owner);
-  await db.prepare("UPDATE user SET is_private=0 WHERE id=?").bind(owner).run();
   const token = await db
     .prepare("SELECT token FROM profile_share_links WHERE user_id=?")
     .bind(owner)

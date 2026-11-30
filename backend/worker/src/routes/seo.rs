@@ -606,10 +606,22 @@ pub async fn climb_page_with_slug(
     render_climb_page(state, guest, raw_id, Some(slug), uri).await
 }
 
-pub(super) async fn render_not_found(state: &AppState) -> Result<Response, ApiError> {
+async fn render_not_found(state: &AppState) -> Result<Response, ApiError> {
     let meta = PageMetadata::noindex("Not found", SITE_DESCRIPTION);
     let html = inject_seo_into_html(&load_index_html(state).await?, &meta, &[], "", None);
     Ok(html_response(StatusCode::NOT_FOUND, html))
+}
+
+pub(super) async fn member_not_found(state: &AppState) -> Result<Response, ApiError> {
+    Ok(private_response(render_not_found(state).await?))
+}
+
+fn private_response(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        http::HeaderValue::from_static("private, no-store"),
+    );
+    response
 }
 
 #[worker::send]
@@ -713,12 +725,7 @@ async fn member_shell_with_bootstrap(
 ) -> Result<Response, ApiError> {
     let (template, preloads) = page_template(state, chunk).await?;
     let html = inject_seo_into_html(&template, meta, &[], &preloads, bootstrap);
-    let mut response = html_response(status, html);
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        http::HeaderValue::from_static("private, no-store"),
-    );
-    Ok(response)
+    Ok(private_response(html_response(status, html)))
 }
 
 #[worker::send]
@@ -728,10 +735,10 @@ pub async fn shared_list_html(
     Path(raw): Path<String>,
 ) -> Result<Response, ApiError> {
     let Some(token) = betabook_domain::profile_share::parse_share_token(&raw) else {
-        return render_not_found(&state).await;
+        return member_not_found(&state).await;
     };
     let Some(link) = betabook_db::climb_lists::shared_list(state.db(), token).await? else {
-        return render_not_found(&state).await;
+        return member_not_found(&state).await;
     };
     if super::climb_lists::shared_viewer(&state, &headers)
         .await?
@@ -832,6 +839,17 @@ fn home_search_query(raw: &str) -> Option<String> {
     Some(query.finish())
 }
 
+fn member_entry(path: &str) -> Option<(&'static str, &'static str)> {
+    match path {
+        "/account" => Some(("Account", "routes/account-route.tsx")),
+        "/feed" => Some(("Feed", "routes/feed-route.tsx")),
+        "/friends" => Some(("Friends", "routes/friends-route.tsx")),
+        "/areas/new" => Some(("New area", "routes/new-area-route.tsx")),
+        "/climbs/new" => Some(("New climb", "routes/new-climb-route.tsx")),
+        _ => None,
+    }
+}
+
 fn route_metadata(path: &str) -> (PageMetadata, Vec<Value>, &'static str) {
     match path {
         "/" => (
@@ -919,31 +937,6 @@ fn route_metadata(path: &str) -> (PageMetadata, Vec<Value>, &'static str) {
             Vec::new(),
             "routes/info-routes.tsx",
         ),
-        "/account" => (
-            PageMetadata::noindex("Account", SITE_DESCRIPTION),
-            Vec::new(),
-            "routes/account-route.tsx",
-        ),
-        "/feed" => (
-            PageMetadata::noindex("Feed", SITE_DESCRIPTION),
-            Vec::new(),
-            "routes/feed-route.tsx",
-        ),
-        "/friends" => (
-            PageMetadata::noindex("Friends", SITE_DESCRIPTION),
-            Vec::new(),
-            "routes/friends-route.tsx",
-        ),
-        "/areas/new" => (
-            PageMetadata::noindex("New area", SITE_DESCRIPTION),
-            Vec::new(),
-            "routes/new-area-route.tsx",
-        ),
-        "/climbs/new" => (
-            PageMetadata::noindex("New climb", SITE_DESCRIPTION),
-            Vec::new(),
-            "routes/new-climb-route.tsx",
-        ),
         _ => (
             PageMetadata::noindex("Not found", SITE_DESCRIPTION),
             Vec::new(),
@@ -1005,6 +998,10 @@ pub async fn spa_fallback(
         if !guest && let Some(viewer) = super::climb_lists::shared_viewer(&state, &headers).await? {
             return member_redirect(&state, &["users", &viewer]);
         }
+    }
+    if let Some((title, chunk)) = member_entry(path) {
+        let meta = PageMetadata::noindex(title, SITE_DESCRIPTION);
+        return member_shell(&state, StatusCode::OK, &meta, chunk).await;
     }
     let (meta, json_ld, chunk_key) = route_metadata(path);
 
