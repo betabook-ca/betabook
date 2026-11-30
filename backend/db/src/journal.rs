@@ -241,7 +241,7 @@ pub async fn get_journal_page<D: DbExecutor>(
             "(
           instr(lower(COALESCE(climbs.name, '')), lower(?)) > 0
           OR instr(lower(COALESCE({vis_body}, '')), lower(?)) > 0
-          OR instr(lower(COALESCE(j.tags, '')), lower(?)) > 0
+          OR EXISTS (SELECT 1 FROM json_each(j.tags) tag WHERE instr(lower(tag.value), lower(?)) > 0)
           OR EXISTS (
             WITH RECURSIVE ancestors(id, parent_id, name) AS (
               SELECT a.id, a.parent_id, a.name FROM areas a WHERE a.id = climbs.area_id
@@ -280,8 +280,8 @@ pub async fn get_journal_page<D: DbExecutor>(
         }
     }
     if let Some(year) = filter.year {
-        params.push(DbParam::Text(format!("{year}-01-01")));
-        params.push(DbParam::Text(format!("{year}-12-31")));
+        params.push(DbParam::Text(format!("{year:04}-01-01")));
+        params.push(DbParam::Text(format!("{year:04}-12-31")));
         conditions.push("j.entry_date >= ? AND j.entry_date <= ?".to_string());
     }
     if !filter.friend_ids.is_empty() {

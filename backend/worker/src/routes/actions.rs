@@ -188,20 +188,9 @@ fn read_video_fields(form: &FormFields) -> Option<Vec<String>> {
 }
 
 pub(super) fn parse_pos_i64_arg(val: Option<&Value>, not_found: &str) -> Result<i64, String> {
-    let Some(v) = val else {
-        return Err(not_found.to_string());
-    };
-    if let Some(i) = v.as_i64() {
-        return (i >= 1).then_some(i).ok_or_else(|| not_found.to_string());
-    }
-    if let Some(f) = v.as_f64()
-        && f.is_finite()
-        && f.fract() == 0.0
-        && f >= 1.0
-    {
-        return Ok(f as i64);
-    }
-    Err(not_found.to_string())
+    val.and_then(Value::as_number)
+        .and_then(|number| betabook_domain::public_catalog::parse_id(&number.to_string()))
+        .ok_or_else(|| not_found.to_string())
 }
 
 #[worker::send]
@@ -406,10 +395,11 @@ pub async fn dispatch_action(
             Err(err) => return session_error(err),
         };
         if action == Action::UploadProfilePhoto {
-            return images::handle_upload_profile_photo(&state, &session, &content_type, &bytes)
+            return images::handle_upload_profile_photo(&state, &session, &content_type, bytes)
                 .await;
         }
-        let photo = images::extract_multipart_field(&bytes, &content_type, "photo")
+        let photo = images::extract_multipart_field(bytes, &content_type, "photo")
+            .await
             .map(|part| (part.content_type, part.data));
         return super::journal_photos::handle_upload(&state, &session, photo).await;
     }
@@ -586,5 +576,27 @@ pub async fn dispatch_action(
         | Action::RejectChangeRequest
         | Action::UploadProfilePhoto
         | Action::UploadJournalPhoto => unreachable!("handled before member dispatch"),
+    }
+}
+
+#[cfg(test)]
+mod argument_tests {
+    use super::*;
+    #[test]
+    fn multipart_requires_the_named_form_field() {
+        use futures_util::FutureExt;
+        let data = bytes::Bytes::from_static(b"--abc\r\nContent-Disposition: form-data; name=\"unrelated\"; filename=\"photo\"\r\n\r\nwrong\r\n--abc\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"x.webp\"\r\nContent-Type: image/webp\r\n\r\ncorrect\r\n--abc--\r\n");
+        let run =
+            images::extract_multipart_field(data, "multipart/form-data; BOUNDARY=abc", "photo")
+                .now_or_never()
+                .flatten();
+        assert_eq!(run.map(|p| p.data), Some(b"correct".to_vec()));
+    }
+    #[test]
+    fn rpc_ids_fit_the_wire_integer_range() {
+        assert_eq!(parse_pos_i64_arg(Some(&json!(42)), "missing"), Ok(42));
+        for value in [json!(0), json!(1.0), json!(9007199254740992_i64)] {
+            assert!(parse_pos_i64_arg(Some(&value), "missing").is_err());
+        }
     }
 }

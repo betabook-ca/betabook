@@ -77,11 +77,15 @@ fn safe_relative_path(raw: Option<&str>, fallback: &str, auth_url: &str) -> Stri
 /// Set the error on the validated, relative return URL without changing its fragment
 /// or dropping other parameters (in particular the SPA's nested `next` route).
 fn callback_error_location(callback: &str, error: &str) -> String {
+    callback_with_param(callback, "error", error)
+}
+
+fn callback_with_param(callback: &str, key: &str, value: &str) -> String {
     let (path_query, fragment) = callback.split_once('#').unwrap_or((callback, ""));
     let (path, query) = path_query.split_once('?').unwrap_or((path_query, ""));
     let mut params = form_urlencoded::Serializer::new(String::new());
-    params.extend_pairs(form_urlencoded::parse(query.as_bytes()).filter(|(key, _)| key != "error"));
-    params.append_pair("error", error);
+    params.extend_pairs(form_urlencoded::parse(query.as_bytes()).filter(|(name, _)| name != key));
+    params.append_pair(key, value);
     let mut location = format!("{path}?{}", params.finish());
     if callback.contains('#') {
         location.push('#');
@@ -649,14 +653,10 @@ pub async fn request_password_reset(
             "/reset-password",
             &state.auth_url(),
         );
-        let sep = if redirect_path.contains('?') {
-            '&'
-        } else {
-            '?'
-        };
         let reset_url = format!(
-            "{}{redirect_path}{sep}token={reset_token}",
-            state.auth_url().trim_end_matches('/')
+            "{}{}",
+            state.auth_url().trim_end_matches('/'),
+            callback_with_param(&redirect_path, "token", &reset_token)
         );
         if let Err(err) = send_reset_password_email(&state, &user.email, &reset_url).await {
             crate::observability::background_error("password_reset_email", err);
@@ -1157,6 +1157,13 @@ pub(crate) async fn accept_current_terms(
 mod tests {
     use super::callback_error_location;
 
+    #[test]
+    fn reset_token_precedes_the_fragment_and_replaces_an_old_token() {
+        assert_eq!(
+            super::callback_with_param("/reset?a=b&token=old#form", "token", "new"),
+            "/reset?a=b&token=new#form"
+        );
+    }
     #[test]
     fn callback_paths_resolve_to_stable_same_origin_locations() -> Result<(), url::ParseError> {
         let base = "https://betabook.example";
