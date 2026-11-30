@@ -1,4 +1,7 @@
-use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use linkify::{LinkFinder, LinkKind};
+use pulldown_cmark::{
+    Alignment, CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
+};
 use url::Url;
 
 use crate::seo::escape_html;
@@ -76,6 +79,64 @@ fn underline_tokens(events: &[Event<'_>]) -> Vec<bool> {
     paired
 }
 
+fn task_starts(events: &[Event<'_>]) -> Vec<bool> {
+    let mut tasks = vec![false; events.len()];
+    let mut lists = Vec::new();
+    let mut items = Vec::new();
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            Event::Start(Tag::List(_)) => lists.push(index),
+            Event::Start(Tag::Item) => items.push(index),
+            Event::TaskListMarker(_) => {
+                if let (Some(&list), Some(&item)) = (lists.last(), items.last()) {
+                    tasks[list] = true;
+                    tasks[item] = true;
+                }
+            }
+            Event::End(TagEnd::List(_)) => {
+                lists.pop();
+            }
+            Event::End(TagEnd::Item) => {
+                items.pop();
+            }
+            _ => {}
+        }
+    }
+    tasks
+}
+
+fn open_link(out: &mut String, url: &str) {
+    out.push_str(&format!(
+        "<a href=\"{}\" {EXTERNAL_LINK_ATTRS}>",
+        escape_html(url)
+    ));
+}
+
+fn append_autolinks(out: &mut String, text: &str, finder: &LinkFinder) {
+    for span in finder.spans(text) {
+        let label = span.as_str();
+        let target = match span.kind() {
+            Some(LinkKind::Email) => Some(format!("mailto:{label}")),
+            Some(LinkKind::Url)
+                if label
+                    .get(..4)
+                    .is_some_and(|s| s.eq_ignore_ascii_case("www.")) =>
+            {
+                Some(format!("http://{label}"))
+            }
+            Some(LinkKind::Url) => safe_markdown_url(label),
+            _ => None,
+        };
+        if let Some(target) = target {
+            open_link(out, &target);
+            out.push_str(&escape_html(label));
+            out.push_str("</a>");
+        } else {
+            out.push_str(&escape_html(label));
+        }
+    }
+}
+
 /// Renders user-written Markdown into sanitized HTML matching
 /// `components/ui/markdown.tsx`: raw HTML is escaped except paired underline
 /// markers, unsafe link schemes are
@@ -86,6 +147,11 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
         Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     let events: Vec<_> = Parser::new_ext(input, options).collect();
     let underline = underline_tokens(&events);
+    let task = task_starts(&events);
+    let mut finder = LinkFinder::new();
+    finder.url_must_have_scheme(false);
+    let mut alignment = Vec::new();
+    let mut column = 0;
 
     let mut out = String::from("<div class=\"space-y-3 text-sm leading-relaxed break-words\">");
     let mut link_stack: Vec<bool> = Vec::new();
@@ -94,7 +160,7 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
     let mut in_table_head = false;
     let mut table_body_open = false;
 
-    for (event, underlined) in events.into_iter().zip(underline) {
+    for (index, (event, underlined)) in events.into_iter().zip(underline).enumerate() {
         if let Some(image) = pending_image.as_mut() {
             match event {
                 Event::Text(text) | Event::Code(text) => {
@@ -111,12 +177,10 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
                     } else {
                         image.alt.trim()
                     };
-                    if let Some(ref safe) = image.safe_url {
-                        out.push_str("<a href=\"");
-                        out.push_str(&escape_html(safe));
-                        out.push_str("\" ");
-                        out.push_str(EXTERNAL_LINK_ATTRS);
-                        out.push('>');
+                    if let Some(ref safe) = image.safe_url
+                        && !link_stack.contains(&true)
+                    {
+                        open_link(&mut out, safe);
                         out.push_str(&escape_html(label));
                         out.push_str("</a>");
                     } else {
@@ -163,20 +227,27 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
                     ));
                 }
                 Tag::List(None) => {
-                    out.push_str("<ul role=\"list\" class=\"list-disc space-y-1 pl-5\">");
+                    let classes = if task[index] {"list-none space-y-1"} else {"list-disc space-y-1 pl-5"};
+                    out.push_str(&format!("<ul role=\"list\" class=\"{classes}\">"));
                 }
-                Tag::Item => out.push_str("<li class=\"[&amp;>ol]:mt-1 [&amp;>ul]:mt-1\">"),
-                Tag::Table(_) => {
+                Tag::Item => {
+                    let indent=if task[index] {" relative pl-6"} else {""};
+                    out.push_str(&format!("<li class=\"[&amp;>ol]:mt-1 [&amp;>ul]:mt-1{indent}\">"));
+                }
+                Tag::Table(columns) => {
+                    alignment = columns;
                     table_body_open = false;
                     out.push_str(
                         "<div class=\"overflow-x-auto\"><table class=\"w-full border-collapse text-left\">",
                     );
                 }
                 Tag::TableHead => {
+                    column=0;
                     in_table_head = true;
                     out.push_str("<thead><tr>");
                 }
                 Tag::TableRow => {
+                    column=0;
                     if !in_table_head && !table_body_open {
                         out.push_str("<tbody>");
                         table_body_open = true;
@@ -184,22 +255,29 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
                     out.push_str("<tr>");
                 }
                 Tag::TableCell => {
-                    if in_table_head {
-                        out.push_str("<th class=\"border border-border px-2 py-1 font-semibold\">");
-                    } else {
-                        out.push_str("<td class=\"border border-border px-2 py-1\">");
+                    let (tag,weight)=if in_table_head {("th"," font-semibold")}else{("td","")};
+                    out.push_str(&format!("<{tag} class=\"border border-border px-2 py-1{weight}\""));
+                    let align=match alignment.get(column) {
+                        Some(Alignment::Left)=>Some("left"),
+                        Some(Alignment::Center)=>Some("center"),
+                        Some(Alignment::Right)=>Some("right"),
+                        _=>None,
+                    };
+                    if let Some(align)=align {
+                        out.push_str(&format!(" style=\"text-align:{align}\""));
                     }
+                    out.push('>');
+                    column+=1;
                 }
                 Tag::Emphasis => out.push_str("<em>"),
                 Tag::Strong => out.push_str("<strong>"),
                 Tag::Strikethrough => out.push_str("<del>"),
-                Tag::Link { dest_url, .. } => {
-                    if let Some(safe) = safe_markdown_url(&dest_url) {
-                        out.push_str("<a href=\"");
-                        out.push_str(&escape_html(&safe));
-                        out.push_str("\" ");
-                        out.push_str(EXTERNAL_LINK_ATTRS);
-                        out.push('>');
+                Tag::Link { dest_url, link_type,.. } => {
+                    let target=if link_type==LinkType::Email {
+                        format!("mailto:{dest_url}")
+                    } else {dest_url.into_string()};
+                    if let Some(safe)=safe_markdown_url(&target) {
+                        open_link(&mut out,&safe);
                         link_stack.push(true);
                     } else {
                         link_stack.push(false);
@@ -274,6 +352,9 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
             Event::InlineHtml(tag) if underlined => {
                 out.push_str(if tag.as_ref() == "<u>" { "<u>" } else { "</u>" });
             }
+            Event::Text(text) if !in_code_block && link_stack.is_empty() => {
+                append_autolinks(&mut out,&text,&finder);
+            }
             Event::Text(text) | Event::Html(text) | Event::InlineHtml(text) => {
                 out.push_str(&escape_html(&text));
             }
@@ -290,10 +371,8 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
             Event::Rule => out.push_str("<hr class=\"border-border\">"),
             Event::TaskListMarker(checked) => {
                 let label = if checked { "Done" } else { "Not done" };
-                let glyph = if checked { "☑" } else { "☐" };
-                out.push_str(&format!(
-                    "<span role=\"img\" aria-label=\"{label}\" class=\"mr-1.5 inline-block text-muted\">{glyph}</span>"
-                ));
+                let check = if checked {r#"<path d="m16 9-5.5 5.5L8 12"/>"#} else {""};
+                out.push_str(&format!(r#"<svg role="img" aria-label="{label}" class="absolute top-[0.2em] left-0 size-4 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/>{check}</svg>"#));
             }
             Event::FootnoteReference(_) | Event::InlineMath(_) | Event::DisplayMath(_) => {}
         }
@@ -307,6 +386,30 @@ pub fn render_safe_markdown(input: &str, top_level: HeadingTopLevel) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn matches_shared_markdown_fixtures() {
+        #[derive(serde::Deserialize)]
+        struct Fixture {
+            name: String,
+            source: String,
+            contains: Vec<String>,
+            anchors: usize,
+        }
+        let cases: Vec<Fixture> =
+            serde_json::from_str(include_str!("../../../shared/markdown-parity.json"))
+                .expect("fixtures");
+        for case in cases {
+            let html = render_safe_markdown(&case.source, HeadingTopLevel::H2);
+            for fragment in &case.contains {
+                assert!(
+                    html.contains(fragment),
+                    "{} missing {fragment} in {html}",
+                    case.name
+                );
+            }
+            assert_eq!(html.matches("<a ").count(), case.anchors, "{}", case.name);
+        }
+    }
     #[test]
     fn escapes_raw_html_and_strips_unsafe_links() {
         let md = "<script>alert(1)</script>\n\n[bad](javascript:alert(1)) and [rel](/feed) and [ok](https://betabook.ca)";
