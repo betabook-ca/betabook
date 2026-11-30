@@ -52,7 +52,7 @@ export function TripAlbumVideo({
     `<script>var v=document.querySelector("video"),b=document.querySelector("button"),s=document.querySelector("span"),d=document.body;` +
       `function press(e){e.preventDefault()}` +
       `function off(){d.removeEventListener("pointerdown",press);d.removeEventListener("pointerup",play);d.removeEventListener("click",play)}` +
-      `function play(){off();b.remove();s.remove();d.className="on";v.controls=true;v.play();v.focus()}` +
+      `function play(){off();b.remove();s.remove();d.className="on";v.controls=true;v.play().catch(function(){});v.focus()}` +
       `d.addEventListener("pointerdown",press);d.addEventListener("pointerup",play);d.addEventListener("click",play);` +
       `v.addEventListener("error",function(){off();v.remove();b.remove();s.remove();document.querySelector("a").hidden=false})</script>`,
   ].join("");

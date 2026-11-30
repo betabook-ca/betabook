@@ -409,7 +409,19 @@ export function detectDateFormat(sampleValues: string[]): DateFormat {
   return best;
 }
 
-const NON_MIDNIGHT_TIME_RE = /\b(?!00:00(?::00)?\b)\d{1,2}:\d{2}(?::\d{2})?\b/;
+function hasNonMidnightTime(value: string): boolean {
+  // Match the clock following a date, without treating the zone offset as another clock.
+  const clock =
+    /(?:^|[T\s])(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(?:\s*(am|pm)\b)?(?=$|[Z+\-\s(])/i.exec(
+      value,
+    );
+  if (!clock) return false;
+  const [, hour, minute, second = "0", fraction = "", period] = clock;
+  const hours = period
+    ? (Number(hour) % 12) + (period.toLowerCase() === "pm" ? 12 : 0)
+    : Number(hour);
+  return hours !== 0 || Number(minute) !== 0 || Number(second) !== 0 || /[1-9]/.test(fraction);
+}
 
 /** Repeated non-midnight timestamps may be export-time placeholders for undated sends.
  * Return candidates for user review; repetition does not prove a date is a placeholder. */
@@ -418,7 +430,7 @@ export function findPlaceholderTimestamps(
   dateColumn: string | null,
 ): { value: string; count: number }[] {
   return valueCounts(rows, dateColumn).filter(
-    ({ value, count }) => count >= 2 && NON_MIDNIGHT_TIME_RE.test(value),
+    ({ value, count }) => count >= 2 && hasNonMidnightTime(value),
   );
 }
 

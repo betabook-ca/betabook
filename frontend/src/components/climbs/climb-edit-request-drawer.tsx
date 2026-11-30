@@ -12,6 +12,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import type { Climb } from "@/lib/catalog-types";
 import { gradeOptionValue, gradeOptions, type ClimbType } from "@/lib/grades";
+import { CATALOG_NAME_MAX_LENGTH } from "@/lib/public-catalog";
 import { requestClimbEdit } from "@/spa/lib/actions-client";
 
 type ClimbEditRequestDrawerProps = {
@@ -81,7 +82,7 @@ export function ClimbEditRequestDrawer({ climb, state }: ClimbEditRequestDrawerP
           <fieldset disabled={request.pending} className="flex flex-col gap-4">
             <TextField value={name} onChange={setName} isRequired>
               <Label>Name</Label>
-              <Input />
+              <Input maxLength={CATALOG_NAME_MAX_LENGTH} />
             </TextField>
 
             <DisciplinePicker

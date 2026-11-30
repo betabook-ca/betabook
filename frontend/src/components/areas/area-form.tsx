@@ -10,6 +10,7 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { useReportPending } from "@/hooks/use-report-pending";
 import { GENERIC_ERROR_MESSAGE } from "@/lib/action-result";
 import type { Area } from "@/lib/catalog-types";
+import { CATALOG_NAME_MAX_LENGTH, CATALOG_DESCRIPTION_MAX_LENGTH } from "@/lib/public-catalog";
 import { createArea, updateArea } from "@/spa/lib/actions-client";
 
 type AreaFormProps = {
@@ -97,7 +98,11 @@ export function AreaForm({
         <fieldset disabled={pending} className="contents">
           <TextField className="w-full" value={description} onChange={setDescription}>
             <Label>Description</Label>
-            <TextArea placeholder="Describe the area…" rows={6} />
+            <TextArea
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              placeholder="Describe the area…"
+              rows={6}
+            />
           </TextField>
 
           {error && <InlineAlert>{error}</InlineAlert>}
@@ -129,12 +134,16 @@ export function AreaForm({
 
         <TextField className={FIELD_WIDTH_CLASS.long} value={name} onChange={setName} isRequired>
           <Label>Name</Label>
-          <Input />
+          <Input maxLength={CATALOG_NAME_MAX_LENGTH} />
         </TextField>
 
         <TextField className="w-full" value={description} onChange={setDescription}>
           <Label>Description</Label>
-          <TextArea placeholder="Describe the area…" rows={6} />
+          <TextArea
+            maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+            placeholder="Describe the area…"
+            rows={6}
+          />
         </TextField>
 
         {error && <InlineAlert>{error}</InlineAlert>}

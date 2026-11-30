@@ -13,6 +13,14 @@ const OWNER_KEY = "betabook.push-owner";
 export type PushChoices = { friendRequestPush: boolean; friendSendPush: boolean };
 export const PUSH_OFF: PushChoices = { friendRequestPush: false, friendSendPush: false };
 
+function pushOwner(): string | null {
+  try {
+    return localStorage.getItem(OWNER_KEY);
+  } catch {
+    return null;
+  }
+}
+
 function choiceKey(userId: string) {
   return `betabook.push-choices.${userId}`;
 }
@@ -39,7 +47,7 @@ function remember(userId: string, choices: PushChoices) {
 
 export async function saveDeviceChoices(userId: string, choices: PushChoices) {
   const subscription = await currentPushSubscription();
-  if (!subscription || localStorage.getItem(OWNER_KEY) !== userId) {
+  if (!subscription || pushOwner() !== userId) {
     return "Turn on push notifications on this device first.";
   }
   const result = await setNotificationPreferences({ endpoint: subscription.endpoint, ...choices });
@@ -81,7 +89,11 @@ function savable(subscription: PushSubscription) {
 }
 
 async function forgetLocally(subscription: PushSubscription) {
-  localStorage.removeItem(OWNER_KEY);
+  try {
+    localStorage.removeItem(OWNER_KEY);
+  } catch {
+    // The browser still needs to unsubscribe when storage is blocked.
+  }
   await subscription.unsubscribe();
 }
 
@@ -91,7 +103,7 @@ async function forgetLocally(subscription: PushSubscription) {
 export async function releaseForeignPush(userId: string): Promise<void> {
   if (pushSupport() !== "supported") return;
   const subscription = await currentPushSubscription();
-  if (subscription && localStorage.getItem(OWNER_KEY) !== userId) {
+  if (subscription && pushOwner() !== userId) {
     await forgetLocally(subscription);
   }
 }
@@ -104,10 +116,7 @@ export async function claimPushSubscription(
 ): Promise<PushChoices | false> {
   const subscription = await currentPushSubscription();
   if (!subscription) return false;
-  if (
-    localStorage.getItem(OWNER_KEY) !== userId ||
-    !usesKey(subscription, applicationServerKey(publicKey))
-  ) {
+  if (pushOwner() !== userId || !usesKey(subscription, applicationServerKey(publicKey))) {
     await forgetLocally(subscription);
     return false;
   }
@@ -129,7 +138,8 @@ export async function enablePush(
   if (permission !== "granted") {
     return { ok: false, error: "Allow notifications when your browser asks to turn them on." };
   }
-  const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+  const registration = await navigator.serviceWorker.ready;
   const key = applicationServerKey(publicKey);
   const existing = await registration.pushManager.getSubscription();
   if (existing && !usesKey(existing, key)) await existing.unsubscribe();
@@ -142,12 +152,17 @@ export async function enablePush(
     await subscription.unsubscribe();
     return { ok: false, error: "This browser's notifications aren't supported." };
   }
+  try {
+    localStorage.setItem(OWNER_KEY, userId);
+  } catch {
+    await subscription.unsubscribe();
+    return { ok: false, error: "Allow site storage to turn on notifications on this device." };
+  }
   const result = await savePushSubscription({ ...keys, choices: rememberedChoices(userId) });
   if (!result.ok) {
-    await subscription.unsubscribe();
+    await forgetLocally(subscription);
     return { ok: false, error: result.error };
   }
-  localStorage.setItem(OWNER_KEY, userId);
   return { ok: true, choices: result.value };
 }
 

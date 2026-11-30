@@ -167,6 +167,8 @@ void test("Rust Worker HTTP flows", async (t) => {
     assert.equal((await server.fetch(journal, { headers: { cookie: stranger } })).status, 404);
     assert.equal((await server.fetch(journal)).status, 401);
 
+    const exportRun = await worker.scheduled({ cron: "0 6 * * 1" });
+    assert.equal(exportRun.outcome, "ok");
     const object = await CATALOG_EXPORTS.get("catalog/latest.json");
     assert.ok(object);
     const catalog = await object.text();

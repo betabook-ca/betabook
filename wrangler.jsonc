@@ -191,6 +191,11 @@
         "period": 60,
       },
     },
+    {
+      "name": "CATALOG_RATE_LIMITER",
+      "namespace_id": "1010",
+      "simple": { "limit": 20, "period": 60 },
+    },
     // /api/client-errors takes a report from any browser that shows an error
     // page, signed in or not. Ten a minute per address is more error pages
     // than one person sees, and it keeps a script from flooding the logs.

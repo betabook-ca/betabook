@@ -42,7 +42,7 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
       ],
     });
 
-  async function waitForUnread() {
+  async function waitForUnread(expected: number) {
     const deadline = Date.now() + 10_000;
     let unread;
     do {
@@ -51,10 +51,10 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
           "SELECT count(*) AS n FROM send_alerts WHERE recipient_id='alerts-friend' AND read_at IS NULL",
         )
         .first<number>("n");
-      if (unread === 1) return;
+      if (unread === expected) return;
       await delay(50);
     } while (Date.now() < deadline);
-    assert.equal(unread, 1, "a new send should alert the friend");
+    assert.equal(unread, expected, "a new send should alert the friend");
   }
   const unreadCount = async (cookie = friend) => {
     const response = await server.fetch("/api/notifications?view=count", { headers: { cookie } });
@@ -83,7 +83,7 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   assert.equal(imported.ok && imported.value.imported, 1);
   assert.deepEqual(await send(await climb("Old problem"), isoDay(-30)), { ok: true });
   assert.deepEqual(await send(await climb("Fresh problem"), today), { ok: true });
-  await waitForUnread();
+  await waitForUnread(1);
   assert.equal(await unreadCount(), 1);
   assert.deepEqual(
     (
@@ -99,9 +99,10 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   assert.deepEqual(await postAction(server, friend, "markNotificationsRead"), { ok: true });
   assert.equal(await unreadCount(), 0);
   assert.deepEqual(await send(await climb("Second problem"), today), { ok: true });
-  await waitForUnread();
+  await waitForUnread(1);
 
   assert.deepEqual(await send(await climb("Earlier ascent"), isoDay(-2)), { ok: true });
+  await waitForUnread(2);
   const sendId = required(
     await db
       .prepare(

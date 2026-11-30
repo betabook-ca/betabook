@@ -96,7 +96,14 @@ export async function testPlatform({ server, signIn, db }: SmokeContext) {
     elapsed: 3000,
   };
   const contactAction = (payload: WireArgs<"submitContactMessage">[0]) =>
-    postAction(server, cookie, "submitContactMessage", payload);
+    apiJson(
+      server.fetch("/api/actions/submitContactMessage", {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", "cf-connecting-ip": "192.0.2.77" },
+        body: JSON.stringify({ args: [payload] }),
+      }),
+      "/api/actions/submitContactMessage",
+    );
   assert.equal((await contactAction({ ...contact, website: "honeypot" })).ok, true);
   assert.equal((await contactAction({ ...contact, message: "" })).ok, false);
   for (let index = 0; index < 3; index += 1) assert.equal((await contactAction(contact)).ok, true);

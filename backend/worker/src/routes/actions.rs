@@ -454,6 +454,26 @@ pub async fn dispatch_action(
             Err(error) => return session_error(error),
         },
     };
+    if matches!(
+        action,
+        Action::CreateArea
+            | Action::UpdateArea
+            | Action::CreateClimb
+            | Action::UpdateClimb
+            | Action::RequestAreaEdit
+            | Action::RequestAreaDelete
+            | Action::RequestAreaReparent
+            | Action::RequestClimbEdit
+            | Action::RequestClimbDelete
+            | Action::RequestClimbMove
+            | Action::RequestClimbMerge
+            | Action::RequestClimbBreak
+    ) && !allow_rate_limit(&state, "CATALOG_RATE_LIMITER", &session.user.id).await
+    {
+        return Ok(action_err(
+            "Too many catalog changes. Try again in a minute.",
+        ));
+    }
     match action {
         Action::ResolveImportClimbs | Action::ResolveImportClimbsInAreas | Action::ImportSends => {
             super::imports::action(&state, &session, &name, &call.args, &bytes).await

@@ -8,6 +8,7 @@ import { ReviewQueuedNotice, useReviewRequest } from "@/components/climbs/review
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import type { Area } from "@/lib/catalog-types";
+import { CATALOG_NAME_MAX_LENGTH } from "@/lib/public-catalog";
 import { requestAreaEdit } from "@/spa/lib/actions-client";
 
 type AreaEditRequestDrawerProps = {
@@ -62,7 +63,7 @@ export function AreaEditRequestDrawer({ area, state }: AreaEditRequestDrawerProp
           <fieldset disabled={request.pending} className="flex flex-col gap-4">
             <TextField value={name} onChange={setName} isRequired>
               <Label>Name</Label>
-              <Input />
+              <Input maxLength={CATALOG_NAME_MAX_LENGTH} />
             </TextField>
 
             {request.error && <InlineAlert>{request.error}</InlineAlert>}

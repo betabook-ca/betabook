@@ -7,15 +7,9 @@ import {
 } from "react";
 import { Link as ReactRouterLink, useNavigate } from "react-router";
 
+import { isExternalHref, serializeHref, type LinkHref } from "./link-href";
+
 const PendingContext = createContext(false);
-
-type UrlObject = {
-  pathname?: string | null;
-  query?: Record<string, string | number | boolean | null | undefined>;
-  hash?: string | null;
-};
-
-type LinkHref = string | UrlObject;
 
 type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
   href: LinkHref;
@@ -24,27 +18,6 @@ type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
   scroll?: boolean;
   onNavigate?: (event: { preventDefault: () => void }) => void;
 };
-
-const EXTERNAL_URL_RE = /^(?:[a-z][a-z\d+.-]*:)?\/\//i;
-const SCHEME_RE = /^[a-z][a-z\d+.-]*:/i;
-
-function serializeHref(href: LinkHref): string {
-  if (typeof href === "string") {
-    return href;
-  }
-  const pathname = href.pathname ?? "";
-  const search = new URLSearchParams();
-  if (href.query) {
-    for (const [key, value] of Object.entries(href.query)) {
-      if (value != null) {
-        search.set(key, String(value));
-      }
-    }
-  }
-  const query = search.toString();
-  const hash = href.hash ? `#${href.hash.replace(/^#/, "")}` : "";
-  return `${pathname}${query ? `?${query}` : ""}${hash}`;
-}
 
 /** Internal anchors use React Router and publish their transition to the progress bar. */
 export default function RouterLink({
@@ -61,7 +34,7 @@ export default function RouterLink({
   const navigate = useNavigate();
   const [pending, startTransition] = useTransition();
   const destination = serializeHref(href);
-  if (EXTERNAL_URL_RE.test(destination) || SCHEME_RE.test(destination)) {
+  if (isExternalHref(destination)) {
     return (
       <a href={destination} target={target} onClick={onClick} {...rest}>
         {children}
