@@ -156,7 +156,7 @@ export function ClimbActionsMenu({ climb, send }: ClimbActionsMenuProps) {
           error={deleteSendError}
         />
       )}
-      <ClimbEditRequestDrawer climb={climb} state={editState} />
+      <ClimbEditRequestDrawer key={climb.id} climb={climb} state={editState} />
       <ClimbMoveDialog climbId={climb.id} state={moveState} />
       <ClimbMergeDrawer climbId={climb.id} state={mergeState} />
       <ClimbBreakDrawer climb={climb} state={breakState} />

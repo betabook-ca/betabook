@@ -43,12 +43,14 @@ export function FriendshipActionButton({
   action,
   name,
   onPress,
+  onClose,
   pending = false,
   error,
   className,
 }: {
   action: FriendshipAction;
   name: string;
+  onClose?: () => void;
   onPress: (complete: () => void) => void;
   pending?: boolean;
   error?: string | null;
@@ -78,6 +80,7 @@ export function FriendshipActionButton({
           noun="friend request"
           {...confirmation}
           confirmLabel={label}
+          onClose={onClose}
           onConfirm={() => onPress(state.close)}
           isPending={pending}
           error={error}

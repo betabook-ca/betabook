@@ -178,3 +178,11 @@ it("replaces a stale copy failure with a later renewal failure", async () => {
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Too many changes"));
   expect(screen.queryByText(/Couldn't copy the link/)).not.toBeInTheDocument();
 });
+
+it("shows a replacement share and drops a revoked link when the live data changes", () => {
+  const view = render(<Example />);
+  view.rerender(<Example share={{ token: TOKEN, expiresAt: null }} />);
+  expect(screen.getByLabelText("Project link")).toHaveValue(`${ORIGIN}/projects/${TOKEN}`);
+  view.rerender(<Example />);
+  expect(screen.queryByLabelText("Project link")).toBeNull();
+});

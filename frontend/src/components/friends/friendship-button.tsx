@@ -94,6 +94,7 @@ export function FriendshipButton({
     setStatus(initialStatus);
   }
   function run(action: FriendshipAction, complete: () => void) {
+    if (pending) return;
     setError(null);
     startTransition(async () => {
       try {
@@ -116,6 +117,7 @@ export function FriendshipButton({
         name={name}
         pending={pending}
         error={error}
+        onClose={() => setError(null)}
         onAction={run}
       />
     );
@@ -135,6 +137,7 @@ export function FriendshipButton({
             name={name}
             pending={pending}
             error={error}
+            onClose={() => setError(null)}
             onPress={(complete) => run(action, complete)}
           />
         ))}
@@ -151,12 +154,14 @@ function ProfileFriendshipControl({
   pending,
   error,
   onAction,
+  onClose,
 }: {
   menuIcon: boolean;
   status: FriendshipStatus;
   name: string;
   pending: boolean;
   error: string | null;
+  onClose: () => void;
   onAction: (action: FriendshipAction, complete: () => void) => void;
 }) {
   const confirm = useOverlayState();
@@ -189,6 +194,7 @@ function ProfileFriendshipControl({
         </Tooltip.Root>
       ) : (
         <ActionsMenu
+          isDisabled={pending}
           ariaLabel={PROFILE_MENUS[status].label(name)}
           tooltip={menuIcon ? "Friendship options" : PROFILE_MENUS[status].tooltip}
           icon={menuIcon ? undefined : PROFILE_MENUS[status].icon}
@@ -211,6 +217,7 @@ function ProfileFriendshipControl({
           noun={confirming === "remove" ? "friend" : "friend request"}
           {...confirmation}
           confirmLabel={FRIENDSHIP_ACTION_LABELS[confirming]}
+          onClose={onClose}
           onConfirm={() => onAction(confirming, confirm.close)}
           isPending={pending}
           error={error}
