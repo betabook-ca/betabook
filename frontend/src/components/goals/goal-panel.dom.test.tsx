@@ -590,3 +590,30 @@ it("shows an overlapping history goal once and advances the server offset", asyn
   expect(await screen.findByText("Train 14 times")).toBeVisible();
   expect(loadPage.mock.calls.map(([offset]) => offset)).toEqual([1, 3]);
 });
+
+it("keeps a failed goal deletion open for retry with the same goal", async () => {
+  const { deleteGoal } = await import("@/spa/lib/actions-client");
+  vi.mocked(deleteGoal).mockClear();
+  vi.mocked(deleteGoal)
+    .mockResolvedValueOnce({ ok: false, error: "Try deleting again." })
+    .mockResolvedValueOnce({ ok: true, value: undefined });
+  const user = userEvent.setup();
+  render(
+    <GoalPanel
+      ownerId="owner"
+      initialActive={{ goals: [goal], hasMore: false }}
+      initialCompleted={{ goals: [], hasMore: false }}
+      timezone="UTC"
+      today="2026-09-11"
+    />,
+  );
+  await user.click(screen.getByRole("button", { name: /Actions for/ }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+  await user.click(await screen.findByRole("button", { name: "Delete" }));
+  expect(await screen.findByText("Try deleting again.")).toBeVisible();
+  const dialog = screen.getByRole("alertdialog", { name: "Delete this goal?" });
+  expect(dialog).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Delete" }));
+  expect(vi.mocked(deleteGoal).mock.calls).toEqual([[goal.id], [goal.id]]);
+  await waitFor(() => expect(dialog).not.toBeInTheDocument());
+});
