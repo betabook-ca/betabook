@@ -122,13 +122,8 @@ fn bind(sql: impl Into<String>, context: &Value) -> Statement {
     (sql.into(), vec![context.to_string().into()])
 }
 
-fn authorized(all: bool) -> String {
-    let filter = if all {
-        "any_scope AND all_scopes"
-    } else {
-        "any_scope"
-    };
-    format!("EXISTS(SELECT 1 FROM ({COVERAGE}) WHERE {filter})")
+fn authorized(coverage_condition: &str) -> String {
+    format!("EXISTS(SELECT 1 FROM ({COVERAGE}) WHERE {coverage_condition})")
 }
 const PENDING: &str =
     "id=?1->>'request' AND status='pending' AND requested_by IS NOT ?1->>'reviewer'
@@ -178,7 +173,7 @@ fn application(change: &Change, context: &Value) -> Result<Vec<Statement>> {
 
 async fn apply(db: &impl DbExecutor, change: &Change, context: &Value) -> Result<()> {
     let stable = change.stable_scope();
-    let auth = authorized(true);
+    let auth = authorized("any_scope AND all_scopes");
     let extra = match change.kind.as_str() {
         "area_delete" => {
             " AND NOT EXISTS(SELECT 1 FROM areas WHERE parent_id=?1->>'id') AND NOT EXISTS(SELECT 1 FROM climbs WHERE area_id=?1->>'id')"
@@ -206,7 +201,11 @@ async fn apply(db: &impl DbExecutor, change: &Change, context: &Value) -> Result
     };
     batch.extend(application(change, context)?);
     match db.batch(batch).await {
-        Err(DbError::Query(e)) if e.contains("NOT NULL constraint failed: change_request") => {
+        Err(DbError::Query(e))
+            if e.contains("NOT NULL constraint failed: change_request")
+                || e.contains("cannot change climb type with logged sends")
+                || e.contains("area parent_id would create a cycle") =>
+        {
             Err(invalid(STALE))
         }
         res => Ok(res?),
@@ -310,21 +309,26 @@ pub async fn review(
     ctx["stored"] = json!(row.get_string("payload")?);
     ctx["note"] = json!(note);
     let description = Description::for_change(&change);
-    record_review(db, &ctx, &change, approve).await?;
     if approve {
         let coverage = db
             .query_one(COVERAGE, &[ctx.to_string().into()])
             .await?
             .ok_or_else(|| invalid(STALE))?;
-        if !coverage.get_bool("all_scopes")? {
+        if !coverage.get_bool("any_scope")? {
+            return Err(invalid("You don't manage this area"));
+        }
+        validate::prepare(db, &mut change, today, false).await?;
+        ctx["payload"] = change.payload.clone();
+        // Only persist a standalone vote while another scope is still missing at write time.
+        if !coverage.get_bool("all_scopes")? && record_partial_vote(db, &ctx, &change).await? {
             return Ok(Decision {
                 awaiting: true,
                 email: None,
             });
         }
-        validate::prepare(db, &mut change, today, false).await?;
-        ctx["payload"] = change.payload.clone();
         apply(db, &change, &ctx).await?;
+    } else {
+        reject(db, &ctx, &change).await?;
     }
     let email = match (
         row.get_opt_string("requesterEmail")?,
@@ -347,25 +351,27 @@ pub async fn review(
     })
 }
 
-async fn record_review(
-    db: &impl DbExecutor,
-    ctx: &Value,
-    change: &Change,
-    approve: bool,
-) -> Result<()> {
-    let guard = format!(
-        "{PENDING} AND {} AND {}",
-        change.stable_scope(),
-        authorized(false)
+async fn record_partial_vote(db: &impl DbExecutor, ctx: &Value, change: &Change) -> Result<bool> {
+    let stable = change.stable_scope();
+    let partial = authorized("any_scope AND NOT all_scopes");
+    let sql = format!(
+        "INSERT INTO change_request_approvals(request_id,user_id)
+         SELECT id,?1->>'reviewer' FROM change_requests WHERE {PENDING} AND {stable} AND {partial}
+         ON CONFLICT(request_id,user_id) DO UPDATE SET user_id=excluded.user_id RETURNING request_id"
     );
-    let sql = if approve {
-        format!("INSERT INTO change_request_approvals(request_id,user_id) SELECT id,?1->>'reviewer' FROM change_requests WHERE {guard}
-        ON CONFLICT(request_id,user_id) DO UPDATE SET user_id=excluded.user_id RETURNING request_id")
-    } else {
-        format!(
-            "UPDATE change_requests SET status='rejected',reviewed_by=?1->>'reviewer',reviewed_at={TIMESTAMP},review_note=?1->>'note' WHERE {guard} RETURNING id"
-        )
-    };
+    Ok(db
+        .query_one(&sql, &[ctx.to_string().into()])
+        .await?
+        .is_some())
+}
+
+async fn reject(db: &impl DbExecutor, ctx: &Value, change: &Change) -> Result<()> {
+    let stable = change.stable_scope();
+    let auth = authorized("any_scope");
+    let sql = format!(
+        "UPDATE change_requests SET status='rejected',reviewed_by=?1->>'reviewer',reviewed_at={TIMESTAMP},
+         review_note=?1->>'note' WHERE {PENDING} AND {stable} AND {auth} RETURNING id"
+    );
     if db
         .query_one(&sql, &[ctx.to_string().into()])
         .await?
