@@ -81,7 +81,6 @@ const config: StorybookConfig = {
           },
           { find: "@/stories", replacement: fileURLToPath(new URL("../stories", import.meta.url)) },
           { find: "@/.storybook", replacement: import.meta.dirname },
-          { find: "@/test", replacement: fileURLToPath(new URL("../../test", import.meta.url)) },
           ...frontendAliases,
         ],
       },

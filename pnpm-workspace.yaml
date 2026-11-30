@@ -1,7 +1,6 @@
 allowBuilds:
   esbuild: true
   sharp: false
-  unrs-resolver: false
   workerd: true
 minimumReleaseAge: 2880 # 2 days (in minutes)
 minimumReleaseAgeExclude:
@@ -16,7 +15,4 @@ minimumReleaseAgeExclude:
   - "@tsrs/win32-arm64@7.1.0-beta.tsrs4"
   - "@tsrs/win32-x64@7.1.0-beta.tsrs4"
 overrides:
-  # Converge only compatible ranges on the security fixes.
-  "qs@": 6.16.0
-  "sharp@": 0.35.4
   workerd: 1.20261110.1
