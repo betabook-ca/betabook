@@ -7,7 +7,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use betabook_db::auth::{
-    CreateCredentialUser, CreateOAuthUser, SessionRecord, VerificationRow,
+    CreateCredentialUser, CreateOAuthUser, IdentityConflict, SessionRecord, VerificationRow,
     create_oauth_user_and_account, create_session, create_user_with_credential,
     create_verification, delete_account_and_cleanup, delete_session_by_token, delete_verification,
     find_credential_password_by_user_id, find_oauth_account_user_id, find_user_by_email,
@@ -277,24 +277,25 @@ pub async fn sign_up_email(
     }
     validate_password_len(&body.password)?;
 
-    // A verified-email signup returns the same shape for an already registered address.
-    let password_hash = hash_password(&body.password).map_err(ApiError::internal)?;
-    let user_id = random_hex(16).map_err(ApiError::internal)?;
-    if find_user_by_email(state.db(), &email).await?.is_some() {
-        return Ok(no_store_json(
-            StatusCode::OK,
-            json!({"token":Value::Null,"user":{
-            "id":user_id,"name":name,"email":email,"emailVerified":false}}),
-        ));
-    }
+    let name_taken = || ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, DISPLAY_NAME_TAKEN_MESSAGE);
     if get_user_id_by_name_nocase(state.db(), name)
         .await?
         .is_some()
     {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            DISPLAY_NAME_TAKEN_MESSAGE,
-        ));
+        return Err(name_taken());
+    }
+    let password_hash = hash_password(&body.password).map_err(ApiError::internal)?;
+    let user_id = random_hex(16).map_err(ApiError::internal)?;
+    let accepted = || {
+        no_store_json(
+            StatusCode::OK,
+            json!({
+                "token":Value::Null,"user":{"id":user_id,"name":name,"email":email,"emailVerified":false}
+            }),
+        )
+    };
+    if find_user_by_email(state.db(), &email).await?.is_some() {
+        return Ok(accepted());
     }
 
     let referred_by = resolve_referred_by(&state, body.share_path.as_deref()).await?;
@@ -303,7 +304,7 @@ pub async fn sign_up_email(
     let ver_token = random_hex(24).map_err(ApiError::internal)?;
     let now = state.now_ms();
 
-    create_user_with_credential(
+    if let Err(error) = create_user_with_credential(
         state.db(),
         &CreateCredentialUser {
             user_id: &user_id,
@@ -316,7 +317,23 @@ pub async fn sign_up_email(
             now_ms: now,
         },
     )
-    .await?;
+    .await
+    {
+        return match IdentityConflict::from_error(&error) {
+            Some(IdentityConflict::DisplayName) => Err(name_taken()),
+            Some(IdentityConflict::Email) => {
+                if get_user_id_by_name_nocase(state.db(), name)
+                    .await?
+                    .is_some()
+                {
+                    Err(name_taken())
+                } else {
+                    Ok(accepted())
+                }
+            }
+            _ => Err(error.into()),
+        };
+    }
 
     create_verification(
         state.db(),
@@ -343,18 +360,7 @@ pub async fn sign_up_email(
         crate::observability::background_error("verification_email", err);
     }
 
-    Ok(no_store_json(
-        StatusCode::OK,
-        json!({
-            "token": Value::Null,
-            "user": {
-                "id": user_id,
-                "name": name,
-                "email": email,
-                "emailVerified": false,
-            }
-        }),
-    ))
+    Ok(accepted())
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -949,34 +955,37 @@ pub async fn google_callback(
     let picture = info_json.get("picture").and_then(Value::as_str);
     let now = state.now_ms();
 
-    let user_id = if let Some(existing_user_id) =
-        find_oauth_account_user_id(state.db(), "google", sub).await?
-    {
-        existing_user_id
-    } else if let Some(existing_user) = find_user_by_email(state.db(), &email).await? {
-        let acct_id = random_hex(16).map_err(ApiError::internal)?;
-        let linked = link_oauth_account(
-            state.db(),
-            &betabook_db::auth::LinkOAuthAccount {
-                oauth_record_id: &acct_id,
-                provider_id: "google",
-                provider_account_id: sub,
-                user_id: &existing_user.id,
-                verified_email: &email,
-                access_token: Some(access_token),
-                id_token,
-                now_ms: now,
-            },
-        )
-        .await?;
-        if !linked {
-            return Ok(redirect_response(
-                &callback_error_location(&oauth_data.error_callback_url, "account_not_linked"),
-                &[clear_state],
-            ));
+    let mut retried = false;
+    let user_id = loop {
+        if let Some(existing_user_id) =
+            find_oauth_account_user_id(state.db(), "google", sub).await?
+        {
+            break existing_user_id;
         }
-        existing_user.id
-    } else {
+        if let Some(existing_user) = find_user_by_email(state.db(), &email).await? {
+            let acct_id = random_hex(16).map_err(ApiError::internal)?;
+            let linked = link_oauth_account(
+                state.db(),
+                &betabook_db::auth::LinkOAuthAccount {
+                    oauth_record_id: &acct_id,
+                    provider_id: "google",
+                    provider_account_id: sub,
+                    user_id: &existing_user.id,
+                    verified_email: &email,
+                    access_token: Some(access_token),
+                    id_token,
+                    now_ms: now,
+                },
+            )
+            .await?;
+            if !linked {
+                return Ok(redirect_response(
+                    &callback_error_location(&oauth_data.error_callback_url, "account_not_linked"),
+                    &[clear_state],
+                ));
+            }
+            break existing_user.id;
+        }
         if oauth_data.accepted_terms_version.as_deref() != Some(TERMS_VERSION) {
             return Ok(redirect_response(
                 &callback_error_location(
@@ -990,7 +999,7 @@ pub async fn google_callback(
         let acct_id = random_hex(16).map_err(ApiError::internal)?;
         let display_name = unique_display_name(state.db(), google_name).await?;
         let referred_by = resolve_referred_by(&state, oauth_data.share_path.as_deref()).await?;
-        create_oauth_user_and_account(
+        if let Err(error) = create_oauth_user_and_account(
             state.db(),
             &CreateOAuthUser {
                 user_id: &new_user_id,
@@ -1007,9 +1016,26 @@ pub async fn google_callback(
                 now_ms: now,
             },
         )
-        .await?;
+        .await
+        {
+            if IdentityConflict::from_error(&error).is_none() {
+                return Err(error.into());
+            }
+            if retried {
+                return Ok(redirect_response(
+                    &callback_error_location(
+                        &oauth_data.error_callback_url,
+                        "account_creation_failed",
+                    ),
+                    &[clear_state],
+                ));
+            }
+            // Resolve the winning provider binding or verified email before retrying creation.
+            retried = true;
+            continue;
+        }
         welcome_new_account_once(&state, &new_user_id, &email, &display_name).await;
-        new_user_id
+        break new_user_id;
     };
 
     let session_id = random_hex(16).map_err(ApiError::internal)?;

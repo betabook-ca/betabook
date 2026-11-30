@@ -13,7 +13,7 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use betabook_db::auth::{get_user_by_id, get_user_id_by_name_nocase, insert_friend_request};
+use betabook_db::auth::{IdentityConflict, get_user_by_id, insert_friend_request};
 use betabook_db::sends::MutationError;
 use betabook_db::social::update_user_display_name;
 use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_problem};
@@ -506,13 +506,15 @@ pub async fn dispatch_action(
             if let Some(problem) = display_name_problem(&trimmed) {
                 return Ok(action_err(problem));
             }
-            if let Some(holder) = get_user_id_by_name_nocase(state.db(), &trimmed).await?
-                && holder != session.user.id
+            if let Err(error) =
+                update_user_display_name(state.db(), &session.user.id, &trimmed, state.now_ms())
+                    .await
             {
-                return Ok(action_err(DISPLAY_NAME_TAKEN_MESSAGE));
+                if IdentityConflict::from_error(&error) == Some(IdentityConflict::DisplayName) {
+                    return Ok(action_err(DISPLAY_NAME_TAKEN_MESSAGE));
+                }
+                return Err(error.into());
             }
-            update_user_display_name(state.db(), &session.user.id, &trimmed, state.now_ms())
-                .await?;
             Ok(action_ok())
         }
         Action::PinProject

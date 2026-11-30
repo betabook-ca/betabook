@@ -122,6 +122,76 @@ fn google_account_link_requires_current_verified_local_email() {
                 .await
                 .expect("verified matching email")
         );
+        assert!(
+            link_oauth_account(
+                &db,
+                &LinkOAuthAccount {
+                    oauth_record_id: "duplicate-link",
+                    ..link
+                }
+            )
+            .await
+            .expect("same identity and owner")
+        );
+        db.execute("INSERT INTO user (id, name, email, email_verified) VALUES ('other','Other','other@example.test',1)", &[]).await.expect("other member");
+        assert!(
+            !link_oauth_account(
+                &db,
+                &LinkOAuthAccount {
+                    oauth_record_id: "different-owner-link",
+                    user_id: "other",
+                    verified_email: "other@example.test",
+                    ..link
+                }
+            )
+            .await
+            .expect("different owner")
+        );
+        let rows = db
+            .query_all(
+                "SELECT user_id FROM account WHERE provider_id='google' AND account_id=?",
+                &[link.provider_account_id.into()],
+            )
+            .await
+            .expect("bindings");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get_string("user_id").expect("owner"), "member");
+    });
+}
+
+#[test]
+fn auth_writes_identify_only_expected_identity_conflicts() {
+    use betabook_db::auth::IdentityConflict::{self, DisplayName, Email, ProviderAccount};
+    let db = migrated_db();
+    run_async(async {
+        db.execute(
+            "INSERT INTO user(id,name,email) VALUES('owner','Climber','mixed@example.test')",
+            &[],
+        )
+        .await
+        .expect("member");
+        db.execute("INSERT INTO account(id,provider_id,account_id,user_id,updated_at) VALUES('link','google','subject','owner',0)", &[]).await.expect("provider account");
+        for (query, expected) in [
+            (
+                "INSERT INTO user(id,name,email) VALUES('one','First','MIXED@example.test')",
+                Some(Email),
+            ),
+            (
+                "INSERT INTO user(id,name,email) VALUES('two','CLIMBER','other@example.test')",
+                Some(DisplayName),
+            ),
+            (
+                "INSERT INTO account(id,provider_id,account_id,user_id,updated_at) VALUES('link2','google','subject','owner',0)",
+                Some(ProviderAccount),
+            ),
+            (
+                "INSERT INTO user(id,name,email) VALUES('owner','Second','another@example.test')",
+                None,
+            ),
+        ] {
+            let error = db.execute(query, &[]).await.expect_err("unique constraint");
+            assert_eq!(IdentityConflict::from_error(&error), expected);
+        }
     });
 }
 
