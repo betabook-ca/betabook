@@ -174,6 +174,9 @@ pub(super) async fn save_push_subscription(
     session: &AuthSession,
     args: &[Value],
 ) -> Result<Response, ApiError> {
+    if !super::allow_rate_limit(state, "PUSH_SUBSCRIPTION_RATE_LIMITER", &session.user.id).await {
+        return Ok(action_err("Too many push updates. Try again in a minute."));
+    }
     let obj = args.first().and_then(Value::as_object);
     let field = |name: &str| {
         obj.and_then(|o| o.get(name))
