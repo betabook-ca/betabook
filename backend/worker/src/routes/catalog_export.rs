@@ -129,7 +129,6 @@ pub async fn run_scheduled_catalog_export(env: &Env) -> Result<CatalogExportSumm
     let uploaded_parts = RefCell::new(Vec::new());
     let result = stream_catalog_export_parts(
         &db,
-        counts,
         &generated_at,
         DEFAULT_CATALOG_PAGE_SIZE,
         CATALOG_EXPORT_PART_SIZE,

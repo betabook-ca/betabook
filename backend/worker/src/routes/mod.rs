@@ -24,3 +24,13 @@ pub mod static_pages;
 mod trip_album;
 pub mod trips;
 pub mod usage;
+
+/// Percent-encode one segment using RFC 3986's unreserved characters.
+fn encode_segment(segment: &str) -> percent_encoding::PercentEncode<'_> {
+    const SET: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+        .remove(b'-')
+        .remove(b'.')
+        .remove(b'_')
+        .remove(b'~');
+    percent_encoding::utf8_percent_encode(segment, SET)
+}

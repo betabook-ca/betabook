@@ -40,9 +40,7 @@ pub fn profile_share_from_path(path: Option<&str>) -> Option<(String, String)> {
     if user_id.is_empty() || user_id.contains('/') {
         return None;
     }
-    let token = form_urlencoded::parse(query.as_bytes())
-        .find(|(k, _)| k == "share")
-        .and_then(|(_, v)| parse_share_token(&v).map(ToString::to_string))?;
+    let token = profile_token_from_query(query)?;
     Some((user_id.to_string(), token))
 }
 
@@ -57,6 +55,10 @@ mod tests {
     #[test]
     fn parses_profile_share_path() {
         let token = "0123456789abcdef0123456789abcdef";
+        assert!(
+            profile_share_from_path(Some(&format!("/users/u1?share={token}&share={token}")))
+                .is_none()
+        );
         assert_eq!(
             profile_share_from_path(Some(&format!("/users/u1?share={token}#top"))),
             Some(("u1".to_string(), token.to_string()))

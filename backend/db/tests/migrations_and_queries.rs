@@ -291,7 +291,6 @@ fn applies_all_migrations_and_enforces_triggers() {
         let mut part_count = 0_usize;
         let summary = stream_catalog_export_parts(
             &db,
-            counts,
             "2026-11-26T00:00:00.000Z",
             1,
             64,
@@ -305,6 +304,8 @@ fn applies_all_migrations_and_enforces_triggers() {
         .expect("stream export");
         assert!(part_count > 1);
         assert_eq!(summary.size, assembled.len());
+        assert_eq!(summary.area_count, 2);
+        assert_eq!(summary.climb_count, 1);
         let parsed: serde_json::Value = serde_json::from_slice(&assembled).expect("valid json");
         assert_eq!(parsed["climbs"][0]["gradeLabel"], "V9");
     });

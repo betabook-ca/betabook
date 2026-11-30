@@ -130,7 +130,7 @@ pub async fn shared(
     };
     let analytics = uri.path().ends_with("/analytics");
     if session.is_some_and(|s| s.user.id == *owner) {
-        let owner = url::form_urlencoded::byte_serialize(owner.as_bytes()).collect::<String>();
+        let owner = super::encode_segment(owner);
         return Ok(ok(
             json!({"redirectTo":format!("/users/{owner}/trips/{id}{}",if analytics{"/analytics"}else{""})}),
         ));
@@ -257,8 +257,7 @@ pub async fn shared_html(
                 } else {
                     ""
                 };
-                let owner =
-                    url::form_urlencoded::byte_serialize(owner.as_bytes()).collect::<String>();
+                let owner = super::encode_segment(owner);
                 return Response::builder()
                     .status(StatusCode::TEMPORARY_REDIRECT)
                     .header(

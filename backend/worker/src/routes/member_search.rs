@@ -33,24 +33,9 @@ fn no_store_json(status: StatusCode, body: Value) -> Response {
     resp
 }
 
-fn parse_offset_param(raw_query: &str) -> Option<usize> {
-    let raw = form_urlencoded::parse(raw_query.as_bytes())
-        .find(|(k, _)| k == "offset")
-        .map(|(_, v)| v.into_owned())?;
-    let parsed: f64 = raw.trim().parse().ok()?;
-    if !parsed.is_finite() || parsed.fract() != 0.0 || parsed < 0.0 {
-        return Some(0);
-    }
-    let val = parsed as usize;
-    (val <= MAX_PAGINATION_OFFSET).then_some(val)
-}
-
 fn parse_query_offset_default_zero(raw_query: &str) -> Option<usize> {
-    if form_urlencoded::parse(raw_query.as_bytes()).any(|(k, _)| k == "offset") {
-        parse_offset_param(raw_query)
-    } else {
-        Some(0)
-    }
+    let raw = form_urlencoded::parse(raw_query.as_bytes()).find(|(k, _)| k == "offset");
+    betabook_domain::public_catalog::parse_offset(raw.as_ref().map(|(_, v)| v.as_ref()))
 }
 
 #[worker::send]

@@ -68,7 +68,9 @@ pub fn parse_id(raw: &str) -> Option<i64> {
     if !bytes[1..].iter().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    raw.parse::<i64>().ok().filter(|&id| id > 0)
+    raw.parse::<i64>()
+        .ok()
+        .filter(|&id| id <= 9_007_199_254_740_991)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -179,7 +181,7 @@ fn parse_rating_range(values: &[String]) -> [i64; 2] {
         return DEFAULT_RATING_RANGE;
     }
     let clamp = |v: f64| (v.round() as i64).clamp(0, MAX_RATING);
-    [clamp(min_f), clamp(max_f)]
+    [clamp(min_f.min(max_f)), clamp(min_f.max(max_f))]
 }
 
 fn parse_suggestion_limit(raw: Option<&str>) -> Option<usize> {
@@ -415,6 +417,8 @@ mod tests {
     #[test]
     fn parses_ids_and_pagination() {
         assert_eq!(parse_id("42"), Some(42));
+        assert_eq!(parse_id("9007199254740992"), None);
+        assert_eq!(parse_rating_range(&["4".into(), "2".into()]), [2, 4]);
         assert_eq!(parse_id("0"), None);
         assert_eq!(parse_id("042"), None);
         assert_eq!(parse_id("1e0"), None);

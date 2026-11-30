@@ -553,13 +553,7 @@ pub fn validate_journal_input(
 
     let climb_id = match climb_id_raw.map(str::trim).filter(|s| !s.is_empty()) {
         None => None,
-        Some(raw) => {
-            let num: f64 = raw.parse().map_err(|_| "Invalid climb".to_string())?;
-            if !num.is_finite() || num.fract() != 0.0 || num < 1.0 {
-                return Err("Invalid climb".to_string());
-            }
-            Some(num as i64)
-        }
+        Some(raw) => Some(crate::public_catalog::parse_id(raw).ok_or("Invalid climb")?),
     };
 
     let sent = matches!(sent_raw, Some("true" | "on" | "1"));

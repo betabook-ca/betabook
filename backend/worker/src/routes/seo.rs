@@ -266,15 +266,18 @@ fn permanent_redirect(path: &str, raw_query: Option<&str>) -> Response {
         .into_response()
 }
 
-fn member_redirect(state: &AppState, segments: &[&str]) -> Result<Response, ApiError> {
-    let mut url = url::Url::parse(&state.request_origin).map_err(ApiError::internal)?;
-    url.path_segments_mut()
-        .map_err(|_| ApiError::internal("Invalid origin"))?
-        .clear()
-        .extend(segments);
+fn member_redirect(segments: &[&str]) -> Result<Response, ApiError> {
+    let mut path = String::new();
+    for segment in segments {
+        if matches!(*segment, "." | "..") {
+            continue;
+        }
+        path.push('/');
+        path.push_str(&super::encode_segment(segment).to_string());
+    }
     Response::builder()
         .status(StatusCode::TEMPORARY_REDIRECT)
-        .header(header::LOCATION, url.path())
+        .header(header::LOCATION, path)
         .header(header::CACHE_CONTROL, "private, no-store")
         .header(header::VARY, "Cookie")
         .body(Body::empty())
@@ -746,10 +749,7 @@ pub async fn shared_list_html(
         .as_deref()
         == Some(link.owner_id.as_str())
     {
-        return member_redirect(
-            &state,
-            &["users", &link.owner_id, "lists", &link.list.id.to_string()],
-        );
+        return member_redirect(&["users", &link.owner_id, "lists", &link.list.id.to_string()]);
     }
     let meta = if link.live {
         let mut meta = PageMetadata::noindex(
@@ -1026,7 +1026,7 @@ pub async fn spa_fallback(
             return Ok(permanent_redirect("/search", Some(&query)));
         }
         if !guest && let Some(viewer) = super::climb_lists::shared_viewer(&state, &headers).await? {
-            return member_redirect(&state, &["users", &viewer]);
+            return member_redirect(&["users", &viewer]);
         }
     }
     let (meta, json_ld, chunk_key) = route_metadata(path);

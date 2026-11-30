@@ -306,7 +306,10 @@ pub(crate) async fn delete_account_photos(state: &AppState, user_id: &str) -> Re
         if !page.truncated() {
             return Ok(());
         }
-        cursor = page.cursor();
+        cursor = Some(
+            page.cursor()
+                .ok_or_else(|| ApiError::internal("Missing photo-list cursor"))?,
+        );
     }
 }
 
