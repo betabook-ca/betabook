@@ -79,3 +79,9 @@ describe("searchParamsToRecord", () => {
     expect(searchParamsToRecord(new URLSearchParams())).toEqual({});
   });
 });
+
+it("stores query keys in a record with no inherited entries", () => {
+  const data = searchParamsToRecord(new URLSearchParams("constructor=value"));
+  expect(Object.getPrototypeOf(data)).toBeNull();
+  expect(data.constructor).toEqual(["value"]);
+});

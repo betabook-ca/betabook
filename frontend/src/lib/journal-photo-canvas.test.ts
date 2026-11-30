@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 import { prepareJournalPhoto } from "./journal-photo-canvas";
+import { cropToSquarePhoto } from "./photo-canvas";
 
 /** A canvas that encodes only the types it is given, falling back to PNG for
  * any other as the canvas spec requires. */
@@ -15,7 +16,12 @@ function stubBrowser(encodes: string[]) {
     })),
   );
   const canvas = {
-    getContext: () => ({ drawImage: () => {}, imageSmoothingQuality: "low" }),
+    getContext: () => ({
+      drawImage: () => {},
+      rotate: () => {},
+      translate: () => {},
+      imageSmoothingQuality: "low",
+    }),
     convertToBlob: async ({ type }: { type: string }) => {
       requested.push(type);
       return new Blob(["x"], { type: encodes.includes(type) ? type : "image/png" });
@@ -45,5 +51,12 @@ it("falls back to JPEG where the browser can't encode WebP, as Safari can't", as
   const requested = stubBrowser(["image/jpeg"]);
   const file = await prepareJournalPhoto(new Blob(["photo"]));
   expect(file.type).toBe("image/jpeg");
+  expect(requested).toEqual(["image/webp", "image/jpeg"]);
+});
+
+it("uploads the actual JPEG encoding of profile photos when WebP falls back to PNG", async () => {
+  const requested = stubBrowser(["image/jpeg"]);
+  const file = await cropToSquarePhoto(new Blob(["photo"]), { x: 0, y: 0, width: 2, height: 2 }, 0);
+  expect([file.name, file.type]).toEqual(["profile-photo.jpg", "image/jpeg"]);
   expect(requested).toEqual(["image/webp", "image/jpeg"]);
 });

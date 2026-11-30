@@ -262,6 +262,27 @@ export function inSelectedYears(date: string | null, selectedYears: readonly num
   );
 }
 
+function selectedMonthSpan(from: string, to: string, selectedYears: readonly number[]) {
+  const [firstYear, firstMonth] = from.split("-").map(Number);
+  const [lastYear, lastMonth] = to.split("-").map(Number);
+  if (selectedYears.length === 0) return (lastYear - firstYear) * 12 + lastMonth - firstMonth + 1;
+  let span = 0;
+  for (const year of new Set(selectedYears)) {
+    if (year < firstYear || year > lastYear) continue;
+    span += (year === lastYear ? lastMonth : 12) - (year === firstYear ? firstMonth : 1) + 1;
+  }
+  return span;
+}
+
+function coversYears(from: string, to: string, selectedYears: readonly number[]) {
+  if (selectedYears.length === 0) return true;
+  const end = Number(to.slice(0, 4));
+  for (let year = Number(from.slice(0, 4)) + 1; year < end; year += 1) {
+    if (!selectedYears.includes(year)) return false;
+  }
+  return true;
+}
+
 /** Aggregates one user's full send log into everything the analytics page
  * shows, filtered to `scope` and optionally selected years, with every grade
  * label in the reader's chosen scales. Pure — see user-analytics.test.ts. */
@@ -330,7 +351,16 @@ export function buildUserAnalytics(
     counts[style] += 1;
     const grade = type && onNativeScale(s.suggestedGrade, type);
     const top = tops[style];
-    if (grade != null && (top == null || grade > top.grade)) tops[style] = { send: s, grade };
+    if (
+      grade != null &&
+      (top == null ||
+        grade > top.grade ||
+        (grade === top.grade &&
+          s.dateSent != null &&
+          (top.send.dateSent == null || s.dateSent < top.send.dateSent)))
+    ) {
+      tops[style] = { send: s, grade };
+    }
   }
   const hardestOf = (top: Top): HardestSend | null =>
     top && type
@@ -367,9 +397,7 @@ export function buildUserAnalytics(
 
   let daysPerMonth: number | null = null;
   if (days.length > 0) {
-    const [fy, fm] = days[0].split("-").map(Number);
-    const [ly, lm] = days[days.length - 1].split("-").map(Number);
-    const monthSpan = (ly - fy) * 12 + (lm - fm) + 1;
+    const monthSpan = selectedMonthSpan(days[0], days[days.length - 1], selectedYears);
     daysPerMonth = days.length / monthSpan;
   }
 
@@ -383,7 +411,11 @@ export function buildUserAnalytics(
       // A gap of 1 is back-to-back climbing days, not a break — only an
       // actual day off the wall counts, so a climber who never missed a day
       // reports no layoff rather than "1d".
-      if (gap > 1 && (!longestLayoff || gap > longestLayoff.days)) {
+      if (
+        gap > 1 &&
+        (!longestLayoff || gap > longestLayoff.days) &&
+        coversYears(days[i - 1], days[i], selectedYears)
+      ) {
         longestLayoff = { days: gap, from: days[i - 1], to: days[i] };
       }
     }
