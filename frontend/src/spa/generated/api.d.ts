@@ -2553,7 +2553,13 @@ export interface components {
         FeedKind: "send" | "repeat" | "session" | "training" | "goal";
         FeedPage: {
             days: components["schemas"]["FeedDay"][];
+            focusSend?: components["schemas"]["FeedSendAnchor"] | null;
             hasMore: boolean;
+        };
+        FeedSendAnchor: {
+            date: string;
+            /** Format: int64 */
+            id: number;
         };
         /** @enum {string} */
         FeedView: "all" | "sends";

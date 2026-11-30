@@ -365,3 +365,63 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
         Ok(())
     })
 }
+
+#[test]
+fn resolves_only_feed_visible_notification_targets_beyond_the_first_page() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        send(&db, 2, TODAY).await?;
+        db.execute(
+            "INSERT INTO friendships(user_id,friend_id,status,requested_by) VALUES
+                ('friend','quiet','accepted','quiet'), ('pending','quiet','accepted','quiet'),
+                ('quiet','stranger','accepted','quiet')",
+            &[],
+        )
+        .await?;
+        db.execute(
+            "INSERT INTO sends(user_id,climb_id,ascent_style,date_sent)
+             VALUES('quiet',1,'redpoint',?),('quiet',2,'redpoint',?)",
+            &[TODAY.into(), DAY.into()],
+        )
+        .await?;
+        for (viewer, target, expected) in [
+            ("friend", 1, Some((1, DAY))),
+            ("friend", 99, None),
+            ("pending", 1, None),
+            ("stranger", 1, None),
+        ] {
+            let page = betabook_db::feed::get_feed_page_with_anchor(
+                &db,
+                viewer,
+                "all",
+                None,
+                1,
+                Default::default(),
+                Some(target),
+            )
+            .await?;
+            assert!(page.has_more);
+            assert_eq!(page.days[0].date, TODAY);
+            assert_eq!(
+                page.focus_send.as_ref().map(|s| (s.id, s.date.as_str())),
+                expected
+            );
+        }
+        db.execute("UPDATE user SET is_private=1 WHERE id='climber'", &[])
+            .await?;
+        let page = betabook_db::feed::get_feed_page_with_anchor(
+            &db,
+            "friend",
+            "all",
+            None,
+            1,
+            Default::default(),
+            Some(1),
+        )
+        .await?;
+        assert!(page.has_more);
+        assert!(page.focus_send.is_none());
+        Ok(())
+    })
+}
