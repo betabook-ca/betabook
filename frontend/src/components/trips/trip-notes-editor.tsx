@@ -8,15 +8,11 @@ import { Bold, Heading2, Italic, Link, List, SquareCheck, Underline } from "luci
 import { useId, useState } from "react";
 
 import { FieldFeedback, FieldHeader } from "@/components/ui/field-support";
-import { MAX_TRIP_NOTES } from "@/lib/trips";
-
-function isLink(url: string) {
-  return /^(https?:\/\/|mailto:)/i.test(url) && URL.canParse(url) && !/\s/.test(url);
-}
+import { MAX_TRIP_NOTES, isTripNoteLink } from "@/lib/trips";
 
 const extensions = [
   StarterKit.configure({
-    link: { openOnClick: false, autolink: false, isAllowedUri: isLink, linkOnPaste: false },
+    link: { openOnClick: false, autolink: false, isAllowedUri: isTripNoteLink, linkOnPaste: false },
   }),
   TaskList.configure({ HTMLAttributes: { class: "list-none" } }),
   TaskItem.configure({ nested: true, HTMLAttributes: { class: "flex items-start gap-2" } }),
@@ -163,7 +159,7 @@ export default function TripNotesEditor({
         /[()<>\\]/g,
         (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
       );
-    if (!isLink(href)) {
+    if (!isTripNoteLink(href)) {
       setInvalidLink(true);
       return;
     }

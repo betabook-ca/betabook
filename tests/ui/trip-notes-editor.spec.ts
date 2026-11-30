@@ -3,6 +3,8 @@ import { expect, openStory, test } from "./story";
 test("formats selected trip notes directly within the editor", async ({ page }, info) => {
   await openStory(page, info, "components-trips-trip-notes--reading");
   await expect(page.locator("u").filter({ hasText: "Bring more tape" })).toBeVisible();
+  // Exercise the supported browsers that can parse URLs only with the constructor.
+  await page.evaluate(() => Reflect.deleteProperty(URL, "canParse"));
   await page.getByRole("button", { name: "Edit trip notes" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit trip notes" });
   const notes = dialog.getByRole("textbox", { name: "Trip notes" });

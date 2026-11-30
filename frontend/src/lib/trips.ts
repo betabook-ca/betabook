@@ -72,3 +72,12 @@ export function formatTripDates(startDate: string, endDate: string): string {
     ? formatDate(startDate)
     : `${formatDate(startDate)} – ${formatDate(endDate)}`;
 }
+
+export function isTripNoteLink(url: string) {
+  if (!/^(https?:\/\/|mailto:)/i.test(url) || /\s/.test(url)) return false;
+  try {
+    return Boolean(new URL(url));
+  } catch {
+    return false;
+  }
+}

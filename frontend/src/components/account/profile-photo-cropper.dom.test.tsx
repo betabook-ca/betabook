@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -19,12 +19,14 @@ vi.mock("react-easy-crop", () => ({
     rotation,
     cropShape,
     aspect,
+    mediaProps,
     onCropComplete,
   }: {
     zoom: number;
     rotation: number;
     cropShape: string;
     aspect: number;
+    mediaProps: { onError?: () => void };
     onCropComplete?: (percent: CropArea, pixels: CropArea) => void;
   }) => {
     onCropComplete?.(REPORTED_AREA, REPORTED_AREA);
@@ -35,7 +37,9 @@ vi.mock("react-easy-crop", () => ({
         data-rotation={String(rotation)}
         data-crop-shape={cropShape}
         data-aspect={String(aspect)}
-      />
+      >
+        <img alt="" onError={mediaProps.onError} />
+      </div>
     );
   },
 }));
@@ -165,6 +169,7 @@ it("crops once however often Use photo is pressed", async () => {
   const use = screen.getByRole("button", { name: "Use photo" });
   await user.click(use);
   await waitFor(() => expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled());
+  expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Saving…" }));
 
   expect(cropSquare).toHaveBeenCalledOnce();
@@ -218,4 +223,17 @@ it("blocks a second submission while one is saving", async () => {
   );
 
   expect(await screen.findByRole("button", { name: "Saving…" })).toBeDisabled();
+});
+
+it("explains a selected image that failed to decode", async () => {
+  render(
+    <ProfilePhotoCropper
+      file={photo()}
+      state={overlayState()}
+      onCropped={onCroppedMock()}
+      isPending={false}
+    />,
+  );
+  fireEvent.error((await screen.findByTestId("cropper")).querySelector("img")!);
+  expect(await screen.findByRole("alert")).toHaveTextContent(CROP_FAILED_MESSAGE);
 });
