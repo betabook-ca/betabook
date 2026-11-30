@@ -284,8 +284,9 @@ pub async fn get_user_send_for_climb<D: DbExecutor>(
     row.as_ref().map(row_to_send_record).transpose()
 }
 
-pub async fn get_send_by_id<D: DbExecutor>(
+pub async fn get_user_send_by_id<D: DbExecutor>(
     db: &D,
+    user_id: &str,
     send_id: i64,
 ) -> Result<Option<SendRecord>, DbError> {
     let row = db
@@ -294,9 +295,9 @@ pub async fn get_send_by_id<D: DbExecutor>(
                     date_sent AS dateSent, comment, rating, suggested_grade AS suggestedGrade,
                     grade_feel AS gradeFeel, videos
              FROM sends
-             WHERE id = ?
+             WHERE id = ? AND user_id = ?
              LIMIT 1",
-            &[DbParam::Int(send_id)],
+            &[DbParam::Int(send_id), user_id.into()],
         )
         .await?;
     row.as_ref().map(row_to_send_record).transpose()
@@ -1145,9 +1146,8 @@ pub async fn update_send_with_journal<D: DbExecutor>(
 ) -> Result<(), MutationError> {
     use crate::journal_photos::{EntryRef, build_photo_attach_stmts, photo_batch_error};
 
-    let existing = get_send_by_id(db, send_id)
+    let existing = get_user_send_by_id(db, user_id, send_id)
         .await?
-        .filter(|s| s.user_id == user_id)
         .ok_or_else(|| MutationError::Validation("Send not found".to_string()))?;
 
     let climb = crate::member_catalog::get_climb_by_id(db, existing.climb_id)
@@ -1249,8 +1249,9 @@ pub async fn update_send_with_journal<D: DbExecutor>(
             };
             j_params.push(DbParam::Int(now_ms));
             j_params.push(DbParam::Int(asc.id));
+            j_params.push(user_id.into());
             stmts.push((
-                format!("UPDATE journal_entries SET entry_date = ?, body = ?{tags_sql}, updated_at = ? WHERE id = ?"),
+                format!("UPDATE journal_entries SET entry_date = ?, body = ?{tags_sql}, updated_at = ? WHERE id = ? AND user_id = ?"),
                 j_params,
             ));
             stmts.push((send_sql, send_params));
@@ -1309,7 +1310,12 @@ pub async fn update_send_with_journal<D: DbExecutor>(
             }));
         }
     } else {
-        db.execute(&send_sql, &send_params).await?;
+        db.execute(&send_sql, &send_params).await.map_err(|err| {
+            map_companion_or_invariant_error(
+                err,
+                "The journal changed while this send was being saved — try again",
+            )
+        })?;
     }
 
     Ok(())
@@ -1320,16 +1326,14 @@ pub async fn delete_user_send<D: DbExecutor>(
     user_id: &str,
     send_id: i64,
 ) -> Result<bool, MutationError> {
-    let Some(existing) = get_send_by_id(db, send_id).await? else {
-        return Err(MutationError::Validation("Send not found".to_string()));
-    };
-    if existing.user_id != user_id {
-        return Err(MutationError::Validation("Send not found".to_string()));
+    let changes = db
+        .execute(
+            "DELETE FROM sends WHERE id = ? AND user_id = ?",
+            &[DbParam::Int(send_id), user_id.into()],
+        )
+        .await?;
+    if changes == 0 {
+        return Err(MutationError::Validation("Send not found".into()));
     }
-    db.execute(
-        "DELETE FROM sends WHERE id = ? AND user_id = ?",
-        &[DbParam::Int(send_id), DbParam::Text(user_id.to_string())],
-    )
-    .await?;
     Ok(true)
 }

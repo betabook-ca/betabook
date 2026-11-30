@@ -20,8 +20,8 @@ use betabook_db::member_catalog::{
 use betabook_db::public_catalog::get_public_area;
 use betabook_db::send_alerts;
 use betabook_db::sends::{
-    MutationError, create_undated_send, delete_user_send, get_send_by_id, get_user_send_for_climb,
-    update_send_with_journal,
+    MutationError, create_undated_send, delete_user_send, get_user_send_by_id,
+    get_user_send_for_climb, update_send_with_journal,
 };
 use betabook_db::social::{
     FriendshipEndOp, VisibilityColumn, accept_friend_request, dismiss_feature_announcement,
@@ -1274,7 +1274,10 @@ pub async fn dispatch_action(
                     Ok(id) => id,
                     Err(msg) => return Ok(action_err(msg)),
                 };
-                (None, get_send_by_id(state.db(), send_id).await?)
+                (
+                    None,
+                    get_user_send_by_id(state.db(), &session.user.id, send_id).await?,
+                )
             } else {
                 let entry_id = match parse_pos_i64_arg(
                     requested_entry_id,
@@ -1301,9 +1304,6 @@ pub async fn dispatch_action(
             let Some(send_row) = send else {
                 return Ok(action_err("Send not found"));
             };
-            if send_row.user_id != session.user.id {
-                return Ok(action_err("Send not found"));
-            }
             let Some(climb) = get_climb_by_id(state.db(), send_row.climb_id).await? else {
                 return Ok(action_err("Climb not found"));
             };
@@ -1417,9 +1417,9 @@ pub async fn dispatch_action(
                 Ok(f) => f,
                 Err(msg) => return Ok(action_err(msg)),
             };
-            let existing = match get_send_by_id(state.db(), send_id).await? {
-                Some(s) if s.user_id == session.user.id => s,
-                _ => return Ok(action_err("Send not found")),
+            let existing = match get_user_send_by_id(state.db(), &session.user.id, send_id).await? {
+                Some(s) => s,
+                None => return Ok(action_err("Send not found")),
             };
             let Some(climb) = get_climb_by_id(state.db(), existing.climb_id).await? else {
                 return Ok(action_err("Climb not found"));

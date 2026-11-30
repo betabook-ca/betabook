@@ -512,3 +512,63 @@ fn send_lists_carry_each_ascent_photos_for_its_commentary_readers() {
         );
     });
 }
+
+#[test]
+fn photo_lookup_rechecks_entry_audience_before_returning_keys() {
+    run_async(async {
+        let db = migrated_db();
+        seed(&db).await;
+        let photo = upload(&db, "owner", "owner/session.webp", 10, 1)
+            .await
+            .expect("upload");
+        session(&db, "owner", "2026-11-12", Some(&[photo]))
+            .await
+            .expect("session");
+        let entry = page(&db, "owner", "owner").await[0].id;
+        for (viewer, visible) in [
+            (Some("owner"), true),
+            (Some("friend"), true),
+            (Some("stranger"), false),
+            (None, false),
+        ] {
+            let photos = betabook_db::journal_photos::visible_photos(&db, viewer, &[entry], &[])
+                .await
+                .expect("photos");
+            assert_eq!(
+                photos.by_entry.contains_key(&entry),
+                visible,
+                "viewer {viewer:?}"
+            );
+        }
+    });
+}
+
+#[test]
+fn editable_sends_and_deletes_belong_to_the_owner() {
+    use betabook_db::sends::{delete_user_send, get_user_send_by_id};
+    run_async(async {
+        let db = migrated_db();
+        seed(&db).await;
+        db.execute(
+            "INSERT INTO sends(id,user_id,climb_id,ascent_style) VALUES(1,'owner',1,'redpoint')",
+            &[],
+        )
+        .await
+        .expect("send");
+        assert!(
+            get_user_send_by_id(&db, "stranger", 1)
+                .await
+                .expect("read")
+                .is_none()
+        );
+        assert!(delete_user_send(&db, "stranger", 1).await.is_err());
+        assert!(
+            get_user_send_by_id(&db, "owner", 1)
+                .await
+                .expect("read")
+                .is_some()
+        );
+        assert!(delete_user_send(&db, "owner", 1).await.expect("delete"));
+        assert!(delete_user_send(&db, "owner", 1).await.is_err());
+    });
+}

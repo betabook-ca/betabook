@@ -140,6 +140,9 @@ pub(crate) async fn attach_entry_photos<D: DbExecutor>(
     viewer_id: Option<&str>,
     entries: &mut [JournalEntry],
 ) -> Result<(), DbError> {
+    if viewer_id.is_none() {
+        return Ok(());
+    }
     let ids: Vec<i64> = entries.iter().map(|e| e.id).collect();
     let mut photos = visible_photos(db, viewer_id, &ids, &[]).await?.by_entry;
     for entry in entries.iter_mut() {

@@ -8,7 +8,7 @@ use betabook_domain::journal_photos::{
 };
 use serde::Serialize;
 
-use crate::content_access::send_comment_visible_sql;
+use crate::content_access::{journal_visible_sql, send_comment_visible_sql};
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::sends::MutationError;
 
@@ -316,13 +316,14 @@ pub async fn visible_photos<D: DbExecutor>(
     ascents: &[(String, i64)],
 ) -> Result<VisiblePhotos, DbError> {
     let mut out = VisiblePhotos::default();
-    if entry_ids.is_empty() && ascents.is_empty() {
+    if viewer_id.is_none() || (entry_ids.is_empty() && ascents.is_empty()) {
         return Ok(out);
     }
     let columns = "p.entry_id AS entryId, j.user_id AS userId, j.climb_id AS climbId,
            j.is_ascent AS isAscent, p.id AS id, p.width AS width, p.height AS height,
            p.object_key AS objectKey";
     let mut params = vec![DbParam::Text(serde_json::to_string(entry_ids)?)];
+    let journal_vis = journal_visible_sql(viewer_id, "j.user_id", &mut params);
     let entry_vis = send_comment_visible_sql(viewer_id, "j.user_id", &mut params);
     params.push(DbParam::Text(serde_json::to_string(ascents)?));
     let ascent_vis = send_comment_visible_sql(viewer_id, "j.user_id", &mut params);
@@ -331,14 +332,14 @@ pub async fn visible_photos<D: DbExecutor>(
          FROM json_each(?) listed
          JOIN journal_entries j ON j.id = listed.value
          JOIN journal_photos p ON p.entry_id = j.id
-         WHERE j.is_send_comment = 0 OR {entry_vis}
+         WHERE (j.is_ascent = 1 OR {journal_vis}) AND (j.is_send_comment = 0 OR {entry_vis})
          UNION
          SELECT {columns}
          FROM json_each(?) pair
          JOIN journal_entries j ON j.user_id = pair.value->>0
            AND j.climb_id = pair.value->>1 AND j.is_ascent = 1
          JOIN journal_photos p ON p.entry_id = j.id
-         WHERE j.is_send_comment = 0 OR {ascent_vis}
+         WHERE {ascent_vis}
          ORDER BY entryId, id"
     );
     for row in db.query_all(&sql, &params).await? {
