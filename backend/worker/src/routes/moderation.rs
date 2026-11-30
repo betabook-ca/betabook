@@ -184,12 +184,10 @@ pub(super) async fn review(
     if let Some(email) = decision.email {
         let background = state.clone();
         state.ctx().wait_until(async move {
-            if notify_moderation_decision(&background, &email)
-                .await
-                .is_err()
-            {
-                worker::console_error!("Moderation decision email failed");
-            }
+            crate::observability::report_failure(
+                "moderation_decision_email",
+                notify_moderation_decision(&background, &email).await,
+            );
         });
     }
     if approve {

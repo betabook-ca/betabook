@@ -203,11 +203,11 @@ async fn store_photo(
             key,
         })),
         Ok(Err(refusal)) => {
-            let _ = bucket.delete(&key).await;
+            crate::observability::report_failure("journal_photo_delete", bucket.delete(&key).await);
             Ok(Err(refusal.message()))
         }
         Err(err) => {
-            let _ = bucket.delete(&key).await;
+            crate::observability::report_failure("journal_photo_delete", bucket.delete(&key).await);
             Err(err.into())
         }
     }
@@ -257,11 +257,17 @@ pub(crate) async fn handle_upload(
     let photo = match store_photo(state, &bucket, owner, &data, source, now).await {
         Ok(Ok(photo)) => photo,
         Ok(Err(message)) => {
-            let _ = release_upload(state.db(), owner, &month).await;
+            crate::observability::report_failure(
+                "journal_photo_refund",
+                release_upload(state.db(), owner, &month).await,
+            );
             return Ok(action_err(message));
         }
         Err(err) => {
-            let _ = release_upload(state.db(), owner, &month).await;
+            crate::observability::report_failure(
+                "journal_photo_refund",
+                release_upload(state.db(), owner, &month).await,
+            );
             return Err(err);
         }
     };
