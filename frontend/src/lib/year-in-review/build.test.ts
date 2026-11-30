@@ -4,6 +4,7 @@ import { BOULDER_HUECO, DEFAULT_GRADE_PREFERENCES } from "@/lib/grades";
 
 import { buildYearInReview } from "./build";
 import { commonAncestor, homeArea } from "./places";
+import { storySlides } from "./story";
 import type { YearAreaMap, YearReviewInput, YearSendRow, YearSessionRow } from "./types";
 
 /** Canada(1) › BC(2) › Squamish(3) › Grand Wall(4) / Chief(5); Ontario(6) › Lion's Head(7). */
@@ -403,5 +404,35 @@ describe("chapters that need data", () => {
     );
     const climbs = build({ sends }).chapters.notWorthThePump?.climbs ?? [];
     expect(climbs.map((climb) => climb.rating)).toEqual([1, 1, 2]);
+  });
+});
+
+describe("story slides", () => {
+  it("has no cards for a year with nothing logged", () => {
+    expect(storySlides(build({ sends: [send("2024-05-01", 3)] }))).toEqual([]);
+  });
+
+  it("plays only the chapters the year earned, biggest day first among rampages", () => {
+    // Five problems on May 1 (a boulder rampage), four routes on May 2.
+    const sends = [
+      ...[3, 4, 5, 6, 7].map((grade) => send("2026-05-01", grade)),
+      ...[10, 11, 12, 13].map((grade) => send("2026-05-02", grade, { climbType: "sport" })),
+    ];
+    const slides = storySlides(build({ sends }));
+    expect(slides.map((slide) => slide.kind)).toEqual([
+      "title",
+      "days",
+      "totals",
+      "rampage",
+      "hardest",
+      "pyramid",
+      "new-ground",
+      "outro",
+    ]);
+    const rampage = slides.find((slide) => slide.kind === "rampage");
+    expect(rampage?.kind === "rampage" && [rampage.type, rampage.day.sends]).toEqual([
+      "boulder",
+      5,
+    ]);
   });
 });

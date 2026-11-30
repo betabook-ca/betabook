@@ -11,9 +11,10 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { SkeletonListRows } from "@/components/ui/skeleton";
 import { PageTitle } from "@/components/ui/typography";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { YearReviewStoryPlayer } from "@/components/year-in-review/story-player";
 import { YearReviewShareLink } from "@/components/year-in-review/year-review-share-link";
 import { YearReviewFootnote, YearReviewStory } from "@/components/year-in-review/year-review-story";
-import { buildYearInReview, type YearReview } from "@/lib/year-in-review";
+import { buildYearInReview, storySlides, type YearReview } from "@/lib/year-in-review";
 import { yearReviewPath } from "@/lib/year-review-share";
 import { fetchApi, type ApiResponse } from "@/spa/lib/api";
 import { usePageTitle } from "@/spa/lib/document-navigation";
@@ -55,6 +56,7 @@ function OwnerRecap({ data, ownerId }: { data: OwnerPage; ownerId: string }) {
           isPrivate={data.isPrivate}
         />
       </header>
+      <YearReviewStoryPlayer slides={storySlides(review)} year={review.year} whose="Your" />
       <YearReviewStory review={review} ownerId={ownerId} ownerName={data.ownerName} mode="owner" />
       <YearReviewFootnote review={review} ownerId={ownerId} />
     </div>
@@ -103,6 +105,11 @@ function SharedRecap({
           </PageTitle>
         </div>
       </header>
+      <YearReviewStoryPlayer
+        slides={storySlides(review)}
+        year={review.year}
+        whose={`${owner.name}'s`}
+      />
       <YearReviewStory review={review} ownerId={owner.id} ownerName={owner.name} mode="shared" />
       {!viewerId &&
         signUpCard({

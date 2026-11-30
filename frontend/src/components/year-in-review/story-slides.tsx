@@ -1,0 +1,507 @@
+import { Button } from "@heroui/react";
+import { clsx } from "clsx";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+
+import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { formatDate } from "@/lib/format-date";
+import type { ClimbType } from "@/lib/grades";
+import type { PyramidRow } from "@/lib/user-analytics";
+import { monthName, type StorySlide } from "@/lib/year-in-review";
+
+import styles from "./story-player.module.css";
+
+const MONTH_INITIALS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+const TICK_MS = 1100;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** Stagger for one animated part, in milliseconds. */
+const delay = (ms: number) => ({ "--d": `${ms}ms` }) as CSSProperties;
+
+function prefersReducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+/** A number that counts up from 0 when its slide appears, after `wait` ms.
+ * Reduced motion shows the final value at once. */
+function Ticker({
+  value,
+  wait = 0,
+  className,
+}: {
+  value: number;
+  wait?: number;
+  className?: string;
+}) {
+  const [shown, setShown] = useState(() => (prefersReducedMotion() ? value : 0));
+  useEffect(() => {
+    if (prefersReducedMotion() || value <= 0) return;
+    let frame = 0;
+    let start = 0;
+    const tick = (now: number) => {
+      start ||= now;
+      const progress = Math.min(1, Math.max(0, now - start - wait) / TICK_MS);
+      setShown(Math.round(value * (1 - (1 - progress) ** 3)));
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, wait]);
+  return <span className={clsx("tabular-nums", className)}>{shown.toLocaleString()}</span>;
+}
+
+function Eyebrow({ children, wait = 0 }: { children: ReactNode; wait?: number }) {
+  return (
+    <p
+      className={clsx(styles.up, "text-sm font-semibold tracking-widest uppercase opacity-80")}
+      style={delay(wait)}
+    >
+      {children}
+    </p>
+  );
+}
+
+function Big({ children, wait = 0 }: { children: ReactNode; wait?: number }) {
+  return (
+    <p
+      className={clsx(styles.pop, "font-display text-8xl leading-none font-semibold")}
+      style={delay(wait)}
+    >
+      {children}
+    </p>
+  );
+}
+
+function Line({
+  children,
+  wait = 0,
+  className,
+}: {
+  children: ReactNode;
+  wait?: number;
+  className?: string;
+}) {
+  return (
+    <p className={clsx(styles.up, "text-xl", className)} style={delay(wait)}>
+      {children}
+    </p>
+  );
+}
+
+/** Soft shapes drifting behind a slide, for colour and movement. */
+function Shapes() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <span
+        className={clsx(
+          styles.drift,
+          "absolute -top-10 -right-12 size-48 rounded-full bg-current opacity-10",
+        )}
+      />
+      <span
+        className={clsx(
+          styles.drift,
+          "absolute -bottom-16 -left-10 size-56 rounded-[40%] bg-current opacity-[0.07]",
+        )}
+        style={delay(-2000)}
+      />
+      <span
+        className={clsx(
+          styles.drift,
+          "absolute top-1/3 right-6 size-10 rotate-12 rounded-md bg-current opacity-15",
+        )}
+        style={delay(-4000)}
+      />
+    </div>
+  );
+}
+
+/** The slide's fill: each kind has its own colour, so the story changes
+ * colour as it plays. */
+const THEME: Record<StorySlide["kind"], string> = {
+  title: styles.rust,
+  days: styles.night,
+  totals: styles.blue,
+  rampage: styles.ochre,
+  hardest: styles.rust,
+  pyramid: styles.night,
+  "new-ground": styles.blue,
+  trip: styles.ochre,
+  partner: styles.rust,
+  project: styles.night,
+  pump: styles.night,
+  outro: styles.rust,
+};
+
+export function slideTheme(slide: StorySlide) {
+  return THEME[slide.kind];
+}
+
+function MonthBars({ byMonth, peak }: { byMonth: number[]; peak: number | null }) {
+  const max = Math.max(1, ...byMonth);
+  const months = byMonth.map((days, index) => ({
+    days,
+    index,
+    name: monthName(index + 1),
+    initial: MONTH_INITIALS[index],
+  }));
+  return (
+    <div className="flex h-40 items-end gap-1.5" aria-hidden="true">
+      {months.map(({ days, index, name, initial }) => (
+        <div key={name} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+          <div
+            className={clsx(
+              styles.rise,
+              "w-full rounded-t-sm bg-current",
+              index === peak ? "opacity-100" : "opacity-40",
+            )}
+            style={{ height: `${Math.max(4, (days / max) * 100)}%`, ...delay(500 + index * 70) }}
+          />
+          <span className="text-xs opacity-70">{initial}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TitleSlide({ year, whose }: { year: number; whose: string }) {
+  const digits = String(year).padStart(4, "0");
+  const digit = (position: number) => (
+    <span className={clsx(styles.pop, "inline-block")} style={delay(200 + position * 140)}>
+      {digits[position]}
+    </span>
+  );
+  return (
+    <>
+      <Shapes />
+      <Eyebrow>Year in review</Eyebrow>
+      <p
+        className="font-display text-[7.5rem] leading-none font-semibold"
+        aria-label={String(year)}
+      >
+        {digit(0)}
+        {digit(1)}
+        {digit(2)}
+        {digit(3)}
+      </p>
+      <Line wait={900} className="text-2xl">
+        {whose} year in climbing
+      </Line>
+    </>
+  );
+}
+
+function PyramidSlide({ type, rows }: { type: ClimbType; rows: PyramidRow[] }) {
+  const max = Math.max(1, ...rows.map((row) => row.count));
+  // Hardest on top; the base fills first, then each grade above it.
+  return (
+    <>
+      <Eyebrow>Grade pyramid · {DISCIPLINE_LABELS[type]}</Eyebrow>
+      <ol className="flex flex-col gap-1.5" aria-label="Sends by grade">
+        {rows.map((row, index) => (
+          <li key={row.label} className="flex items-center gap-3">
+            <span className="w-12 shrink-0 text-right text-sm font-semibold">{row.label}</span>
+            <span className="flex flex-1 justify-center">
+              <span
+                className={clsx(styles.grow, "block h-6 rounded-sm bg-current")}
+                style={{
+                  width: `${Math.max(3, (row.count / max) * 100)}%`,
+                  ...delay(300 + (rows.length - 1 - index) * 160),
+                }}
+              />
+            </span>
+            <span className="w-8 shrink-0 text-sm tabular-nums opacity-80">{row.count}</span>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+function OutroSlide({
+  year,
+  onReplay,
+  onClose,
+}: {
+  year: number;
+  onReplay: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <>
+      <Shapes />
+      <Eyebrow>Year in review</Eyebrow>
+      <p
+        className={clsx(styles.pop, "font-display text-6xl leading-tight font-semibold")}
+        style={delay(200)}
+      >
+        That was {year}.
+      </p>
+      <div className={clsx(styles.up, "relative z-10 flex flex-col gap-3")} style={delay(700)}>
+        <Button
+          size="lg"
+          variant="ghost"
+          onPress={onReplay}
+          className="rounded-full bg-current/15 text-current"
+        >
+          Watch again
+        </Button>
+        <Button
+          size="lg"
+          onPress={onClose}
+          className="rounded-full bg-[var(--palette-paper)] text-[var(--palette-ink)]"
+        >
+          See the full recap
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function DaysSlide({
+  daysOut,
+  byMonth,
+  peak,
+}: {
+  daysOut: number;
+  byMonth: number[];
+  peak: number | null;
+}) {
+  return (
+    <>
+      <Eyebrow>Days outside</Eyebrow>
+      <Big>
+        <Ticker value={daysOut} />
+      </Big>
+      <Line wait={200}>{daysOut === 1 ? "day out" : "days out"}</Line>
+      <MonthBars byMonth={byMonth} peak={peak} />
+      {peak !== null && (
+        <Line wait={1500} className="text-base">
+          Busiest month: {monthName(peak + 1)}
+        </Line>
+      )}
+    </>
+  );
+}
+
+function PumpSlide({
+  climbName,
+  label,
+  rating,
+}: {
+  climbName: string;
+  label: string;
+  rating: number;
+}) {
+  return (
+    <>
+      <Eyebrow>Not worth the pump</Eyebrow>
+      <p
+        className={clsx(styles.up, "font-display text-5xl leading-tight font-semibold")}
+        style={delay(200)}
+      >
+        {climbName}
+      </p>
+      <Line wait={400} className="text-2xl opacity-80">
+        {label}
+      </Line>
+      <p className="text-5xl" aria-label={`${rating} of 5 stars`}>
+        {[1, 2, 3, 4, 5].map((star) => (
+          <span
+            key={star}
+            className={clsx(styles.pop, "inline-block", star > rating && "opacity-30")}
+            style={delay(700 + star * 150)}
+          >
+            ★
+          </span>
+        ))}
+      </p>
+    </>
+  );
+}
+
+/** One card's content. `whose` is "Your" on the owner's page and the
+ * owner's name on a link. */
+export function SlideContent({
+  slide,
+  whose,
+  onReplay,
+  onClose,
+}: {
+  slide: StorySlide;
+  whose: string;
+  onReplay: () => void;
+  onClose: () => void;
+}) {
+  switch (slide.kind) {
+    case "title":
+      return <TitleSlide year={slide.year} whose={whose} />;
+    case "days":
+      return <DaysSlide daysOut={slide.daysOut} byMonth={slide.byMonth} peak={slide.peakMonth} />;
+    case "totals":
+      return (
+        <>
+          <Shapes />
+          <Eyebrow>The year at a glance</Eyebrow>
+          <div className="flex flex-col gap-6">
+            <div>
+              <Big>
+                <Ticker value={slide.sends} />
+              </Big>
+              <Line wait={200}>{slide.sends === 1 ? "send" : "sends"}</Line>
+            </div>
+            <div>
+              <Big wait={500}>
+                <Ticker value={slide.areas} wait={500} />
+              </Big>
+              <Line wait={700}>{slide.areas === 1 ? "area visited" : "areas visited"}</Line>
+            </div>
+          </div>
+        </>
+      );
+    case "rampage":
+      return (
+        <>
+          <Eyebrow>Biggest day · {DISCIPLINE_LABELS[slide.type]}</Eyebrow>
+          <Big>
+            <Ticker value={slide.day.sends} />
+          </Big>
+          <Line wait={200}>
+            sends on {formatDate(slide.day.date)}
+            {slide.day.place ? ` at ${slide.day.place.name}` : ""}
+          </Line>
+          <ul className="flex flex-wrap gap-1.5 text-sm">
+            {slide.day.list.slice(0, 10).map((climb, index) => (
+              <li
+                key={climb.climbId}
+                className={clsx(styles.pop, "rounded-full bg-black/20 px-2.5 py-1 font-medium")}
+                style={delay(700 + index * 120)}
+              >
+                {climb.climbName} {climb.label}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    case "hardest":
+      return (
+        <>
+          <Shapes />
+          <Eyebrow>Hardest send · {DISCIPLINE_LABELS[slide.type]}</Eyebrow>
+          <p
+            className={clsx(styles.stamp, "font-display text-[6.5rem] leading-none font-semibold")}
+            style={delay(300)}
+          >
+            {slide.label}
+          </p>
+          <Line wait={900} className="text-2xl font-semibold">
+            {slide.climbName}
+          </Line>
+          <Line wait={1100} className="text-base opacity-80">
+            {formatDate(slide.dateSent)}
+          </Line>
+        </>
+      );
+    case "pyramid":
+      return <PyramidSlide type={slide.type} rows={slide.rows} />;
+    case "new-ground":
+      return (
+        <>
+          <Shapes />
+          <Eyebrow>Exploring new areas</Eyebrow>
+          <Big>
+            <Ticker value={slide.areas} />
+          </Big>
+          <Line wait={200}>{slide.areas === 1 ? "new area" : "new areas"}</Line>
+          <ul className="flex flex-col gap-2">
+            {slide.firstVisits.map((visit, index) => (
+              <li
+                key={visit.name}
+                className={clsx(
+                  styles.up,
+                  "flex justify-between gap-3 border-b border-current/30 pb-2 text-lg",
+                )}
+                style={delay(800 + index * 250)}
+              >
+                <span className="truncate font-semibold">{visit.name}</span>
+                <span className="shrink-0 opacity-80">{plural(visit.days, "day")}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    case "trip":
+      return (
+        <>
+          <Eyebrow>Biggest trip</Eyebrow>
+          <p
+            className={clsx(styles.stamp, "font-display text-5xl leading-tight font-semibold")}
+            style={delay(200)}
+          >
+            {slide.trip.name}
+          </p>
+          <div>
+            <Big wait={600}>
+              <Ticker value={slide.trip.climbingDays} wait={600} />
+            </Big>
+            <Line wait={800}>
+              {slide.trip.climbingDays === 1 ? "day climbing" : "days climbing"}
+            </Line>
+          </div>
+          <Line wait={1200} className="text-base opacity-80">
+            {plural(slide.trip.sends, "send")} · {plural(slide.trips, "trip")} and{" "}
+            {plural(slide.totalDays, "day")} on the road this year
+          </Line>
+        </>
+      );
+    case "partner":
+      return (
+        <>
+          <Shapes />
+          <Eyebrow>Favourite partner</Eyebrow>
+          <span className={clsx(styles.pop, "block w-fit")} style={delay(200)}>
+            <UserAvatar
+              name={slide.name}
+              image={slide.image}
+              size="lg"
+              className="size-28 text-4xl"
+            />
+          </span>
+          <p className={clsx(styles.up, "font-display text-5xl font-semibold")} style={delay(500)}>
+            {slide.name}
+          </p>
+          <Line wait={700}>
+            <Ticker value={slide.days} wait={700} className="font-semibold" />{" "}
+            {slide.days === 1 ? "day" : "days"} out together
+          </Line>
+        </>
+      );
+    case "project":
+      return (
+        <>
+          <Eyebrow>Still working on it</Eyebrow>
+          <p
+            className={clsx(styles.up, "font-display text-5xl leading-tight font-semibold")}
+            style={delay(200)}
+          >
+            {slide.climbName}
+          </p>
+          <Line wait={400} className="text-2xl opacity-80">
+            {slide.label}
+          </Line>
+          <div>
+            <Big wait={700}>
+              <Ticker value={slide.sessions} wait={700} />
+            </Big>
+            <Line wait={900}>sessions and counting</Line>
+          </div>
+        </>
+      );
+    case "pump":
+      return <PumpSlide climbName={slide.climbName} label={slide.label} rating={slide.rating} />;
+    case "outro":
+      return <OutroSlide year={slide.year} onReplay={onReplay} onClose={onClose} />;
+    default:
+      return null;
+  }
+}
