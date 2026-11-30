@@ -55,19 +55,27 @@ impl Limits {
 
 thread_local! {static LIMITS:RefCell<Limits>=RefCell::new(Limits::default());}
 
-pub fn check(headers: &HeaderMap, path: &str, now: i64) -> Option<Response> {
+pub(super) fn client_address(headers: &HeaderMap) -> String {
     let ip = headers
         .get("cf-connecting-ip")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<IpAddr>().ok());
-    let address = match ip {
+    match ip {
         Some(IpAddr::V6(ip)) => {
             std::net::Ipv6Addr::from(u128::from(ip) & (u128::MAX << 64)).to_string()
         }
         Some(ip) => ip.to_string(),
         None => "unknown".into(),
-    };
+    }
+}
+
+pub fn check(headers: &HeaderMap, path: &str, now: i64) -> Option<Response> {
+    let address = client_address(headers);
     let retry = LIMITS.with_borrow_mut(|limits| limits.consume(&address, path, now))?;
+    Some(too_many_requests(retry))
+}
+
+pub(super) fn too_many_requests(retry: i64) -> Response {
     let mut response = (
         StatusCode::TOO_MANY_REQUESTS,
         Json(json!({"message":"Too many requests. Please try again later."})),
@@ -79,7 +87,7 @@ pub fn check(headers: &HeaderMap, path: &str, now: i64) -> Option<Response> {
             .insert("x-retry-after", value.clone());
         response.headers_mut().insert("retry-after", value);
     }
-    Some(response)
+    response
 }
 
 #[cfg(test)]

@@ -149,6 +149,15 @@
         "period": 60,
       },
     },
+    // Verification resends share separate network and recipient counters per edge location.
+    {
+      "name": "VERIFICATION_RESEND_RATE_LIMITER",
+      "namespace_id": "1008",
+      "simple": {
+        "limit": 3,
+        "period": 60,
+      },
+    },
     // Saved climb lists, apart from the journal: adding climbs one after
     // another from the Add climbs dialog is a burst of quick writes.
     {
