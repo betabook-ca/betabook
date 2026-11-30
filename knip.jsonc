@@ -8,6 +8,7 @@
       "entry": [
         "scripts/static-documents.tsx!",
         "tests/worker/fixtures/upstreams-worker.ts",
+        "tests/worker-bindings/contract.ts",
         "frontend/public/sw.js!",
       ],
       "storybook": {
