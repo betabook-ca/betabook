@@ -215,7 +215,7 @@ export default defineConfig({
       files: [
         "frontend/src/components/account/export-sends-button.tsx",
         "frontend/src/components/goals/goal-panel.tsx",
-        "frontend/src/components/import/import-wizard.tsx",
+        "frontend/src/components/import/use-import-lookup.ts",
         "frontend/src/components/journal/journal-photo-picker.tsx",
         "frontend/src/hooks/use-goal-pages.ts",
         "frontend/src/hooks/use-paged-list.ts",

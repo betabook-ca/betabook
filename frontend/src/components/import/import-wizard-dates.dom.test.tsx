@@ -292,3 +292,27 @@ it.each(["saved", "unconfirmed"] as const)(
     expect(importSends).toHaveBeenCalledTimes(1);
   },
 );
+
+it("stops looking up later batches when the climber goes back", async () => {
+  let finish!: (value: Awaited<ReturnType<typeof resolveImportClimbs>>) => void;
+  const pending = new Promise<Awaited<ReturnType<typeof resolveImportClimbs>>>((resolve) => {
+    finish = resolve;
+  });
+  vi.mocked(resolveImportClimbs).mockReturnValueOnce(pending);
+  const { container } = render(<ImportWizard profileHref="/users/local" />);
+  await userEvent.click(screen.getByRole("radio", { name: "CSV file" }));
+  const lines = Array.from(
+    { length: 101 },
+    (_, i) => `2026-03-01,redpoint,Climb ${i + 1},Wall,boulder,V3`,
+  );
+  const file = new File(
+    ["Date Sent,Ascent Style,Climb Name,Area Name,Climb Type,Grade\n" + lines.join("\n")],
+    "sends.csv",
+    { type: "text/csv" },
+  );
+  await userEvent.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, file);
+  await waitFor(() => expect(resolveImportClimbs).toHaveBeenCalledTimes(1));
+  await userEvent.click(screen.getByRole("button", { name: "1 Upload" }));
+  await act(async () => finish({ ok: true, value: [] }));
+  expect(resolveImportClimbs).toHaveBeenCalledTimes(1);
+});
