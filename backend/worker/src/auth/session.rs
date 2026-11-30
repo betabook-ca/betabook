@@ -36,6 +36,16 @@ pub async fn resolve_optional_session(
     Ok(Some(auth_session))
 }
 
+/// Share links and member HTML can use a session only after its current Terms are accepted.
+pub async fn resolve_optional_member_session(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<AuthSession>, ApiError> {
+    Ok(resolve_optional_session(state, headers).await?.filter(|s| {
+        has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
+    }))
+}
+
 pub async fn require_member_session(
     state: &AppState,
     headers: &HeaderMap,

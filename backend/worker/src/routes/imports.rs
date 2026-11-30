@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::{HeaderMap, StatusCode, header},
+    http::{StatusCode, header},
     response::Response,
 };
 use betabook_db::imports::{self, Batch, ImportError};
@@ -11,10 +11,7 @@ use worker::js_sys::{self, Array, Reflect};
 
 use super::actions::{action_err, action_value};
 use super::member_pages::no_store_json;
-use crate::{
-    auth::session::require_member_session,
-    state::{ApiError, AppState, now_iso_from_ms},
-};
+use crate::state::{ApiError, AppState, now_iso_from_ms};
 
 // Receipts created by vinext hash JavaScript's JSON.stringify representation, including the
 // original field order. Reuse that serialization so an in-flight batch can retry across cutover.
@@ -35,15 +32,11 @@ fn batch_hash(payload: &[u8], grade_scale: &str, conflict: &str) -> Result<Strin
 
 pub(super) async fn action(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     name: &str,
     args: &[Value],
     payload: &[u8],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let owner = &session.user.id;
     let rows = args.first().unwrap_or(&Value::Null);
     let result = if name == "importSends" {

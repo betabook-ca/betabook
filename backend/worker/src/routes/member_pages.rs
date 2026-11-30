@@ -41,12 +41,11 @@ use betabook_domain::public_catalog::{
 use betabook_domain::sends::{
     ASCENT_STYLES, is_real_iso_date, is_valid_journal_tag, normalize_tag,
 };
-use betabook_domain::terms::has_accepted_current_terms;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use url::form_urlencoded;
 
-use crate::auth::session::{require_member_session, resolve_optional_session};
+use crate::auth::session::{require_member_session, resolve_optional_member_session};
 use crate::state::{ApiError, AppState};
 
 const SHARED_PROFILE_SENDS: usize = 5;
@@ -861,14 +860,7 @@ pub async fn user_profile_page_loader(
     let raw_query = uri.query().unwrap_or("");
     let token = profile_token_from_query(raw_query);
     let session = if token.is_some() {
-        resolve_optional_session(&state, &headers)
-            .await?
-            .filter(|s| {
-                has_accepted_current_terms(
-                    s.user.terms_version.as_deref(),
-                    s.user.terms_accepted_at,
-                )
-            })
+        resolve_optional_member_session(&state, &headers).await?
     } else {
         Some(require_member_session(&state, &headers).await?)
     };

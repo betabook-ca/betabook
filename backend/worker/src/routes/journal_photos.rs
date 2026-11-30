@@ -1,6 +1,6 @@
 //! See docs/features/journal-photos.md.
 
-use axum::{http::HeaderMap, response::Response};
+use axum::response::Response;
 use betabook_db::feed::FeedPage;
 use betabook_db::journal::JournalEntry;
 use betabook_db::journal_photos::{
@@ -18,8 +18,8 @@ use betabook_domain::journal_photos::{
 use serde::Serialize;
 use worker::{Bucket, Env, HttpMetadata};
 
-use super::actions::{ImageTransform, action_err, action_value, allow_rate_limit, transform_image};
-use crate::auth::session::require_member_session;
+use super::actions::images::{ImageTransform, transform_image};
+use super::actions::{action_err, action_value, allow_rate_limit};
 use crate::state::{ApiError, AppState};
 
 const BUCKET_BINDING: &str = "JOURNAL_PHOTOS";
@@ -215,13 +215,9 @@ async fn store_photo(
 
 pub(crate) async fn handle_upload(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     photo: Option<(Option<String>, Vec<u8>)>,
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(err) => return super::actions::session_error(err),
-    };
     let owner = session.user.id.as_str();
     let Some((content_type, data)) = photo else {
         return Ok(action_err("Choose a photo to upload."));

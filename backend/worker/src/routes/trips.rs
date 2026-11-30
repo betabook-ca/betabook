@@ -2,7 +2,7 @@ use super::{
     actions::{action_err, action_ok, action_value, allow_rate_limit, map_mutation_result},
     member_pages::{no_store_json, profile_header_data},
 };
-use crate::auth::session::{require_member_session, resolve_optional_session};
+use crate::auth::session::{require_member_session, resolve_optional_member_session};
 use crate::state::{ApiError, AppState};
 use axum::{
     extract::{OriginalUri, Path, State},
@@ -122,7 +122,7 @@ pub async fn shared(
     OriginalUri(uri): OriginalUri,
 ) -> Result<Response, ApiError> {
     let token = parse_share_token(&token).ok_or_else(not_found)?;
-    let session = optional_member(&state, &headers).await?;
+    let session = resolve_optional_member_session(&state, &headers).await?;
     let access = trips::shared_trip(state.db(), token).await?;
     let (owner, id) = match &access {
         ShareAccess::Hidden => return Err(not_found()),
@@ -159,12 +159,8 @@ pub(super) async fn action(
     name: &str,
     args: &[Value],
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let owner = &session.user.id;
     if name != "unshareTrip" && !allow_rate_limit(state, "JOURNAL_RATE_LIMITER", owner).await {
         return Ok(action_err("Too many changes — try again in a minute"));
@@ -250,7 +246,7 @@ pub async fn shared_html(
     match &access {
         ShareAccess::Hidden => status = StatusCode::NOT_FOUND,
         ShareAccess::Expired { owner, id } | ShareAccess::Visible { owner, id, .. } => {
-            let session = optional_member(&state, &headers).await?;
+            let session = resolve_optional_member_session(&state, &headers).await?;
             if session.is_some_and(|s| s.user.id == *owner) {
                 let suffix = if uri.path().ends_with("/analytics") {
                     "/analytics"
@@ -283,18 +279,6 @@ pub async fn shared_html(
     super::seo::member_shell(&state, status, &meta, "routes/trips-route.tsx").await
 }
 
-async fn optional_member(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<Option<betabook_db::auth::AuthSession>, ApiError> {
-    Ok(resolve_optional_session(state, headers).await?.filter(|s| {
-        betabook_domain::terms::has_accepted_current_terms(
-            s.user.terms_version.as_deref(),
-            s.user.terms_accepted_at,
-        )
-    }))
-}
-
 #[worker::send]
 pub async fn member_html(
     State(state): State<AppState>,
@@ -302,23 +286,24 @@ pub async fn member_html(
     Path(params): Path<std::collections::HashMap<String, String>>,
 ) -> Result<Response, ApiError> {
     use betabook_domain::{seo::PageMetadata, site::SITE_DESCRIPTION};
-    let (status, title) = if let Some(session) = optional_member(&state, &headers).await? {
-        let owner = params.get("id").ok_or_else(not_found)?;
-        let title = match params.get("trip") {
-            Some(raw) => match parse_id(raw) {
-                Some(id) => {
-                    trips::member_title(state.db(), owner, &session.user.id, Some(id)).await?
-                }
-                None => None,
-            },
-            None => trips::member_title(state.db(), owner, &session.user.id, None).await?,
+    let (status, title) =
+        if let Some(session) = resolve_optional_member_session(&state, &headers).await? {
+            let owner = params.get("id").ok_or_else(not_found)?;
+            let title = match params.get("trip") {
+                Some(raw) => match parse_id(raw) {
+                    Some(id) => {
+                        trips::member_title(state.db(), owner, &session.user.id, Some(id)).await?
+                    }
+                    None => None,
+                },
+                None => trips::member_title(state.db(), owner, &session.user.id, None).await?,
+            };
+            title.map_or((StatusCode::NOT_FOUND, "Trip not found".into()), |t| {
+                (StatusCode::OK, t)
+            })
+        } else {
+            (StatusCode::OK, "Member content".into())
         };
-        title.map_or((StatusCode::NOT_FOUND, "Trip not found".into()), |t| {
-            (StatusCode::OK, t)
-        })
-    } else {
-        (StatusCode::OK, "Member content".into())
-    };
     super::seo::member_shell(
         &state,
         status,
