@@ -8,7 +8,7 @@
 
 BETTER_AUTH_URL=http://localhost:3000
 
-# Signs session cookies. better-auth warns below 32 characters. Changing it
+# Signs session cookies. Use a long random value in production. Changing it
 # invalidates existing local sessions. Never use this value in production.
 BETTER_AUTH_SECRET=local-development-only-secret-not-for-production
 

@@ -37,7 +37,7 @@ that climber's acceptance and history. Other accounts are left alone.
 ## Audiences
 
 New accounts default to **Members** send commentary and **Friends** journal entries. The Members
-label uses the stored `frontend/public` value. Send commentary covers original-send notes on climb pages,
+label uses the stored `public` value. Send commentary covers original-send notes on climb pages,
 Sends, the feed, and mirrored ascent notes in the journal. The journal audience is labeled **Journal
 and goals** and covers the journal, sessions, repeats, training, tags and finished goals in friends'
 feeds. A private profile overrides both and turns the climber's sends into anonymous rows on climb
@@ -129,7 +129,7 @@ with five videos. Videos follow the send commentary audience.
 `pnpm seed` writes journal photo rows without uploading anything: each stores `seed:` and a public
 placeholder URL from picsum.photos in place of an R2 key, and the Worker serves those URLs as they
 are, only on a local origin. Ascent photos follow the send commentary audience; other entries'
-photos follow the journal audience. Every seed run, including `--social`, replaces the seeded
+photos follow the journal audience. Regenerating sample data or running `--social` replaces the seeded
 photos and leaves uploaded ones alone.
 
 - Dev's four newest journal entries have one, two, three and four photos, covering the single photo

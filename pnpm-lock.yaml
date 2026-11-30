@@ -172,8 +172,6 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  qs@: 6.16.0
-  sharp@: 0.35.4
   workerd: 1.20261110.1
 
 importers:
