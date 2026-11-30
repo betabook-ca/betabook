@@ -42,17 +42,22 @@ scoped AS (
     ((?7 AND (repeat='none' OR (ps<=today AND pe>=today))) OR
      (NOT ?7 AND (?5 IS NULL OR ps>=?5) AND (?6 IS NULL OR ps<?6)))
 ),
+items AS (
+  SELECT g.*, j.entry_date, CASE WHEN {matches} THEN {item} END AS item
+  FROM scoped g LEFT JOIN journal_entries j ON j.user_id=g.user_id AND j.entry_date BETWEEN g.ps AND g.pe
+  LEFT JOIN climbs c ON c.id=j.climb_id
+),
+-- Keep a period even when it has no matching entries. Rank its NULL item after real contributions.
 contributions AS (
-  SELECT g.id, g.ps, g.repeat, {item} AS item, min(j.entry_date) AS entryDate
-  FROM scoped g JOIN journal_entries j LEFT JOIN climbs c ON c.id=j.climb_id
-  WHERE {matches} GROUP BY g.id,g.ps,g.repeat,item
+  SELECT *, CASE WHEN item IS NOT NULL THEN min(entry_date) END AS entryDate
+  FROM items GROUP BY id,ps,repeat,item
 ),
 ranked AS (
-  SELECT *, row_number() OVER(PARTITION BY id,ps,repeat ORDER BY entryDate,item) AS ordinal FROM contributions
+  SELECT *, row_number() OVER(PARTITION BY id,ps,repeat ORDER BY item IS NULL,entryDate,item) AS ordinal FROM contributions
 )
 SELECT g.id,g.user_id AS userId,g.kind,g.target,g.discipline,g.grade,g.timeframe,g.repeat,g.start_date AS startDate,g.end_date AS endDate,
   g.timezone,g.grade_match AS gradeMatch,g.tags,(live.archive_token IS NOT NULL) AS archived,live.recurring_end_date AS recurringEndDate,
-  json_extract(?3, '$."' || live.timezone || '"') AS today,g.ps AS periodStart,g.pe AS periodEnd,count(r.item) AS progress,
-  max(CASE WHEN r.ordinal=g.target THEN r.entryDate END) AS completedDate
-FROM scoped g JOIN goals live ON live.id=g.id LEFT JOIN ranked r ON r.id=g.id AND r.ps=g.ps AND r.repeat=g.repeat
+  json_extract(?3, '$."' || live.timezone || '"') AS today,g.ps AS periodStart,g.pe AS periodEnd,count(g.item) AS progress,
+  max(CASE WHEN g.ordinal=g.target THEN g.entryDate END) AS completedDate
+FROM ranked g JOIN goals live ON live.id=g.id
 GROUP BY g.id,g.ps,g.repeat ORDER BY g.pe DESC,g.id DESC

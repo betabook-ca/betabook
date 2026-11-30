@@ -42,6 +42,9 @@ fn migrated_db() -> SqliteDb {
     let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrations");
     let count = db.apply_migrations(&migrations).expect("apply migrations");
     assert!(count >= 60, "expected at least 60 migrations, got {count}");
+    // Leave room for new filters and scope checks beneath the production D1 limit of 100.
+    db.set_expression_depth_limit(60)
+        .expect("query depth limit");
     db
 }
 
@@ -1109,6 +1112,59 @@ mod moderation;
 
 #[path = "features/journal_races.rs"]
 mod journal_races;
+
+#[test]
+fn member_trip_rows_recheck_journal_and_trip_visibility_at_the_query_limit() {
+    use betabook_db::trips::{TripReader, day_rows, member_trips};
+    run_async(async {
+        let db = migrated_db();
+        db.execute("INSERT INTO user(id,name,email,journal_visibility,trip_visibility) VALUES ('owner','Owner','owner@example.test','friends','public'),('reader','Reader','reader@example.test','private','private')",&[]).await.expect("members");
+        db.execute("INSERT INTO trips(id,user_id,name,start_date,end_date) VALUES(1,'owner','Weekend','2026-11-29','2026-11-30')",&[]).await.expect("trip");
+        db.execute("INSERT INTO journal_entries(user_id,kind,entry_date) VALUES('owner','training','2026-11-29')",&[]).await.expect("entry");
+        let reader = TripReader::Member {
+            viewer: "reader",
+            trip_id: 1,
+        };
+        assert!(
+            day_rows(&db, "owner", &reader)
+                .await
+                .expect("member trip days")
+                .entries
+                .is_empty()
+        );
+        db.execute("INSERT INTO friendships(user_id,friend_id,status,requested_by) VALUES('owner','reader','accepted','owner')",&[]).await.expect("accept friendship");
+        let summary = member_trips(&db, "owner", "reader", Some(1))
+            .await
+            .expect("trip summary")
+            .remove(0)
+            .summary;
+        assert_eq!((summary.entry_count, summary.day_count), (Some(1), Some(1)));
+        assert_eq!(
+            day_rows(&db, "owner", &reader)
+                .await
+                .expect("friend trip days")
+                .entries
+                .len(),
+            1
+        );
+        db.execute("UPDATE user SET is_private=1 WHERE id='owner'", &[])
+            .await
+            .expect("private profile");
+        assert!(
+            member_trips(&db, "owner", "reader", Some(1))
+                .await
+                .expect("private trip summary")
+                .is_empty()
+        );
+        assert!(
+            day_rows(&db, "owner", &reader)
+                .await
+                .expect("private trip days")
+                .entries
+                .is_empty()
+        );
+    });
+}
 
 #[test]
 fn suggested_display_names_fit_utf16_even_with_a_suffix() {
