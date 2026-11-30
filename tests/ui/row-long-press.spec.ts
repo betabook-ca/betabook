@@ -11,9 +11,13 @@ const STORY = "components-journal-climb-log-row--with-actions";
 
 async function hold(page: Page, point: { x: number; y: number }, ms: number) {
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-  await page.waitForTimeout(ms);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  try {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await page.waitForTimeout(ms);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
 }
 
 test("a long press on a send row opens its actions where the finger is @layout", async ({
@@ -71,13 +75,17 @@ test("dragging across a row scrolls rather than opening its actions @layout", as
   const box = await page.getByRole("link", { name: "Cedar Arete", exact: true }).boundingBox();
   if (!box) throw new Error("Missing send row bounds");
   const cdp = await page.context().newCDPSession(page);
-  const start = { x: box.x + 20, y: box.y + 40 };
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchMove",
-    touchPoints: [{ x: start.x, y: start.y + 40 }],
-  });
-  await page.waitForTimeout(700);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  try {
+    const start = { x: box.x + 20, y: box.y + 40 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: start.x, y: start.y + 40 }],
+    });
+    await page.waitForTimeout(700);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  } finally {
+    await cdp.detach();
+  }
   await expect(page.getByRole("menu")).toHaveCount(0);
 });

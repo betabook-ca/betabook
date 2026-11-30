@@ -228,6 +228,7 @@ test(
     await expect(nav).toHaveCSS("height", "62px");
     await page.locator("[data-loading-rows]").evaluate((placeholder) => placeholder.remove());
     expect(await nav.evaluate((bar, original) => bar === original, originalBar)).toBe(true);
+    await originalBar?.dispose();
   },
 );
 
@@ -259,6 +260,7 @@ test(
   async ({ page }, info) => {
     await openStory(page, info, "patterns-navigation-icon-options--comparison");
     const pairs = page.locator('[data-theme="light"] [data-navigation-icon-pair]');
+    expect(await pairs.count()).toBeGreaterThan(0);
     for (const pair of await pairs.all()) {
       const area = await pair.getAttribute("data-navigation-icon-pair");
       if (area === "progress" || area === "search") continue; // These approved exceptions intentionally increase stroke weight.
