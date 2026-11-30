@@ -178,6 +178,7 @@ export function DemoSends() {
     <div className="flex flex-col gap-4">
       <div data-tour-target="send-sort">
         <SortSelect
+          labelClassName="@max-2xl/filters:sr-only"
           sort={sort}
           fields={[
             { id: "date", label: "Date" },

@@ -55,6 +55,8 @@ ${mark}
       // Crop the approved wordmark without changing its font, spacing or geometry.
       const wordmark = svg
         .replace('viewBox="0 0 500 320"', 'viewBox="90 170 320 80"')
+        .replace(/<title id="title">.*?<\/title>/, '<title id="title">Betabook</title>')
+        .replace(/^@font-face \{ font-family: "Geist";[^\n]+\n/m, "")
         .replace(mark, "")
         .replace(/<text x="250" y="274"[\s\S]*?<\/text>/, "");
       await writeFile(new URL(`betabook-wordmark-${treatment}.svg`, publicBrand), wordmark);

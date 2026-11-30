@@ -16,7 +16,12 @@ function OwnerGoals({ ownerId }: { ownerId: string }) {
     resource: "goals:OwnerGoals",
     scope: ownerId,
     query: "",
-    load: (signal) => fetchApi("/api/pages/users/{id}/goals", { path: { id: ownerId }, signal }),
+    load: (signal) =>
+      fetchApi("/api/pages/users/{id}/goals", {
+        sessionEvents: true,
+        path: { id: ownerId },
+        signal,
+      }),
   });
   const { data } = page;
   const error = !page.error

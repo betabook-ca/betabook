@@ -30,6 +30,7 @@ type ProfilePhotoCropperProps = {
   isPending: boolean;
   /** Failure from the upload, shown alongside this dialog's own. */
   error?: string | null;
+  onClose?: () => void;
   /** Seam for jsdom, which has neither `OffscreenCanvas` nor
    * `createImageBitmap`. Production always uses the default. */
   cropSquare?: CropSquare;
@@ -48,10 +49,17 @@ export function ProfilePhotoCropper({
   onCropped,
   isPending,
   error,
+  onClose,
   cropSquare = cropToSquarePhoto,
 }: ProfilePhotoCropperProps) {
+  const [isCropping, setIsCropping] = useState(false);
   return (
-    <ResponsiveDialog state={state} title="Crop your photo" isPending={isPending}>
+    <ResponsiveDialog
+      state={state}
+      title="Crop your photo"
+      onClose={onClose}
+      isPending={isPending || isCropping}
+    >
       {file && (
         // Keyed by the photo so picking a different one starts fresh instead
         // of inheriting the last one's zoom and rotation. A remount is
@@ -63,6 +71,8 @@ export function ProfilePhotoCropper({
           onCropped={onCropped}
           isPending={isPending}
           error={error ?? null}
+          isCropping={isCropping}
+          setIsCropping={setIsCropping}
           cropSquare={cropSquare}
         />
       )}
@@ -77,6 +87,8 @@ function CropFrame({
   isPending,
   error,
   cropSquare,
+  isCropping,
+  setIsCropping,
 }: {
   file: File;
   onCancel: () => void;
@@ -84,17 +96,14 @@ function CropFrame({
   isPending: boolean;
   error: string | null;
   cropSquare: CropSquare;
+  isCropping: boolean;
+  setIsCropping: (value: boolean) => void;
 }) {
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(MIN_ZOOM);
   const [rotation, setRotation] = useState<QuarterTurn>(0);
   const [area, setArea] = useState<CropArea | null>(null);
   const [cropError, setCropError] = useState<string | null>(null);
-  // Encoding the square runs before the upload starts, so `isPending` alone
-  // would leave a window in which pressing Use photo again begins a second
-  // crop — and a second upload once each finishes.
-  const [isCropping, setIsCropping] = useState(false);
-
   // A blob URL pins the whole photo in memory until it is revoked. Creating it
   // in the effect that revokes it keeps Strict Mode's remount from reusing a
   // revoked URL.
@@ -107,7 +116,7 @@ function CropFrame({
   }, [file]);
 
   async function handleUse() {
-    if (!area || isCropping) return;
+    if (!area || isCropping || isPending) return;
     setCropError(null);
     setIsCropping(true);
     try {
@@ -162,7 +171,13 @@ function CropFrame({
               }
               style={{}}
               classes={{}}
-              mediaProps={{ alt: "" }}
+              mediaProps={{
+                alt: "",
+                onError: () => {
+                  setArea(null);
+                  setCropError(CROP_FAILED_MESSAGE);
+                },
+              }}
               // The crop window is a focusable div the cropper pans with the
               // arrow keys; a role is what makes its label legal, and `group` is
               // the honest one for a labelled region holding a custom gesture.

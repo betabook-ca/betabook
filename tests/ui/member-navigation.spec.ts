@@ -232,6 +232,7 @@ for (const example of [
         expect(await tabs.evaluate((el, old) => el === old, originalTabs)).toBe(true);
         expect(await heading.evaluate((el, old) => el === old, originalHeading)).toBe(true);
       }
+      await Promise.all([originalHeading.dispose(), originalTabs.dispose()]);
     },
   );
 

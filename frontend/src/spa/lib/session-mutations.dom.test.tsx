@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { SESSION_REFRESH_EVENT } from "@/lib/api-client";
+import { peekBootstrapData } from "@/spa/bootstrap";
 
 import {
   acceptTerms,
@@ -96,4 +97,49 @@ it("stops listening when the final subscriber leaves, and never restores an aban
   });
   expect(await screen.findByText("Remote change")).toBeVisible();
   expect(get).toHaveBeenCalledTimes(3);
+});
+
+it("forgets an inline page snapshot before notifying a mutation's listeners", async () => {
+  const script = document.createElement("script");
+  script.id = "__BETABOOK_DATA__";
+  script.type = "application/json";
+  script.textContent = JSON.stringify({ route: "area", path: "/areas/1", data: "before" });
+  document.body.appendChild(script);
+  expect(peekBootstrapData("area", "/areas/1")).toBe("before");
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValue(Response.json({ ok: true })));
+  await updateDisplayName(new FormData());
+  expect(peekBootstrapData("area", "/areas/1")).toBeNull();
+});
+
+it("rechecks the signed-in browser after a successful password reset", async () => {
+  const get = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(session("Owner"))
+    .mockResolvedValueOnce(Response.json({ status: true }))
+    .mockResolvedValueOnce(Response.json(null));
+  const client = createWorkerAuthClient(get);
+  function Subscriber() {
+    return <span>{client.useSession().data?.user.name ?? "Signed out"}</span>;
+  }
+  render(<Subscriber />);
+  expect(await screen.findByText("Owner")).toBeVisible();
+  await act(async () => {
+    await client.resetPassword({ token: "reset-token", newPassword: "a-new-password" });
+  });
+  expect(await screen.findByText("Signed out")).toBeVisible();
+  expect(get.mock.calls.at(-1)?.[0]).toBe("/api/auth/get-session");
+});
+
+it("calls the auth form error handler after a non-JSON error response", async () => {
+  const transport = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(new Response("Unavailable", { status: 503 }));
+  const onError = vi.fn<() => void>();
+  const onResponse = vi.fn<() => void>();
+  await createWorkerAuthClient(transport).resetPassword(
+    { token: "reset-token", newPassword: "a-new-password" },
+    { onError, onResponse },
+  );
+  expect(onError).toHaveBeenCalledOnce();
+  expect(onResponse).toHaveBeenCalledOnce();
 });

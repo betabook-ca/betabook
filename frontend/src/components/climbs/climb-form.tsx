@@ -15,6 +15,7 @@ import { useReportPending } from "@/hooks/use-report-pending";
 import { GENERIC_ERROR_MESSAGE } from "@/lib/action-result";
 import type { Climb } from "@/lib/catalog-types";
 import { gradeOptionValue, gradeOptions, type ClimbType } from "@/lib/grades";
+import { CATALOG_NAME_MAX_LENGTH, CATALOG_DESCRIPTION_MAX_LENGTH } from "@/lib/public-catalog";
 import { createClimb, updateClimb } from "@/spa/lib/actions-client";
 
 type ClimbFormProps = {
@@ -118,7 +119,11 @@ export function ClimbForm({
         <fieldset disabled={pending} className="contents">
           <TextField className="w-full" value={description} onChange={setDescription}>
             <Label>Description</Label>
-            <TextArea placeholder="Describe the climb…" rows={6} />
+            <TextArea
+              maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+              placeholder="Describe the climb…"
+              rows={6}
+            />
           </TextField>
 
           {error && <InlineAlert>{error}</InlineAlert>}
@@ -157,7 +162,7 @@ export function ClimbForm({
           validationBehavior="aria"
         >
           <Label>Name</Label>
-          <Input />
+          <Input maxLength={CATALOG_NAME_MAX_LENGTH} />
           <FieldFeedback error={nameInvalid ? "Name is required." : null} />
         </TextField>
 
@@ -177,7 +182,11 @@ export function ClimbForm({
 
         <TextField className="w-full" value={description} onChange={setDescription}>
           <Label>Description</Label>
-          <TextArea placeholder="Describe the climb…" rows={6} />
+          <TextArea
+            maxLength={CATALOG_DESCRIPTION_MAX_LENGTH}
+            placeholder="Describe the climb…"
+            rows={6}
+          />
         </TextField>
 
         {error && <InlineAlert>{error}</InlineAlert>}

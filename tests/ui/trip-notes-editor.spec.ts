@@ -3,6 +3,8 @@ import { expect, openStory, test } from "./story";
 test("formats selected trip notes directly within the editor", async ({ page }, info) => {
   await openStory(page, info, "components-trips-trip-notes--reading");
   await expect(page.locator("u").filter({ hasText: "Bring more tape" })).toBeVisible();
+  // Exercise the supported browsers that can parse URLs only with the constructor.
+  await page.evaluate(() => Reflect.deleteProperty(URL, "canParse"));
   await page.getByRole("button", { name: "Edit trip notes" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit trip notes" });
   const notes = dialog.getByRole("textbox", { name: "Trip notes" });
@@ -49,7 +51,7 @@ test("formats selected trip notes directly within the editor", async ({ page }, 
 });
 
 test("keeps formatting visible in a keyboard-height mobile viewport", async ({ page }, info) => {
-  test.skip(!info.project.use.hasTouch);
+  test.skip(!info.project.use.hasTouch, "The mobile keyboard resizes the touch drawer.");
   await openStory(page, info, "components-trips-trip-notes--reading");
   await page.getByRole("button", { name: "Edit trip notes" }).click();
   const notes = page.getByRole("textbox", { name: "Trip notes" });

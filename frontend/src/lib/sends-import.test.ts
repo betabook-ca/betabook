@@ -1351,3 +1351,18 @@ describe("normalizeImportRows with a rating mapping", () => {
     ]);
   });
 });
+
+it("recognizes a repeated ISO time without counting its zone offset", () => {
+  const stamps = [
+    "2026-01-05T13:20:00.750Z",
+    "2026-01-05T09:10:00+03:30",
+    "2026-01-05T00:00:00-07:00",
+    "Mon Jan 05 2026 00:00:00 GMT-0700 (GMT-07:00)",
+  ];
+  const rows = stamps.flatMap((Date) => [{ Date }, { Date }]);
+  expect(
+    findPlaceholderTimestamps(rows, "Date")
+      .map((item) => item.value)
+      .sort(),
+  ).toEqual(stamps.slice(0, 2).sort());
+});

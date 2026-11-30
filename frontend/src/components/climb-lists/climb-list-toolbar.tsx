@@ -18,7 +18,7 @@ import {
 } from "@/lib/climb-lists";
 import { DEFAULT_CLIMB_FILTER, type ClimbFilter } from "@/lib/filters/climb-filter";
 import type { ClimbFilterState } from "@/lib/filters/climb-filter-state";
-import { usePathname, useRouter } from "@/spa/lib/navigation";
+import { usePathname } from "@/spa/lib/navigation";
 
 /**
  * A text box on the climb name, and the discipline chips and Filters panel
@@ -29,7 +29,6 @@ import { usePathname, useRouter } from "@/spa/lib/navigation";
  * list.
  */
 export function ClimbListToolbar({ view, signedIn }: { view: ClimbListView; signedIn: boolean }) {
-  const router = useRouter();
   const pathname = usePathname();
   const hrefFor = (sort: ClimbListSort, filter: ClimbFilter) =>
     `${pathname}${climbListViewSearch({ sort, filter })}`;
@@ -45,7 +44,7 @@ export function ClimbListToolbar({ view, signedIn }: { view: ClimbListView; sign
     setFilter: setState,
     reset,
     sort,
-    holdSort,
+    navigateSort,
   } = useFilterFormNavigation({
     initialFilter: initial,
     initialName: committedName,
@@ -84,16 +83,12 @@ export function ClimbListToolbar({ view, signedIn }: { view: ClimbListView; sign
       }
       sortControl={
         <SortSelect
+          labelClassName="@max-2xl/filters:sr-only"
           sort={sort ?? view.sort}
           fields={CLIMB_LIST_SORT_OPTIONS}
           defaultField="position"
           defaultDirection={CLIMB_LIST_SORT_DIRECTION}
-          onNavigate={(next: ClimbListSort) => {
-            holdSort(next);
-            // Only what the URL already holds: text still being typed follows
-            // in the box's own navigation, so arriving here can't reseed it.
-            router.replace(hrefFor(next, view.filter), { scroll: false });
-          }}
+          onNavigate={navigateSort}
         />
       }
     />

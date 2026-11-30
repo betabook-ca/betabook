@@ -354,3 +354,64 @@ fn concurrent_send_blocks_discipline_change_without_recording_approval() {
         );
     });
 }
+
+#[test]
+fn catalog_and_moderation_bound_member_supplied_text() -> Result<(), DbError> {
+    use betabook_db::member_catalog::{
+        create_area, create_climb, update_area_description, update_climb_description,
+    };
+    use betabook_domain::grades::ClimbType;
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let long_name = "x".repeat(201);
+        let long_description = "x".repeat(4001);
+        assert!(create_area(&db, 1, &long_name, None).await.is_err());
+        assert!(
+            create_climb(&db, 1, &long_name, ClimbType::Boulder, 2, None)
+                .await
+                .is_err()
+        );
+        assert!(
+            update_area_description(&db, 1, Some(&long_description))
+                .await
+                .is_err()
+        );
+        assert!(
+            update_climb_description(&db, 4, Some(&long_description))
+                .await
+                .is_err()
+        );
+        assert!(
+            submit(&db, "m", "area_edit", 1, json!({"name":long_name}), DAY)
+                .await
+                .is_err()
+        );
+        assert!(
+            submit(
+                &db,
+                "m",
+                "climb_merge",
+                4,
+                json!({"targetClimbId":5,"overrides":{"description":long_description}}),
+                DAY
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(
+            db.query_one("SELECT count(*) AS count FROM change_requests", &[])
+                .await?
+                .expect("count")
+                .get_i64("count")?,
+            0
+        );
+        assert!(
+            create_area(&db, 1, &"🧗".repeat(100), Some(&"x".repeat(4000)))
+                .await
+                .is_ok()
+        );
+        assert!(create_area(&db, 1, &"🧗".repeat(101), None).await.is_err());
+        Ok(())
+    })
+}

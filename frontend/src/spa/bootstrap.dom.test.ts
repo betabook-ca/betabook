@@ -73,3 +73,15 @@ describe("SPA inline bootstrap data", () => {
     expect(document.getElementById("__BETABOOK_DATA__")).toBeNull();
   });
 });
+
+it("clears a query-specific bootstrap when its query changes on the same path", () => {
+  injectBootstrapScript({
+    route: "area",
+    path: "/areas/1",
+    query: "sort=grade",
+    data: { name: "Area" },
+  });
+  expect(peekBootstrapData("area", "/areas/1", "sort=grade")).toBeTruthy();
+  syncBootstrapPath("/areas/1", "sort=name");
+  expect(peekBootstrapData("area", "/areas/1", "sort=grade")).toBeNull();
+});

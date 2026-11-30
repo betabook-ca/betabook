@@ -1,17 +1,9 @@
-import type { Locator } from "@playwright/test";
-
-import { expect, openStory, test } from "./story";
-
-async function box(locator: Locator) {
-  const value = await locator.boundingBox();
-  if (!value) throw new Error("Expected a visible element");
-  return value;
-}
+import { box, expect, openStory, test } from "./story";
 
 for (const width of [375, 1024]) {
   test(
     `the share and menu buttons share a row with the trip name only at ${width}px`,
-    { tag: "@layout" },
+    { tag: "@behavior" },
     async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
       await openStory(page, info, "components-trips-trip-header--with-friends");
@@ -33,7 +25,9 @@ for (const width of [375, 1024]) {
       // The counts fit on one line on wider screens. On a phone they may wrap,
       // but each item keeps its separator, so no line ends with "·".
       if (width >= 640) expect(counts.height).toBeLessThanOrEqual(26);
-      for (const item of await countsLine.locator("> span").all()) {
+      const items = countsLine.locator("> span");
+      expect(await items.count()).toBeGreaterThan(0);
+      for (const item of await items.all()) {
         const { x, width: itemWidth, height } = await box(item);
         expect(height).toBeLessThanOrEqual(26);
         expect(x + itemWidth).toBeLessThanOrEqual(counts.x + counts.width + 1);

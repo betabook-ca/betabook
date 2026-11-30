@@ -8,6 +8,7 @@ import { hashSeedPassword } from "../../scripts/seed-password.ts";
 import { testProfileAnalytics } from "./analytics.ts";
 import {
   testAuthLifecycle,
+  testVerificationResends,
   testCatalogCron,
   testFailedCatalogCompletion,
 } from "./auth-lifecycle.ts";
@@ -115,6 +116,9 @@ void test("Rust Worker HTTP flows", async (t) => {
   await t.test("catalog edits preserve search, ratings and public send privacy", () =>
     testCatalogEdits({ server, db: DB, signIn }),
   );
+  await t.test("limits verification resends", () =>
+    testVerificationResends({ server, db: DB, signIn, origin: url.origin }),
+  );
   await t.test("auth lifecycle across cutover", () =>
     testAuthLifecycle({
       server,
@@ -163,6 +167,8 @@ void test("Rust Worker HTTP flows", async (t) => {
     assert.equal((await server.fetch(journal, { headers: { cookie: stranger } })).status, 404);
     assert.equal((await server.fetch(journal)).status, 401);
 
+    const exportRun = await worker.scheduled({ cron: "0 6 * * 1" });
+    assert.equal(exportRun.outcome, "ok");
     const object = await CATALOG_EXPORTS.get("catalog/latest.json");
     assert.ok(object);
     const catalog = await object.text();

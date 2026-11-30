@@ -20,6 +20,7 @@ type Trip = {
 };
 
 try {
+  db.exec("BEGIN");
   const viewer = db.prepare("SELECT id FROM user WHERE email = 'dev@example.com'").get() as {
     id: string;
   };
@@ -187,6 +188,8 @@ try {
   console.log(
     `Trip seed passed: ${seeded.length} trips, each at one crag, with sends and sessions within their dates, notes that only mention climbs sent on the trip, descriptions without names, tagged friends, a trip without tags, an upcoming trip with a tick list, and idempotent reruns.`,
   );
+  db.exec("COMMIT");
 } finally {
+  if (db.isTransaction) db.exec("ROLLBACK");
   db.close();
 }

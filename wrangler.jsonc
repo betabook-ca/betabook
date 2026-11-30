@@ -69,7 +69,7 @@
     "R2_ACCOUNT_ID": "fe4a45cf39461f08857172cbc54b6674",
   },
   // Weekly public catalog snapshot (areas + climbs) → R2, served from
-  // /account. Mondays 06:00 UTC; see lib/catalog-export.ts. Daily at 07:00
+  // /account. Mondays 06:00 UTC; see backend/worker/src/routes/catalog_export.rs. Daily at 07:00
   // UTC, journal photos never attached to a saved entry are deleted and the
   // objects of deleted photos removed from R2 (DAILY_CLEANUP_CRON in lib.rs).
   "triggers": {
@@ -121,7 +121,7 @@
   //     counter table.
   //   - Limits are per Cloudflare location, so a distributed sender gets
   //     3/min per colo. This exists to cap one bored person; the honeypot in
-  //     lib/contact.ts covers the ordinary bot traffic.
+  //     the contact action covers the ordinary bot traffic.
   // `namespace_id` is any positive integer unique within the account and
   // needs no provisioning — a deploy creates it.
   "ratelimits": [
@@ -146,6 +146,15 @@
       "namespace_id": "1003",
       "simple": {
         "limit": 30,
+        "period": 60,
+      },
+    },
+    // Verification resends share separate network and recipient counters per edge location.
+    {
+      "name": "VERIFICATION_RESEND_RATE_LIMITER",
+      "namespace_id": "1008",
+      "simple": {
+        "limit": 3,
         "period": 60,
       },
     },
@@ -181,6 +190,11 @@
         "limit": 10,
         "period": 60,
       },
+    },
+    {
+      "name": "CATALOG_RATE_LIMITER",
+      "namespace_id": "1010",
+      "simple": { "limit": 20, "period": 60 },
     },
     // /api/client-errors takes a report from any browser that shows an error
     // page, signed in or not. Ten a minute per address is more error pages

@@ -1,12 +1,13 @@
 "use client";
 
 import { Button, type UseOverlayStateReturn } from "@heroui/react";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
 import { AreaPicker, type PickedArea } from "@/components/areas/area-picker";
+import { useReviewRequest } from "@/components/climbs/review-request";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { DialogActions, ResponsiveDialog } from "@/components/ui/responsive-dialog";
-import { GENERIC_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
+import type { ActionResult } from "@/lib/action-result";
 import type { GatedActionResult } from "@/spa/lib/action-contracts";
 
 /** Picking where a climb or area moves to. A plain dialog, not an
@@ -23,45 +24,37 @@ export function AreaMoveDialog({
   onMove: (areaId: number) => Promise<ActionResult<GatedActionResult>>;
 }) {
   const [picked, setPicked] = useState<PickedArea | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [queued, setQueued] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const { close } = state;
+  const {
+    pending,
+    error,
+    notice,
+    submit,
+    reset: resetReview,
+  } = useReviewRequest({
+    queuedNotice: pendingMessage,
+    onApplied: close,
+  });
 
   function reset() {
     setPicked(null);
-    setError(null);
-    setQueued(false);
+    resetReview();
   }
 
-  // The dialog runs `reset` once its exit has finished, so closing from the
-  // body only has to close.
-  const close = state.close;
-
   function move() {
-    if (!picked || pending) return;
-    setError(null);
-    startTransition(async () => {
-      try {
-        const result = await onMove(picked.id);
-        if (!result.ok) setError(result.error);
-        else if (result.value.status === "pending") setQueued(true);
-        else close();
-      } catch {
-        setError(GENERIC_ERROR_MESSAGE);
-      }
-    });
+    if (picked && !pending) submit(() => onMove(picked.id));
   }
 
   return (
     <ResponsiveDialog
       state={state}
-      title={queued ? "Submitted for review" : title}
+      title={notice ? "Submitted for review" : title}
       size="lg"
       isPending={pending}
       onClose={reset}
       footer={
         <DialogActions>
-          {queued ? (
+          {notice ? (
             // "Done" rather than "Close", because the dialog's own close
             // button already uses that label.
             <Button variant="ghost" onPress={close}>
@@ -80,8 +73,8 @@ export function AreaMoveDialog({
         </DialogActions>
       }
     >
-      {queued ? (
-        <InlineAlert status="success">{pendingMessage}</InlineAlert>
+      {notice ? (
+        <InlineAlert status="success">{notice}</InlineAlert>
       ) : (
         <fieldset disabled={pending} className="flex min-w-0 flex-col gap-3">
           <AreaPicker

@@ -71,12 +71,15 @@ export async function fetchMountainProjectImport(
   const userId = parseMountainProjectUserId(input);
   signal.throwIfAborted();
   let response: Response;
+  let csv: string;
   try {
     response = await apiFetch(apiUrl("/api/import/mountain-project", { query: { userId } }), {
       signal,
       credentials: "same-origin",
       cache: "no-store",
     });
+    if (!response.ok) throw await responseError(response);
+    csv = await readCsv(response, signal, onProgress);
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof TypeError)
@@ -85,9 +88,7 @@ export async function fetchMountainProjectImport(
       });
     throw error;
   }
-  if (!response.ok) throw await responseError(response);
   const username = response.headers.get("X-Mountain-Project-User") ?? "";
-  const csv = await readCsv(response, signal, onProgress);
   signal.throwIfAborted();
   const csvRows = parseCsvText(csv);
   if (detectImportSource(csvRows.headers) !== "mountainproject") throw new Error(FORMAT_ERROR);

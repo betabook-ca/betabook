@@ -1,10 +1,10 @@
 "use client";
 
-import { Button, Modal, useOverlayState, type UseOverlayStateReturn } from "@heroui/react";
+import { Modal, useOverlayState, type UseOverlayStateReturn } from "@heroui/react";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { MediaPager } from "@/components/ui/media-pager";
 import { formatDate } from "@/lib/format-date";
 import type { JournalPhoto } from "@/lib/logbook-types";
 
@@ -219,31 +219,7 @@ function LightboxContent({
             className="h-auto max-h-[75dvh] w-auto max-w-full rounded-lg object-contain"
           />
         </div>
-        {photos.length > 1 && (
-          <div className="flex w-full items-center justify-between gap-3 border-t border-separator pt-3">
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === 0}
-              onPress={() => go(index - 1)}
-            >
-              <ChevronLeft aria-hidden className="size-4" />
-              Previous
-            </Button>
-            <span role="status" className="text-sm text-muted tabular-nums">
-              {index + 1} of {photos.length}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === last}
-              onPress={() => go(index + 1)}
-            >
-              Next
-              <ChevronRight aria-hidden className="size-4" />
-            </Button>
-          </div>
-        )}
+        <MediaPager index={index} count={photos.length} onPage={go} />
       </Modal.Body>
     </Modal.Dialog>
   );

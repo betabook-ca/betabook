@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Label, ListBox, Select } from "@heroui/react";
+import { clsx } from "clsx";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
 import { FIELD_ACTION_CLASS, FIELD_SURFACE_CLASS, FIELD_WIDTH_CLASS } from "@/components/ui/field";
@@ -15,8 +16,10 @@ export function SortSelect<Field extends string, Sort extends string>({
   fields,
   defaultField,
   defaultDirection,
+  labelClassName,
   onNavigate,
 }: {
+  labelClassName?: string;
   sort: Sort;
   fields: readonly { id: Field; label: string }[];
   defaultField: Field;
@@ -39,7 +42,7 @@ export function SortSelect<Field extends string, Sort extends string>({
         onSelectionChange={(key) => handleFieldChange(key as Field)}
       >
         {/* Hidden only inside a narrow filter toolbar, where sort shares the search row. */}
-        <Label className="shrink-0 text-xs text-muted @max-2xl/filters:sr-only">Sort by</Label>
+        <Label className={clsx("shrink-0 text-xs text-muted", labelClassName)}>Sort by</Label>
         <Select.Trigger className={FIELD_WIDTH_CLASS.short}>
           <Select.Value />
           <Select.Indicator />
