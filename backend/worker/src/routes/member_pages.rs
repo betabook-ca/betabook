@@ -188,10 +188,12 @@ fn parse_user_sends_filter(raw_query: &str) -> UserSendsFilter {
         }
     }
 
-    let ascent_styles: Vec<String> = all_params(&pairs, "ascentStyle")
-        .into_iter()
-        .filter(|s| ASCENT_STYLES.contains(&s.as_str()))
-        .collect();
+    let mut ascent_styles = Vec::new();
+    for style in all_params(&pairs, "ascentStyle") {
+        if ASCENT_STYLES.contains(&style.as_str()) && !ascent_styles.contains(&style) {
+            ascent_styles.push(style);
+        }
+    }
 
     let parse_rating = |key: &str| -> i64 {
         first_param(&pairs, key)
@@ -1214,4 +1216,17 @@ pub async fn tutorial_state(
         .await?
         .ok_or_else(ApiError::unauthorized)?;
     Ok(no_store_json(StatusCode::OK, json!(progress)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sends_filter_keeps_each_valid_ascent_style_once() {
+        let filter = parse_user_sends_filter(
+            "ascentStyle=flash&ascentStyle=invalid&ascentStyle=flash&ascentStyle=redpoint",
+        );
+        assert_eq!(filter.ascent_styles, ["flash", "redpoint"]);
+    }
 }
