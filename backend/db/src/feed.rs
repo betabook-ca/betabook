@@ -287,10 +287,10 @@ pub async fn get_feed_page_with_anchor<D: DbExecutor>(
         let goal_def = row.get_opt_string("goalDefinition")?;
         let goal_title = goal_def
             .as_deref()
-            .and_then(|json| format_goal_title(json, prefs));
+            .map(|json| format_goal_title(json, prefs).ok_or(DbError::Column("goalDefinition")))
+            .transpose()?;
         let companions_raw = row.get_string("companions")?;
-        let companions: Vec<JournalCompanion> =
-            serde_json::from_str(&companions_raw).unwrap_or_default();
+        let companions: Vec<JournalCompanion> = serde_json::from_str(&companions_raw)?;
         let climb_type = row
             .get_opt_string("climbType")?
             .as_deref()

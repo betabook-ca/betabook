@@ -166,7 +166,6 @@ dependencies = [
  "base64",
  "betabook-db",
  "betabook-domain",
- "bytes",
  "futures-channel",
  "futures-util",
  "hex",

@@ -75,12 +75,19 @@ where
 }
 
 pub(super) async fn allow_rate_limit(state: &AppState, binding: &str, key: &str) -> bool {
-    let Ok(limiter) = state.env().rate_limiter(binding) else {
-        return true;
+    let limiter = match state.env().rate_limiter(binding) {
+        Ok(limiter) => limiter,
+        Err(error) => {
+            crate::observability::background_error(binding, error);
+            return true;
+        }
     };
     match limiter.limit(key.to_string()).await {
         Ok(outcome) => outcome.success,
-        Err(_) => true,
+        Err(error) => {
+            crate::observability::background_error(binding, error);
+            true
+        }
     }
 }
 

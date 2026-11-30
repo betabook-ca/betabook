@@ -236,5 +236,5 @@ pub async fn can_read_journal<D: DbExecutor>(
     );
     let sql = format!("SELECT {pred} AS visible");
     let row = db.query_one(&sql, &params).await?;
-    Ok(row.and_then(|r| r.get_opt_i64("visible").ok().flatten()) == Some(1))
+    Ok(row.ok_or(DbError::Column("visible"))?.get_i64("visible")? == 1)
 }

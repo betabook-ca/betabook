@@ -1,7 +1,5 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::pin::Pin;
-use std::task::{Context, Poll};
 
 use axum::{
     Json,
@@ -16,32 +14,11 @@ use betabook_db::catalog_export::{
     stream_catalog_export_parts,
 };
 use betabook_db::d1::D1Db;
-use bytes::Bytes;
-use futures_util::Stream;
 use serde_json::json;
-use worker::{ByteStream, Date, Env, HttpMetadata};
+use worker::{Date, Env, HttpMetadata};
 
 use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState, now_iso_from_ms};
-
-struct SendByteStream(Pin<Box<ByteStream>>);
-
-// SAFETY: Workers execute in a single-threaded V8 isolate, so moving ByteStream within
-// the isolate's Axum body trait bounds is sound.
-unsafe impl Send for SendByteStream {}
-
-impl Stream for SendByteStream {
-    type Item = Result<Bytes, std::io::Error>;
-
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        self.0.as_mut().poll_next(cx).map(|opt| {
-            opt.map(|res| {
-                res.map(Bytes::from)
-                    .map_err(|e| std::io::Error::other(e.to_string()))
-            })
-        })
-    }
-}
 
 fn catalog_export_filename(generated_at: Option<&str>) -> String {
     match generated_at {
@@ -79,7 +56,9 @@ pub async fn download_catalog_export(
     let Some(body) = object.body() else {
         return Err(ApiError::internal("Missing catalog export body"));
     };
-    let stream = SendByteStream(Box::pin(body.stream()?));
+    let worker::ResponseBody::Stream(stream) = body.response_body()? else {
+        return Err(ApiError::internal("Missing catalog export stream"));
+    };
 
     Response::builder()
         .status(StatusCode::OK)
@@ -91,7 +70,7 @@ pub async fn download_catalog_export(
         .header(header::CONTENT_LENGTH, size.to_string())
         .header(header::ETAG, etag)
         .header(header::CACHE_CONTROL, "private, no-store")
-        .body(Body::from_stream(stream))
+        .body(Body::new(worker::Body::new(stream)))
         .map_err(ApiError::internal)
 }
 
@@ -154,21 +133,20 @@ pub async fn run_scheduled_catalog_export(env: &Env) -> Result<CatalogExportSumm
             // by ID so finalization errors get the same cleanup as part-write errors.
             let upload_id = upload.upload_id().await;
             if let Err(err) = upload.complete(uploaded_parts.into_inner()).await {
-                if let Ok(pending) = bucket.resume_multipart_upload(CATALOG_EXPORT_KEY, upload_id) {
-                    let _ = pending.abort().await;
-                }
+                let aborted = match bucket.resume_multipart_upload(CATALOG_EXPORT_KEY, upload_id) {
+                    Ok(pending) => pending.abort().await,
+                    Err(error) => Err(error),
+                };
+                crate::observability::report_failure("catalog_export_abort", aborted);
                 return Err(err.to_string());
             }
-            worker::console_warn!(
-                "Catalog export written: {} areas, {} climbs, {} bytes",
-                summary.area_count,
-                summary.climb_count,
-                summary.size
+            crate::observability::info(
+                json!({"event":"catalog_export_written","areaCount":summary.area_count,"climbCount":summary.climb_count,"size":summary.size}),
             );
             Ok(summary)
         }
         Err(err) => {
-            let _ = upload.abort().await;
+            crate::observability::report_failure("catalog_export_abort", upload.abort().await);
             Err(err.to_string())
         }
     }

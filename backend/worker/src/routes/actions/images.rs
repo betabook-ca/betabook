@@ -317,13 +317,16 @@ pub(super) async fn handle_upload_profile_photo(
             if let Ok(current) = get_user_profile(state.db(), owner).await
                 && !current.is_some_and(|user| user.image.as_deref() == Some(&path))
             {
-                let _ = bucket.delete(&key).await;
+                crate::observability::report_failure(
+                    "profile_photo_delete",
+                    bucket.delete(&key).await,
+                );
             }
             return Err(err.into());
         }
     };
     if let Some(old_key) = profile_photo_key_owned_by(previous.as_deref(), owner) {
-        let _ = bucket.delete(old_key).await;
+        crate::observability::report_failure("profile_photo_delete", bucket.delete(old_key).await);
     }
 
     Ok(action_ok())

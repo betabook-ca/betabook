@@ -451,7 +451,7 @@ async fn is_large_subtree<D: DbExecutor>(db: &D, area_id: i64) -> Result<bool, D
             ],
         )
         .await?;
-    Ok(row.and_then(|r| r.get_opt_i64("large").ok().flatten()) == Some(1))
+    Ok(row.ok_or(DbError::Column("large"))?.get_i64("large")? == 1)
 }
 
 fn sort_index_name(sort: SubtreeClimbsSort) -> &'static str {

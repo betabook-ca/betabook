@@ -85,9 +85,7 @@ pub async fn get_pending_friend_request_count<D: DbExecutor>(
             ],
         )
         .await?;
-    Ok(row
-        .and_then(|r| r.get_opt_i64("count").ok().flatten())
-        .unwrap_or(0))
+    row.ok_or(DbError::Column("count"))?.get_i64("count")
 }
 
 pub async fn get_friends_page<D: DbExecutor>(
