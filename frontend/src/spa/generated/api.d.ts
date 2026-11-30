@@ -3055,6 +3055,19 @@ export interface components {
             lists: boolean;
             trips: boolean;
         };
+        ProfileAnalyticsPage: {
+            header: components["schemas"]["ProfileHeaderData"];
+            highlightSessions: components["schemas"]["HighlightSession"][] | null;
+            layout: components["schemas"]["StoredAnalyticsLayout"] | null;
+            /** Format: int64 */
+            nowMs: number;
+            overview: components["schemas"]["ClimberOverview"];
+            rows: components["schemas"]["AnalyticsSend"][];
+            showAnnouncement: boolean;
+            tags: string[];
+            /** Format: int64 */
+            viewerCreatedAt: number;
+        };
         ProfileHeaderData: {
             access: components["schemas"]["ProfileAccess"];
             hardest: components["schemas"]["HardestSend"][];
@@ -7751,17 +7764,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        highlightSessions: components["schemas"]["HighlightSession"][] | null;
-                        layout: components["schemas"]["StoredAnalyticsLayout"] | null;
-                        nowMs: number;
-                        overview: components["schemas"]["ClimberOverview"];
-                        rows: components["schemas"]["AnalyticsSend"][];
-                        showAnnouncement: boolean;
-                        tags: string[];
-                        viewerCreatedAt: number;
-                    };
+                    "application/json": components["schemas"]["ProfileAnalyticsPage"];
                 };
             };
             default: components["responses"]["Error"];

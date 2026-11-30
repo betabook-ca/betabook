@@ -24,3 +24,9 @@ pub mod static_pages;
 mod trip_album;
 pub mod trips;
 pub mod usage;
+
+/// JSON action IDs may be encoded as integral floats by JavaScript clients.
+fn positive_id(value: &serde_json::Value) -> Option<i64> {
+    let n = value.as_f64()?;
+    (n.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&n)).then_some(n as i64)
+}

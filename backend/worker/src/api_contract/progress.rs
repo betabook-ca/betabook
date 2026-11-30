@@ -7,14 +7,11 @@
 
 use super::ApiSpec;
 use betabook_db::{
-    analytics::{AnalyticsSend, AnalyticsSession, ClimberOverview, HighlightSession},
+    analytics::{AnalyticsSend, AnalyticsSession},
     goals::GoalRecord,
 };
 use betabook_db::{climb_lists, member_catalog::ClimbListChoice, projects, trips};
-use betabook_domain::{
-    analytics_layout::Layout, grades::ClimbType, public_catalog::AreaBreadcrumbItem,
-    trips::AlbumPhoto,
-};
+use betabook_domain::{grades::ClimbType, public_catalog::AreaBreadcrumbItem, trips::AlbumPhoto};
 use schemars::JsonSchema;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -287,9 +284,7 @@ pub fn register(api: &mut ApiSpec) {
         "getSharedProject",
         json!({"oneOf":[public,object(json!({"status":{"const":"expired"}}))]}),
     );
-    let analytics = object(
-        json!({"header":header,"rows":api.schema::<Vec<AnalyticsSend>>(),"highlightSessions":api.schema::<Option<Vec<HighlightSession>>>(),"overview":api.schema::<ClimberOverview>(),"tags":{"type":"array","items":{"type":"string"}},"layout":api.schema::<Option<Layout>>(),"showAnnouncement":{"type":"boolean"},"viewerCreatedAt":{"type":"integer"},"nowMs":{"type":"integer"}}),
-    );
+    let analytics = api.schema::<crate::routes::profile_analytics::ProfileAnalyticsPage>();
     let path = "/api/pages/users/{id}/analytics";
     api.get(path, "getProfileAnalytics", analytics);
     api.query(
