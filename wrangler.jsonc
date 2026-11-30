@@ -192,6 +192,11 @@
       },
     },
     {
+      "name": "PUSH_SUBSCRIPTION_RATE_LIMITER",
+      "namespace_id": "1009",
+      "simple": { "limit": 20, "period": 60 },
+    },
+    {
       "name": "CATALOG_RATE_LIMITER",
       "namespace_id": "1010",
       "simple": { "limit": 20, "period": 60 },

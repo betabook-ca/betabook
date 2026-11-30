@@ -8,6 +8,9 @@ use betabook_domain::sends::days_between;
 use crate::content_access::accepted_friend_ids_sql;
 use crate::{DbError, DbExecutor, DbParam, DbRow};
 
+/// Each push is a Worker subrequest. Fetch one extra row to detect overflow.
+pub const MAX_PUSH_DELIVERIES: usize = 400;
+
 /// Sends dated further back than this many days alert no one.
 const SEND_ALERT_WINDOW_DAYS: i64 = 7;
 
@@ -66,7 +69,6 @@ fn visible_alerts_sql(recipient_id: &str, params: &mut Vec<DbParam>) -> String {
          FROM send_alerts a
          JOIN ({friends}) f ON f.id = a.actor_id
          JOIN user actor ON actor.id = a.actor_id
-         JOIN user me ON me.id = a.recipient_id
          WHERE a.recipient_id = ? AND {allowed}"
     )
 }
@@ -128,6 +130,7 @@ pub async fn save_push_subscription<D: DbExecutor>(
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id,
            p256dh = excluded.p256dh, auth = excluded.auth,
+           last_registered_at = excluded.created_at,
            push_friend_requests = CASE WHEN ? OR user_id != excluded.user_id THEN excluded.push_friend_requests ELSE push_friend_requests END,
            push_friend_sends = CASE WHEN ? OR user_id != excluded.user_id THEN excluded.push_friend_sends ELSE push_friend_sends END
          RETURNING push_friend_requests, push_friend_sends",
@@ -223,7 +226,8 @@ pub async fn send_push_targets<D: DbExecutor>(
              JOIN push_subscriptions p ON p.user_id = recipient.id
              JOIN user actor ON actor.id = ?
              WHERE p.push_friend_sends = 1 AND {allowed}
-             ORDER BY p.endpoint"
+             ORDER BY p.endpoint LIMIT {}",
+            MAX_PUSH_DELIVERIES + 1
         ),
         &params,
     )

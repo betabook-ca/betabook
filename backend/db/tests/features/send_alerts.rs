@@ -425,3 +425,55 @@ fn resolves_only_feed_visible_notification_targets_beyond_the_first_page() -> Re
         Ok(())
     })
 }
+
+#[test]
+fn push_subscriptions_keep_the_recent_devices_and_current_account_choices() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let phones: Vec<_> = (0..16)
+            .map(|i| device(&format!("https://push.example/phone-{i:02}")))
+            .collect();
+        for phone in &phones[..15] {
+            save_push_subscription(&db, "friend", phone, Some((true, false))).await?;
+        }
+        db.execute("UPDATE push_subscriptions SET created_at=1", &[])
+            .await?;
+        save_push_subscription(&db, "friend", &phones[0], None).await?;
+        save_push_subscription(&db, "quiet", &phones[15], Some((false, true))).await?;
+        save_push_subscription(&db, "friend", &phones[15], Some((true, false))).await?;
+        let targets = friend_request_push_targets(&db, "friend").await?;
+        assert_eq!(targets.len(), 15);
+        assert!(targets.contains(&phones[0]));
+        assert!(!targets.contains(&phones[1]));
+        assert!(targets.contains(&phones[15]));
+        assert!(send_push_targets(&db, "climber", DAY).await?.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn send_target_query_returns_only_the_delivery_budget_and_overflow_marker() -> Result<(), DbError> {
+    use betabook_db::send_alerts::MAX_PUSH_DELIVERIES;
+
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        for i in 0..=(MAX_PUSH_DELIVERIES / 15) {
+            let user = format!("recipient-{i:02}");
+            db.execute(
+                "INSERT INTO user(id,name,email) VALUES(?1,?1,?1 || '@example.test')",
+                &[user.as_str().into()],
+            )
+            .await?;
+            db.execute("INSERT INTO friendships(user_id,friend_id,status,requested_by) VALUES('climber',?,'accepted','climber')", &[user.as_str().into()]).await?;
+            for j in 0..15 {
+                let target = device(&format!("https://push.example/{user}/{j:02}"));
+                save_push_subscription(&db, &user, &target, Some((false, true))).await?;
+            }
+        }
+        let targets = send_push_targets(&db, "climber", DAY).await?;
+        assert_eq!(targets.len(), MAX_PUSH_DELIVERIES + 1);
+        Ok(())
+    })
+}

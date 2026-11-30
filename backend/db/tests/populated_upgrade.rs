@@ -40,6 +40,15 @@ fn populated_database_keeps_trip_text_and_backfills_only_missing_grades()
                 )?;
             }
         }
+        if path
+            .file_name()
+            .is_some_and(|name| name == "0065_cap_push_subscriptions.sql")
+        {
+            for device in 0..17 {
+                db.execute("INSERT INTO push_subscriptions(endpoint,user_id,p256dh,auth,created_at) VALUES(?,'owner',?,?,?)",
+                    params![format!("https://push.example/{device}"), "B".repeat(87), "a".repeat(22), device])?;
+            }
+        }
         db.execute_batch(&fs::read_to_string(path)?)?;
     }
     let text = db
@@ -63,6 +72,12 @@ fn populated_database_keeps_trip_text_and_backfills_only_missing_grades()
         .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))?
         .collect::<Result<Vec<_>, _>>()?;
     assert_eq!(grades, [(0, 0), (9, 9), (9, 7)]);
+    let retained = db.query_row(
+        "SELECT count(*),min(created_at) FROM push_subscriptions WHERE user_id='owner'",
+        [],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+    )?;
+    assert_eq!(retained, (15, 2));
     assert!(!db.prepare("PRAGMA foreign_key_check")?.exists([])?);
     Ok(())
 }
