@@ -3,7 +3,6 @@
 import { Button, Label, TextArea, TextField } from "@heroui/react";
 import { useState, useTransition } from "react";
 
-import { RatingField } from "@/components/climbing/rating-field";
 import { CompanionPicker } from "@/components/journal/companion-picker";
 import { JournalEntryDateFields } from "@/components/journal/journal-entry-date-fields";
 import {
@@ -16,12 +15,11 @@ import {
 import { TagInput } from "@/components/journal/tag-input";
 import {
   appendVideoFields,
-  GradeFeelField,
   SendStylePicker,
   SendVideosField,
-  SuggestedGradeField,
   type SendStyleChoice,
 } from "@/components/sends/send-fields";
+import { SendOpinionFields } from "@/components/sends/send-opinion-fields";
 import { AppLink } from "@/components/ui/app-link";
 import { cardClass } from "@/components/ui/card";
 import { DetailsDisclosure } from "@/components/ui/details-disclosure";
@@ -236,15 +234,15 @@ export function JournalEntryFields({
 
         {isAscent && climb && (
           <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <RatingField value={rating} onValueChange={setRating} />
-              <SuggestedGradeField
-                climbType={climb.type}
-                value={suggestedGrade}
-                onChange={setSuggestedGrade}
-              />
-            </div>
-            <GradeFeelField value={gradeFeel} onChange={setGradeFeel} />
+            <SendOpinionFields
+              climbType={climb.type}
+              rating={rating}
+              suggestedGrade={suggestedGrade}
+              gradeFeel={gradeFeel}
+              onRating={setRating}
+              onSuggestedGrade={setSuggestedGrade}
+              onGradeFeel={setGradeFeel}
+            />
           </div>
         )}
 

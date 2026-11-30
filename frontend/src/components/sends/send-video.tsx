@@ -2,9 +2,10 @@
 
 import { Button, Modal, useOverlayState, type UseOverlayStateReturn } from "@heroui/react";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight, ExternalLink, Play } from "lucide-react";
+import { ExternalLink, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { MediaPager } from "@/components/ui/media-pager";
 import {
   readSendVideos,
   sendVideoEmbedUrl,
@@ -306,31 +307,7 @@ function SendVideoDialogContent({
           {caption && <div className="min-w-0 text-sm text-muted">{caption}</div>}
           <WatchElsewhereLink video={video} />
         </div>
-        {items.length > 1 && (
-          <div className="flex w-full items-center justify-between gap-3 border-t border-separator pt-3">
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === 0}
-              onPress={() => setIndex(index - 1)}
-            >
-              <ChevronLeft aria-hidden className="size-4" />
-              Previous
-            </Button>
-            <span role="status" className="text-sm text-muted tabular-nums">
-              {index + 1} of {items.length}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === items.length - 1}
-              onPress={() => setIndex(index + 1)}
-            >
-              Next
-              <ChevronRight aria-hidden className="size-4" />
-            </Button>
-          </div>
-        )}
+        <MediaPager index={index} count={items.length} onPage={setIndex} />
       </Modal.Body>
     </Modal.Dialog>
   );

@@ -36,7 +36,6 @@ import {
   ASCENT_STYLES,
   type AscentStyle as AscentStyleType,
 } from "@/lib/sends";
-import { useRouter } from "@/spa/lib/navigation";
 
 const EMPTY_TAGS: string[] = [];
 
@@ -95,7 +94,6 @@ export function UserSendsFilterToolbar({
   filter: UserSendsFilter;
   basePath: string;
 }) {
-  const router = useRouter();
   const {
     name,
     setName,
@@ -105,7 +103,7 @@ export function UserSendsFilterToolbar({
     setFilter: setDisciplineFilter,
     reset,
     sort: shownSort,
-    holdSort,
+    navigateSort,
   } = useFilterFormNavigation({
     initialFilter: {
       tags: filter.tags,
@@ -179,16 +177,12 @@ export function UserSendsFilterToolbar({
       }
       sortControl={
         <SortSelect
+          labelClassName="@max-2xl/filters:sr-only"
           sort={shownSort ?? filter.sort ?? DEFAULT_USER_SENDS_SORT}
           fields={SORT_FIELDS}
           defaultField="date"
           defaultDirection={DEFAULT_DIRECTION}
-          onNavigate={(nextSort) => {
-            // Typed text still in the debounce follows with this sort.
-            holdSort(nextSort);
-            const params = userSendsFilterToSearchParams({ ...filter, sort: nextSort });
-            router.replace(`${basePath}?${params.toString()}`, { scroll: false });
-          }}
+          onNavigate={navigateSort}
         />
       }
       extraFilters={

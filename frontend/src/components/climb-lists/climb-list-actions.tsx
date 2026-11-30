@@ -1,11 +1,11 @@
 "use client";
 
 import { Menu, useOverlayState } from "@heroui/react";
-import { useState, useTransition } from "react";
 
 import { ClimbListDialog } from "@/components/climb-lists/climb-list-dialog";
 import { ActionsMenu } from "@/components/ui/actions-menu";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
+import { useDeleteConfirmation } from "@/hooks/use-delete-confirmation";
 import { useViewGuard } from "@/hooks/use-view-guard";
 import type { ClimbListSummary } from "@/lib/catalog-types";
 import { climbListsHref } from "@/lib/climb-lists";
@@ -27,24 +27,12 @@ export function ClimbListActions({
   const captureView = useViewGuard(userId, list.id);
   const editState = useOverlayState();
   const copyState = useOverlayState();
-  const deleteState = useOverlayState();
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function handleDelete() {
-    setDeleteError(null);
-    const isCurrent = captureView();
-    startTransition(async () => {
-      const result = await deleteClimbList(list.id);
-      if (!isCurrent()) return;
-      if (!result.ok) {
-        setDeleteError(result.error);
-        return;
-      }
-      deleteState.close();
+  const deletion = useDeleteConfirmation(() => deleteClimbList(list.id), {
+    captureView,
+    onDeleted: () => {
       if (leaveOnDelete) router.push(climbListsHref(userId));
-    });
-  }
+    },
+  });
 
   return (
     <>
@@ -54,8 +42,7 @@ export function ClimbListActions({
           if (key === "edit") editState.open();
           if (key === "copy") copyState.open();
           if (key === "delete") {
-            setDeleteError(null);
-            deleteState.open();
+            deletion.open();
           }
         }}
       >
@@ -71,12 +58,9 @@ export function ClimbListActions({
         mode={{ kind: "copy", list, own: true, source: { listId: list.id } }}
       />
       <ConfirmDeleteDialog
-        state={deleteState}
+        {...deletion.dialog}
         noun="list"
         description="Deleting a list won't delete any climbs or anyone's copies of it."
-        onConfirm={handleDelete}
-        isPending={pending}
-        error={deleteError}
       />
     </>
   );

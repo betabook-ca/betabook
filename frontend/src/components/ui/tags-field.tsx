@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/field";
 import { FieldHeader, FieldFeedback } from "@/components/ui/field-support";
 import { useCloseComboBoxOnChange } from "@/hooks/use-close-combo-box-on-change";
-import { normalizeTag } from "@/lib/journal";
 
 const EMPTY_TAGS: string[] = [];
 function widthClass(width: FieldWidth | undefined) {
@@ -50,7 +49,8 @@ export function TagsField({
   showLabel = true,
   showHelper = true,
   sentenceLayout = false,
-  showExamples = true,
+  exampleText,
+  normalizeTag,
   onTagSelected,
   width,
 }: {
@@ -64,7 +64,8 @@ export function TagsField({
   showLabel?: boolean;
   showHelper?: boolean;
   sentenceLayout?: boolean;
-  showExamples?: boolean;
+  exampleText?: string;
+  normalizeTag: (tag: string) => string;
   onTagSelected?: () => void;
   inlineLabel?: boolean;
   /** `medium` unless given; `full` fills the form it sits in. */
@@ -72,7 +73,7 @@ export function TagsField({
 }) {
   const [draft, setDraft] = useState("#");
   const [error, setError] = useState<string | null>(null);
-  const examplesVisible = showTagExamples(allowCreate, showExamples, draft);
+  const examplesVisible = showTagExamples(allowCreate, Boolean(exampleText), draft);
   const full = maxTags !== undefined && value.length >= maxTags;
   const fingerprint = JSON.stringify(value);
   const [previousValue, setPreviousValue] = useState(fingerprint);
@@ -156,7 +157,7 @@ export function TagsField({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 truncate text-xs text-muted"
               >
-                #technical, #moonboard...
+                {exampleText}
               </span>
             )}
             <ComboBox.Trigger className="hidden" />
