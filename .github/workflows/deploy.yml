@@ -208,7 +208,7 @@ jobs:
         run: |
           cp .dev.vars.example .dev.vars
           pnpm cf-typegen --strict-vars=false
-          pnpm exec tsrs -p tests/worker-bindings/tsconfig.json
+          pnpm exec tsrs -p tests/worker-bindings/tsconfig.ci.json
       - run: pnpm test:rust-worker
         env:
           BETABOOK_PREBUILT: "1"
