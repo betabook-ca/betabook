@@ -15,7 +15,7 @@ export function publicEntryTemplate(index: string, frame: string) {
         return "";
       },
     )
-    .replace('<link rel="stylesheet"', '<link fetchpriority="high" rel="stylesheet"');
+    .replace(/<link\b(?=[^>]*\srel="stylesheet")/, '<link fetchpriority="high"');
   const launch = `<script type="module">
     let started=false;
     function start(){
@@ -33,6 +33,6 @@ export function publicEntryTemplate(index: string, frame: string) {
       "</head>",
       "<style>#public-entry:not([data-handoff]) ~ #root {display:none}</style></head>",
     )
-    .replace('<div id="root"', frame + '<div id="root"')
-    .replace("</body>", launch + "</body>");
+    .replace('<div id="root"', () => frame + '<div id="root"')
+    .replace("</body>", () => launch + "</body>");
 }

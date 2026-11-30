@@ -8,6 +8,7 @@ if (!filename) throw new Error("Pass a disposable SQLite database path");
 const db = new DatabaseSync(filename);
 db.exec("PRAGMA foreign_keys = ON");
 try {
+  db.exec("BEGIN");
   const viewer = db
     .prepare(
       "SELECT id, is_private, journal_visibility, send_comment_visibility FROM user WHERE email = 'dev@example.com'",
@@ -224,6 +225,8 @@ try {
   console.log(
     "Social seed passed: mutual friends, incoming/outgoing requests, all nine independent audience combinations, mixed days, connected outdoor/training previews, unrelated and hidden entries, empty feed, tour version upgrades and idempotency.",
   );
+  db.exec("COMMIT");
 } finally {
+  if (db.isTransaction) db.exec("ROLLBACK");
   db.close();
 }

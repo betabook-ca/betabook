@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
 /**
@@ -22,6 +21,8 @@ import { DatabaseSync } from "node:sqlite";
  */
 import { faker } from "@faker-js/faker";
 
+// oxlint-disable-next-line import/no-relative-parent-imports -- Node runs without SPA aliases.
+import { nativeGradeArray } from "../frontend/src/lib/grades.ts";
 // Bare Node.js does not resolve the app's @/ alias; share the current terms version directly.
 // oxlint-disable-next-line import/no-relative-parent-imports
 import { TERMS_VERSION } from "../frontend/src/lib/terms.ts";
@@ -30,12 +31,9 @@ import { hashSeedPassword } from "./seed-password.ts";
 import { seedJournalPhotos } from "./seed-photos.ts";
 import { seedSocialData } from "./seed-social.ts";
 import { seedTrips } from "./seed-trips.ts";
+import { idFor, shiftDate, syntheticUsers } from "./seed-utils.ts";
 import { seedSendVideos } from "./seed-videos.ts";
 
-// Ordinals into BOULDER_HUECO (VB–V17) and ROPE_YDS (5.0–5.15d) in lib/grades.
-// Duplicated rather than imported: lib/ is reached through the `@/` alias, which
-// bare `node scripts/…` does not resolve.
-const MAX_GRADE = { boulder: 18, sport: 33, trad: 33 } as const;
 const TYPES = ["boulder", "sport", "trad"] as const;
 const DEFAULT_PASSWORD = "password";
 
@@ -57,15 +55,18 @@ const TRAINING_TAGS = [
 
 const args = process.argv.slice(2);
 const text = (name: string, fallback: string) => {
-  const at = args.indexOf(`--${name}`);
-  return at === -1 ? fallback : (args[at + 1] ?? fallback);
+  const key = `--${name}`;
+  const at = args.findIndex((arg) => arg === key || arg.startsWith(key + "="));
+  if (at < 0) return fallback;
+  const value = args[at] === key ? args[at + 1] : args[at].slice(key.length + 1);
+  if (!value || value.startsWith("--")) throw new Error(`${key} needs a value`);
+  return value;
 };
 const flag = (name: string, fallback: number) => {
-  const at = args.indexOf(`--${name}`);
-  if (at === -1) return fallback;
-  const value = Number(args[at + 1]);
+  const raw = text(name, String(fallback));
+  const value = Number(raw);
   if (!Number.isInteger(value) || value < 1) {
-    throw new Error(`--${name} needs a positive integer, got ${args[at + 1] ?? "nothing"}`);
+    throw new Error(`--${name} needs a positive integer, got ${raw}`);
   }
   return value;
 };
@@ -91,16 +92,13 @@ async function main() {
   const userCount = flag("users", 50);
   faker.seed(flag("seed", 1));
 
-  // better-auth lowercases the email before looking it up, but `user.email` is
-  // unique under SQLite's default case-sensitive collation, so a row stored
-  // with capitals could never be signed into.
   const email = text("email", "dev@example.com").trim().toLowerCase();
   const password = text("password", DEFAULT_PASSWORD);
   const name = text("name", "Dev User");
 
   // Both are enforced at sign-in, where failing them is an opaque 401 rather
   // than an error pointing back here. `dev@localhost` is the easy mistake:
-  // better-auth's validator wants a TLD.
+  // use an address with a top-level domain.
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error(`Not a valid email address: ${email}`);
   }
@@ -112,7 +110,6 @@ async function main() {
   const passwordHash = await hashSeedPassword(password);
 
   const db = new DatabaseSync(requireLocalDb());
-  let open = false;
   try {
     db.exec("pragma foreign_keys = on");
 
@@ -120,12 +117,11 @@ async function main() {
     const regenerate = existing === 0 || args.includes("--force");
 
     db.exec("begin");
-    open = true;
+    if (regenerate && existing > 0) clear(db, email);
 
     upsertAccount(db, { email, name, passwordHash });
 
     if (regenerate) {
-      if (existing > 0) clear(db);
       const areaIds = insertAreas(db, areaCount);
       const climbs = insertClimbs(db, climbCount, areaIds);
       const userIds = insertUsers(db, userCount, passwordHash);
@@ -157,13 +153,12 @@ async function main() {
     }
 
     db.exec("commit");
-    open = false;
 
     console.log(`Sign in as ${email} with \`${password}\` at /sign-in on your local dev server`);
     console.log("Restart `pnpm dev`: it holds its D1 handle open.");
   } catch (error) {
     // Rolling back when nothing began throws over the error worth reading.
-    if (open) db.exec("rollback");
+    if (db.isTransaction) db.exec("rollback");
     throw error;
   } finally {
     db.close();
@@ -172,11 +167,7 @@ async function main() {
 
 /** Keep one synthetic account behind the agreement gate on every local refresh. */
 function seedTermsAcceptance(db: DatabaseSync, email: string) {
-  const users = db
-    .prepare(
-      "SELECT id, email FROM user WHERE email GLOB 'climber[0-9]*@example.com' ORDER BY CAST(substr(email, 8) AS INTEGER)",
-    )
-    .all() as { id: string; email: string }[];
+  const users = syntheticUsers(db);
   const pending = users.findLast((person) => person.email !== email);
   const accept = db.prepare(
     "UPDATE user SET terms_version = ?, terms_accepted_at = COALESCE(" +
@@ -198,15 +189,6 @@ function seedTermsAcceptance(db: DatabaseSync, email: string) {
     db.prepare("DELETE FROM user_terms_acceptances WHERE user_id = ?").run(pending.id);
     console.log(`Terms accepted for seeded accounts except ${pending.email}.`);
   }
-}
-
-/**
- * Derived from the email, not faker: faker is seeded, so it hands out the same
- * uuid on every run and a second account would collide on user.id.
- */
-function idFor(value: string): string {
-  const h = createHash("sha256").update(value).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`;
 }
 
 /**
@@ -239,7 +221,7 @@ function upsertAccount(
  * areas.parent_id is ON DELETE RESTRICT, so a bare `delete from areas` fails on
  * the first parent. Deleting deepest-first is what makes it terminate.
  */
-function clear(db: DatabaseSync) {
+function clear(db: DatabaseSync, selectedEmail: string) {
   // Delete trips too. The climbs and dates they refer to are about to be
   // deleted.
   db.exec("delete from trips");
@@ -248,7 +230,10 @@ function clear(db: DatabaseSync) {
   db.exec("delete from climbs");
   // Their emails are unique, so a re-seed would collide. Sends and accounts
   // cascade. Anyone else — the dev user — is left alone.
-  db.exec("delete from user where email like 'climber%@example.com'");
+  const remove = db.prepare("DELETE FROM user WHERE id = ?");
+  for (const user of syntheticUsers(db)) {
+    if (user.email !== selectedEmail) remove.run(user.id);
+  }
   while ((db.prepare("select count(*) c from areas").get() as { c: number }).c > 0) {
     db.exec(
       "delete from areas where id not in (select parent_id from areas where parent_id is not null)",
@@ -301,7 +286,7 @@ function insertClimbs(db: DatabaseSync, count: number, areaIds: number[]): Climb
   for (let i = 0; i < count; i += 1) {
     const type: ClimbType = faker.helpers.arrayElement(TYPES);
     // Every climb has a listed grade (0054_require_grades).
-    const grade = bellGrade(MAX_GRADE[type]);
+    const grade = bellGrade(nativeGradeArray(type).length - 1);
     const id = insert.run(
       faker.helpers.arrayElement(areaIds),
       title(`${faker.word.adjective()} ${faker.word.noun()}`),
@@ -326,25 +311,29 @@ function insertUsers(db: DatabaseSync, count: number, passwordHash: string): str
 
   // Anyone already here — the account upserted above — should get ticks too, so
   // their profile is not the one empty page in the app.
-  const existingRows = db.prepare("select id, name from user").all() as {
+  const existingRows = db.prepare("select id, name, email from user").all() as {
     id: string;
     name: string;
+    email: string;
   }[];
   const existing = existingRows.map((r) => r.id);
   // Faker's name pool repeats well within a few hundred draws, and
   // user_name_unique_idx compares NOCASE — suffix repeats with the loop
   // index (unique per run) so seeding never trips the index.
+  const existingEmails = new Set(existingRows.map((r) => r.email));
   const usedNames = new Set(existingRows.map((r) => r.name.toLowerCase()));
 
   for (let i = 0; i < count; i += 1) {
-    const id = faker.string.uuid();
+    const email = `climber${i + 1}@example.com`;
+    if (existingEmails.has(email)) continue;
+    const id = idFor("synthetic:" + email);
     let name = faker.person.fullName();
     if (usedNames.has(name.toLowerCase())) name = `${name} ${i + 1}`;
     usedNames.add(name.toLowerCase());
     // Positional, not faker.internet.email(): unique by construction, and
     // `user.email` is unique under a case-sensitive collation.
-    insertUser.run(id, name, `climber${i + 1}@example.com`);
-    insertAccount.run(faker.string.uuid(), id, id, passwordHash);
+    insertUser.run(id, name, email);
+    insertAccount.run(idFor("synthetic-credential:" + email), id, id, passwordHash);
     existing.push(id);
   }
   return existing;
@@ -389,7 +378,10 @@ function insertSends(db: DatabaseSync, userIds: string[], climbs: Climb[]): numb
         faker.datatype.boolean(0.75) ? faker.number.int({ min: 2, max: 5 }) : null,
         // Every send has a suggested grade; most climbers take the listed one.
         faker.datatype.boolean(0.25)
-          ? clamp(climb.grade + faker.number.int({ min: -1, max: 1 }), MAX_GRADE[climb.type])
+          ? clamp(
+              climb.grade + faker.number.int({ min: -1, max: 1 }),
+              nativeGradeArray(climb.type).length - 1,
+            )
           : climb.grade,
         faker.helpers.weightedArrayElement([
           { weight: 6, value: "solid" },
@@ -553,11 +545,6 @@ function maybeJournalBody(): string | null {
 
 function randomDate(from: string, to: string): string {
   return faker.date.between({ from, to }).toISOString().slice(0, 10);
-}
-
-function shiftDate(value: string, days: number): string {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
 function randomDates(count: number, from: string, to: string): string[] {
