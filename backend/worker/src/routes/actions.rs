@@ -214,11 +214,8 @@ pub async fn client_errors(
     if origin != Some(state.request_origin.as_str()) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let ip = headers
-        .get("cf-connecting-ip")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("unknown");
-    if !allow_rate_limit(&state, "CLIENT_ERROR_RATE_LIMITER", ip).await {
+    let key = crate::auth::limits::client_address(&headers);
+    if !allow_rate_limit(&state, "CLIENT_ERROR_RATE_LIMITER", &key).await {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
     let Ok(bytes) = axum::body::to_bytes(body, MAX_ERROR_BODY_BYTES).await else {
@@ -305,12 +302,9 @@ async fn handle_contact(
         return Ok(action_err("Message must be 5000 characters or fewer"));
     }
 
-    let ip = headers
-        .get("cf-connecting-ip")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("unknown");
+    let key = crate::auth::limits::client_address(headers);
     let limiter = state.env().rate_limiter("CONTACT_RATE_LIMITER")?;
-    if !limiter.limit(ip.to_string()).await?.success {
+    if !limiter.limit(key).await?.success {
         return Ok(action_err(
             "Too many messages from this network. Try again in a minute.",
         ));

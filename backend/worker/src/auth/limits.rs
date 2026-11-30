@@ -55,7 +55,7 @@ impl Limits {
 
 thread_local! {static LIMITS:RefCell<Limits>=RefCell::new(Limits::default());}
 
-pub(super) fn client_address(headers: &HeaderMap) -> String {
+pub(crate) fn client_address(headers: &HeaderMap) -> String {
     let ip = headers
         .get("cf-connecting-ip")
         .and_then(|v| v.to_str().ok())
@@ -93,6 +93,22 @@ pub(super) fn too_many_requests(retry: i64) -> Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edge_address_keys_use_ipv6_networks_and_ipv4_hosts() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(client_address(&headers), "unknown");
+        for (address, key) in [
+            ("2001:db8:1:2::a", "2001:db8:1:2::"),
+            ("2001:db8:1:2::b", "2001:db8:1:2::"),
+            ("2001:db8:1:3::a", "2001:db8:1:3::"),
+            ("192.0.2.1", "192.0.2.1"),
+            ("invalid", "unknown"),
+        ] {
+            headers.insert("cf-connecting-ip", HeaderValue::from_static(address));
+            assert_eq!(client_address(&headers), key);
+        }
+    }
+
     #[test]
     fn sign_in_and_recovery_windows_slide_independently() {
         let mut limits = Limits::default();
