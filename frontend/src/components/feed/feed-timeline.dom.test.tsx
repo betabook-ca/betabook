@@ -375,3 +375,17 @@ it("focuses the linked send while keeping another climber's same-day activity vi
   expect(document.activeElement).toContainElement(screen.getByText("Found the sequence."));
   expect(document.activeElement).not.toContainElement(screen.getByText("Still trying."));
 });
+
+it("unfolds and focuses a linked send when it arrives on a later page", () => {
+  const entries = [1, 2, 3].map((id) => ({
+    day: { ...day, userId: `friend-${id}`, name: `Friend ${id}` },
+    activity: { ...activity, id },
+  }));
+  const view = render(<FeedActivityCard entries={entries.slice(0, 2)} view="all" focusSend={3} />);
+  view.rerender(<FeedActivityCard entries={entries} view="all" focusSend={3} />);
+  expect(screen.getByRole("button", { name: "Show less activity" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(document.activeElement?.textContent).toContain("Friend 3");
+});

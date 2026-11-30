@@ -58,6 +58,7 @@ export function AddToListButton({
   const state = useOverlayState();
   const createState = useOverlayState();
   const [choices, setChoices] = useState<ClimbListChoice[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<Key | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -77,7 +78,7 @@ export function AddToListButton({
     return () => {
       cancelled = true;
     };
-  }, [state.isOpen, climb.id, fetcher]);
+  }, [state.isOpen, climb.id, fetcher, attempt, viewerId]);
 
   const list = choices?.find((choice) => String(choice.id) === selected) ?? null;
 
@@ -204,7 +205,25 @@ export function AddToListButton({
               </ComboBox.Popover>
             </ComboBox>
           )}
-          {error && <InlineAlert>{error}</InlineAlert>}
+          {error && (
+            <InlineAlert
+              action={
+                choices === null ? (
+                  <Button
+                    size="sm"
+                    onPress={() => {
+                      setError(null);
+                      setAttempt(attempt + 1);
+                    }}
+                  >
+                    Try again
+                  </Button>
+                ) : undefined
+              }
+            >
+              {error}
+            </InlineAlert>
+          )}
         </div>
       </ResponsiveDialog>
 

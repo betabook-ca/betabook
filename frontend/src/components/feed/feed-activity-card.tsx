@@ -42,6 +42,17 @@ function outcome(activity: Activity) {
   );
 }
 
+function useActivityExpansion(targetIndex: number, focusSend: number | null | undefined) {
+  const [expanded, setExpanded] = useState(targetIndex >= 2);
+  const focusedHiddenSend = targetIndex >= 2 ? focusSend : null;
+  const [previousTarget, setPreviousTarget] = useState(focusedHiddenSend);
+  if (focusedHiddenSend !== previousTarget) {
+    setPreviousTarget(focusedHiddenSend);
+    if (focusedHiddenSend) setExpanded(true);
+  }
+  return [expanded, setExpanded] as const;
+}
+
 /** One climb (or connected training group); source entries retain their own author and outcome. */
 export function FeedActivityCard({
   entries,
@@ -58,7 +69,7 @@ export function FeedActivityCard({
   const targetIndex = entries.findIndex(
     ({ activity }) => activity.kind === "send" && activity.id === focusSend,
   );
-  const [expanded, setExpanded] = useState(targetIndex >= 2);
+  const [expanded, setExpanded] = useActivityExpansion(targetIndex, focusSend);
   const target = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (targetIndex < 0) return;

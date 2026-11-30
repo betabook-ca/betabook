@@ -52,6 +52,16 @@ fn json_to_db_value(value: Value) -> DbValue {
             }
         }
         Value::String(s) => DbValue::Text(s),
+        Value::Array(values) => {
+            let bytes = values
+                .iter()
+                .map(|v| v.as_u64().and_then(|n| u8::try_from(n).ok()))
+                .collect::<Option<Vec<_>>>();
+            match bytes {
+                Some(bytes) => DbValue::Blob(bytes),
+                None => DbValue::Text(Value::Array(values).to_string()),
+            }
+        }
         other => DbValue::Text(other.to_string()),
     }
 }
@@ -117,5 +127,21 @@ impl DbExecutor for D1Db {
                 Ok(maps.into_iter().map(map_to_row).collect())
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn blob_bytes_remain_distinct_from_json_text() {
+        assert_eq!(
+            json_to_db_value(serde_json::json!([0, 255])),
+            DbValue::Blob(vec![0, 255])
+        );
+        assert_eq!(
+            json_to_db_value(serde_json::json!("[0,255]")),
+            DbValue::Text("[0,255]".into())
+        );
     }
 }

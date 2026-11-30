@@ -1,4 +1,12 @@
-import { createContext, use, useRef, useState, type PointerEvent, type RefObject } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
 /** Long enough that a tap or the start of a scroll never opens the menu; about
  * where iOS and Android open their own context menus. */
@@ -44,6 +52,13 @@ export function useLongPressRow() {
       };
     },
   }));
+
+  useEffect(
+    () => () => {
+      if (pressRef.current) window.clearTimeout(pressRef.current.timer);
+    },
+    [],
+  );
 
   function cancel() {
     if (pressRef.current) window.clearTimeout(pressRef.current.timer);

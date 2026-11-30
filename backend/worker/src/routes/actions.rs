@@ -75,12 +75,19 @@ where
 }
 
 pub(super) async fn allow_rate_limit(state: &AppState, binding: &str, key: &str) -> bool {
-    let Ok(limiter) = state.env().rate_limiter(binding) else {
-        return true;
+    let limiter = match state.env().rate_limiter(binding) {
+        Ok(limiter) => limiter,
+        Err(error) => {
+            crate::observability::background_error(binding, error);
+            return true;
+        }
     };
     match limiter.limit(key.to_string()).await {
         Ok(outcome) => outcome.success,
-        Err(_) => true,
+        Err(error) => {
+            crate::observability::background_error(binding, error);
+            true
+        }
     }
 }
 
@@ -188,20 +195,9 @@ fn read_video_fields(form: &FormFields) -> Option<Vec<String>> {
 }
 
 pub(super) fn parse_pos_i64_arg(val: Option<&Value>, not_found: &str) -> Result<i64, String> {
-    let Some(v) = val else {
-        return Err(not_found.to_string());
-    };
-    if let Some(i) = v.as_i64() {
-        return (i >= 1).then_some(i).ok_or_else(|| not_found.to_string());
-    }
-    if let Some(f) = v.as_f64()
-        && f.is_finite()
-        && f.fract() == 0.0
-        && f >= 1.0
-    {
-        return Ok(f as i64);
-    }
-    Err(not_found.to_string())
+    val.and_then(Value::as_number)
+        .and_then(|number| betabook_domain::public_catalog::parse_id(&number.to_string()))
+        .ok_or_else(|| not_found.to_string())
 }
 
 #[worker::send]
@@ -214,11 +210,8 @@ pub async fn client_errors(
     if origin != Some(state.request_origin.as_str()) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let ip = headers
-        .get("cf-connecting-ip")
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("unknown");
-    if !allow_rate_limit(&state, "CLIENT_ERROR_RATE_LIMITER", ip).await {
+    let key = crate::auth::limits::client_address(&headers);
+    if !allow_rate_limit(&state, "CLIENT_ERROR_RATE_LIMITER", &key).await {
         return StatusCode::TOO_MANY_REQUESTS.into_response();
     }
     let Ok(bytes) = axum::body::to_bytes(body, MAX_ERROR_BODY_BYTES).await else {
@@ -305,12 +298,9 @@ async fn handle_contact(
         return Ok(action_err("Message must be 5000 characters or fewer"));
     }
 
-    let ip = headers
-        .get("cf-connecting-ip")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("unknown");
+    let key = crate::auth::limits::client_address(headers);
     let limiter = state.env().rate_limiter("CONTACT_RATE_LIMITER")?;
-    if !limiter.limit(ip.to_string()).await?.success {
+    if !limiter.limit(key).await?.success {
         return Ok(action_err(
             "Too many messages from this network. Try again in a minute.",
         ));
@@ -412,10 +402,11 @@ pub async fn dispatch_action(
             Err(err) => return session_error(err),
         };
         if action == Action::UploadProfilePhoto {
-            return images::handle_upload_profile_photo(&state, &session, &content_type, &bytes)
+            return images::handle_upload_profile_photo(&state, &session, &content_type, bytes)
                 .await;
         }
-        let photo = images::extract_multipart_field(&bytes, &content_type, "photo")
+        let photo = images::extract_multipart_field(bytes, &content_type, "photo")
+            .await
             .map(|part| (part.content_type, part.data));
         return super::journal_photos::handle_upload(&state, &session, photo).await;
     }
@@ -592,5 +583,27 @@ pub async fn dispatch_action(
         | Action::RejectChangeRequest
         | Action::UploadProfilePhoto
         | Action::UploadJournalPhoto => unreachable!("handled before member dispatch"),
+    }
+}
+
+#[cfg(test)]
+mod argument_tests {
+    use super::*;
+    #[test]
+    fn multipart_requires_the_named_form_field() {
+        use futures_util::FutureExt;
+        let data = axum::body::Bytes::from_static(b"--abc\r\nContent-Disposition: form-data; name=\"unrelated\"; filename=\"photo\"\r\n\r\nwrong\r\n--abc\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"x.webp\"\r\nContent-Type: image/webp\r\n\r\ncorrect\r\n--abc--\r\n");
+        let run =
+            images::extract_multipart_field(data, "multipart/form-data; BOUNDARY=abc", "photo")
+                .now_or_never()
+                .flatten();
+        assert_eq!(run.map(|p| p.data), Some(b"correct".to_vec()));
+    }
+    #[test]
+    fn rpc_ids_fit_the_wire_integer_range() {
+        assert_eq!(parse_pos_i64_arg(Some(&json!(42)), "missing"), Ok(42));
+        for value in [json!(0), json!(1.0), json!(9007199254740992_i64)] {
+            assert!(parse_pos_i64_arg(Some(&value), "missing").is_err());
+        }
     }
 }

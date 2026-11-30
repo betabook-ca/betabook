@@ -19,77 +19,22 @@ pub(super) struct UploadedPart {
     pub(super) data: Vec<u8>,
 }
 
-fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
-pub(super) fn extract_multipart_field(
-    body: &[u8],
+pub(super) async fn extract_multipart_field(
+    body: axum::body::Bytes,
     content_type: &str,
     field_name: &str,
 ) -> Option<UploadedPart> {
-    let boundary = content_type.split(';').find_map(|part| {
-        let trimmed = part.trim();
-        trimmed
-            .strip_prefix("boundary=")
-            .map(|b| b.trim_matches('"').to_string())
-    })?;
-    let delimiter = format!("--{boundary}");
-    let delim_bytes = delimiter.as_bytes();
-    let mut pos = find_bytes(body, delim_bytes)?;
-    pos += delim_bytes.len();
-
-    while pos < body.len() {
-        if body[pos..].starts_with(b"--") {
-            break;
-        }
-        if body[pos..].starts_with(b"\r\n") {
-            pos += 2;
-        } else if body[pos..].starts_with(b"\n") {
-            pos += 1;
-        }
-
-        let next_delim_rel = find_bytes(&body[pos..], delim_bytes)?;
-        let part = &body[pos..pos + next_delim_rel];
-        let (header_end, sep_len) = if let Some(idx) = find_bytes(part, b"\r\n\r\n") {
-            (idx, 4)
-        } else if let Some(idx) = find_bytes(part, b"\n\n") {
-            (idx, 2)
-        } else {
-            pos += next_delim_rel + delim_bytes.len();
-            continue;
-        };
-
-        let header_str = String::from_utf8_lossy(&part[..header_end]);
-        let mut matches_name = false;
-        let mut part_content_type = None;
-        for line in header_str.lines() {
-            let lower = line.to_ascii_lowercase();
-            if lower.starts_with("content-disposition:")
-                && line.contains(&format!("name=\"{field_name}\""))
-            {
-                matches_name = true;
-            }
-            if lower.starts_with("content-type:") {
-                let raw_ct = line.split_once(':').map(|(_, val)| val.trim().to_string());
-                part_content_type = raw_ct;
-            }
-        }
-        if matches_name {
-            let mut data = &part[header_end + sep_len..];
-            if data.ends_with(b"\r\n") {
-                data = &data[..data.len() - 2];
-            } else if data.ends_with(b"\n") {
-                data = &data[..data.len() - 1];
-            }
+    let boundary = multer::parse_boundary(content_type).ok()?;
+    let stream = futures_util::stream::once(async { Ok::<_, std::io::Error>(body) });
+    let mut multipart = multer::Multipart::new(stream, boundary);
+    while let Some(field) = multipart.next_field().await.ok()? {
+        if field.name() == Some(field_name) {
+            let content_type = field.content_type().map(|ty| ty.essence_str().to_owned());
             return Some(UploadedPart {
-                content_type: part_content_type,
-                data: data.to_vec(),
+                content_type,
+                data: field.bytes().await.ok()?.to_vec(),
             });
         }
-        pos += next_delim_rel + delim_bytes.len();
     }
     None
 }
@@ -221,9 +166,9 @@ pub(super) async fn handle_upload_profile_photo(
     state: &AppState,
     session: &AuthSession,
     content_type: &str,
-    raw_body: &[u8],
+    raw_body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
-    let Some(part) = extract_multipart_field(raw_body, content_type, "photo") else {
+    let Some(part) = extract_multipart_field(raw_body, content_type, "photo").await else {
         return Ok(action_err("Choose a photo to upload."));
     };
     if part.data.is_empty() {
@@ -317,13 +262,16 @@ pub(super) async fn handle_upload_profile_photo(
             if let Ok(current) = get_user_profile(state.db(), owner).await
                 && !current.is_some_and(|user| user.image.as_deref() == Some(&path))
             {
-                let _ = bucket.delete(&key).await;
+                crate::observability::report_failure(
+                    "profile_photo_delete",
+                    bucket.delete(&key).await,
+                );
             }
             return Err(err.into());
         }
     };
     if let Some(old_key) = profile_photo_key_owned_by(previous.as_deref(), owner) {
-        let _ = bucket.delete(old_key).await;
+        crate::observability::report_failure("profile_photo_delete", bucket.delete(old_key).await);
     }
 
     Ok(action_ok())

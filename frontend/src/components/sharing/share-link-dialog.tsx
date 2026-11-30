@@ -73,6 +73,17 @@ export function ShareLinkDialog({
   const stopState = useOverlayState();
   const [stopError, setStopError] = useState<string | null>(null);
 
+  const [source, setSource] = useState(share);
+  if (source?.token !== share?.token || source?.expiresAt !== share?.expiresAt) {
+    setSource(share);
+    if (link?.token !== share?.token || link?.expiresAt !== share?.expiresAt) {
+      setLink(share);
+      setError(null);
+      setStopError(null);
+      setNotice("");
+    }
+  }
+
   function handleShare() {
     if (pending) return;
     setError(null);

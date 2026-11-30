@@ -280,7 +280,10 @@ pub(crate) async fn delete_r2_prefix(
         if !page.truncated() {
             return Ok(());
         }
-        cursor = page.cursor();
+        cursor = Some(
+            page.cursor()
+                .ok_or_else(|| ApiError::internal("Missing photo-list cursor"))?,
+        );
     }
 }
 

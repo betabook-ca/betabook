@@ -735,7 +735,7 @@ pub async fn has_user_sends<D: DbExecutor>(db: &D, user_id: &str) -> Result<bool
             &[DbParam::Text(user_id.to_string())],
         )
         .await?;
-    Ok(row.and_then(|r| r.get_opt_i64("found").ok().flatten()) == Some(1))
+    Ok(row.ok_or(DbError::Column("found"))?.get_i64("found")? == 1)
 }
 
 pub async fn get_user_sends_summary<D: DbExecutor>(

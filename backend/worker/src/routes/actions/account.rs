@@ -248,7 +248,7 @@ pub(super) async fn remove_profile_photo(
     if let Some(key) = profile_photo_key_owned_by(previous.as_deref(), &session.user.id)
         && let Ok(bucket) = state.env().bucket("PROFILE_PHOTOS")
     {
-        let _ = bucket.delete(key).await;
+        crate::observability::report_failure("profile_photo_delete", bucket.delete(key).await);
     }
     Ok(action_ok())
 }

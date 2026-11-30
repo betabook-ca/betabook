@@ -25,11 +25,8 @@ use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState};
 
 fn parse_query_offset_default_zero(raw_query: &str) -> Option<usize> {
-    let value = form_urlencoded::parse(raw_query.as_bytes()).find(|(key, _)| key == "offset");
-    let Some((_, raw)) = value else {
-        return Some(0);
-    };
-    betabook_domain::public_catalog::bounded_offset(raw.trim().parse().ok()?)
+    let raw = form_urlencoded::parse(raw_query.as_bytes()).find(|(k, _)| k == "offset");
+    betabook_domain::public_catalog::parse_offset(raw.as_ref().map(|(_, v)| v.as_ref()))
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]

@@ -85,7 +85,7 @@ export function AreaHeaderActions({ area }: AreaHeaderActionsProps) {
       </div>
       <ClimbFormDrawer areaId={area.id} state={addClimbState} />
       <AreaFormDrawer parentId={area.id} state={addSubareaState} />
-      <AreaEditRequestDrawer area={area} state={editState} />
+      <AreaEditRequestDrawer key={area.id} area={area} state={editState} />
       <AreaReparentDialog areaId={area.id} state={reparentState} />
       <ConfirmDeleteDialog
         noun="area"

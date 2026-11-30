@@ -73,7 +73,8 @@ pub async fn get_climb_videos<D: DbExecutor>(
 
     let total = rows
         .first()
-        .and_then(|r| r.get_opt_i64("total").ok().flatten())
+        .map(|r| r.get_i64("total"))
+        .transpose()?
         .unwrap_or(0);
     let videos = rows
         .into_iter()
