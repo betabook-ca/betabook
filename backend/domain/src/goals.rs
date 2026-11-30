@@ -3,29 +3,17 @@ use serde::Deserialize;
 use serde_json::Value;
 use time::{Date, Duration, Month};
 
-use crate::grades::{ClimbType, native_grade_array};
-use crate::sends::{is_real_iso_date, normalize_tags};
+use crate::grades::{ClimbType, GradePreferences, format_grade, native_grade_array};
+use crate::sends::{civil_date, is_real_iso_date, normalize_tags};
 
 const ORDER: &str = "End date must be on or after start date.";
 
-fn date(value: &str) -> Option<Date> {
-    if !is_real_iso_date(value) {
-        return None;
-    }
-    Date::from_calendar_date(
-        value.get(..4)?.parse().ok()?,
-        Month::try_from(value.get(5..7)?.parse::<u8>().ok()?).ok()?,
-        value.get(8..)?.parse().ok()?,
-    )
-    .ok()
-}
-
 pub fn next_date(value: &str) -> Option<String> {
-    date(value)?.next_day().map(|d| d.to_string())
+    civil_date(value)?.next_day().map(|d| d.to_string())
 }
 
 pub fn missed_archive_date(deadline: &str) -> Option<String> {
-    let first = date(deadline)?.next_day()?;
+    let first = civil_date(deadline)?.next_day()?;
     let month = first.month().next();
     let year = first.year() + i32::from(month == Month::January);
     let day = first.day().min(month.length(year));
@@ -41,11 +29,11 @@ pub fn goal_window(
     start: Option<&str>,
 ) -> Result<(String, String), String> {
     let invalid = || "Choose valid start and end dates.".to_string();
-    let current = date(today).ok_or_else(invalid)?;
+    let current = civil_date(today).ok_or_else(invalid)?;
     let (start, end) = match timeframe {
         "custom" => {
-            let start = date(start.unwrap_or(today)).ok_or_else(invalid)?;
-            let end = date(end).ok_or_else(invalid)?;
+            let start = civil_date(start.unwrap_or(today)).ok_or_else(invalid)?;
+            let end = civil_date(end).ok_or_else(invalid)?;
             if end < start {
                 return Err(ORDER.into());
             }
@@ -181,9 +169,87 @@ impl GoalInput {
     }
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GoalTitleInput {
+    kind: String,
+    target: i64,
+    discipline: Option<String>,
+    grade: Option<i64>,
+    #[serde(default)]
+    grade_match: Option<String>,
+    repeat: String,
+    #[serde(default)]
+    tags: Option<Vec<String>>,
+}
+
+pub fn format_goal_title(definition_json: &str, prefs: GradePreferences) -> Option<String> {
+    let goal: GoalTitleInput = serde_json::from_str(definition_json).ok()?;
+    let climb_type = goal.discipline.as_deref().and_then(ClimbType::parse);
+    let grade = match (climb_type, goal.grade) {
+        (Some(ct), Some(g)) => Some(format_grade(ct, Some(g), prefs)),
+        _ => None,
+    };
+    let suffix = if goal.repeat == "none" {
+        String::new()
+    } else {
+        format!(" every {}", goal.repeat)
+    };
+    let base = match goal.kind.as_str() {
+        "grade" => format!("Send my first {}", grade.unwrap_or("—")),
+        "volume" => {
+            let noun = if goal.target == 1 { "climb" } else { "climbs" };
+            let grade_part = match grade {
+                Some(g) => {
+                    let or_harder = if goal.grade_match.as_deref() == Some("at-least") {
+                        " or harder"
+                    } else {
+                        ""
+                    };
+                    format!(" at {g}{or_harder}")
+                }
+                None => String::new(),
+            };
+            format!("Send {} {noun}{grade_part}{suffix}", goal.target)
+        }
+        "days" => {
+            let noun = if goal.target == 1 { "day" } else { "days" };
+            format!("Climb on {} {noun}{suffix}", goal.target)
+        }
+        "new-areas" => {
+            let noun = if goal.target == 1 { "area" } else { "areas" };
+            format!("Visit {} new {noun}{suffix}", goal.target)
+        }
+        _ => {
+            let noun = if goal.target == 1 { "time" } else { "times" };
+            format!("Train {} {noun}{suffix}", goal.target)
+        }
+    };
+    let tags_suffix = match goal.tags {
+        Some(tags) if !tags.is_empty() => format!(
+            " · {}",
+            tags.iter()
+                .map(|t| format!("#{t}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        _ => String::new(),
+    };
+    Some(format!("{base}{tags_suffix}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formats_volume_goal_title() {
+        let json = r#"{"kind":"volume","target":5,"discipline":"boulder","grade":5,"gradeMatch":"at-least","repeat":"month","tags":["power"]}"#;
+        assert_eq!(
+            format_goal_title(json, GradePreferences::default()).as_deref(),
+            Some("Send 5 climbs at V4 or harder every month · #power")
+        );
+    }
     #[test]
     fn clamps_decision_month_and_anchors_to_monday() {
         assert_eq!(

@@ -1,13 +1,8 @@
 //! String-valued SQLite columns whose allowed values are part of the HTTP contract.
 use schemars::JsonSchema;
 
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-pub enum AscentStyle {
-    Redpoint,
-    Flash,
-    Onsight,
-}
+pub use crate::sends::AscentStyle;
+
 #[derive(JsonSchema)]
 #[schemars(rename_all = "lowercase")]
 pub enum GradeFeel {
