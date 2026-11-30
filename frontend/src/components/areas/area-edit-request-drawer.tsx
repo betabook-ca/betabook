@@ -40,6 +40,12 @@ export function AreaEditRequestDrawer({ area, state }: AreaEditRequestDrawerProp
     request.reset();
   }
 
+  const [wasOpen, setWasOpen] = useState(state.isOpen);
+  if (wasOpen !== state.isOpen) {
+    setWasOpen(state.isOpen);
+    if (state.isOpen) reset();
+  }
+
   return (
     <ResponsiveDialog
       state={state}
@@ -52,17 +58,19 @@ export function AreaEditRequestDrawer({ area, state }: AreaEditRequestDrawerProp
         // it enabled invites a second click and a duplicate request.
         <ReviewQueuedNotice notice={request.notice} onDone={state.close} />
       ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <TextField value={name} onChange={setName} isRequired>
-            <Label>Name</Label>
-            <Input />
-          </TextField>
+        <form onSubmit={handleSubmit}>
+          <fieldset disabled={request.pending} className="flex flex-col gap-4">
+            <TextField value={name} onChange={setName} isRequired>
+              <Label>Name</Label>
+              <Input />
+            </TextField>
 
-          {request.error && <InlineAlert>{request.error}</InlineAlert>}
+            {request.error && <InlineAlert>{request.error}</InlineAlert>}
 
-          <Button type="submit" isDisabled={request.pending || !trimmedName} fullWidth>
-            Submit rename
-          </Button>
+            <Button type="submit" isDisabled={request.pending || !trimmedName} fullWidth>
+              Submit rename
+            </Button>
+          </fieldset>
         </form>
       )}
     </ResponsiveDialog>

@@ -190,7 +190,11 @@ function MemberClimbView({ climbId, viewerId }: { climbId: number; viewerId: str
             climb={data.climb}
             sentClimbIds={data.userSend ? new Set([data.climb.id]) : undefined}
           />
-          <AddToListButton climb={data.climb} viewerId={viewerId} />
+          <AddToListButton
+            key={JSON.stringify([viewerId, data.climb.id])}
+            climb={data.climb}
+            viewerId={viewerId}
+          />
           <ClimbActionsMenu climb={data.climb} send={data.userSend ?? undefined} />
         </div>
       </div>

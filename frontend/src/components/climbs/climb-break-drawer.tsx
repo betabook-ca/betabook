@@ -65,59 +65,62 @@ export function ClimbBreakDrawer({ climb, state }: ClimbBreakDrawerProps) {
       {request.notice ? (
         <ReviewQueuedNotice notice={request.notice} onDone={state.close} />
       ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <p className="text-sm text-muted">
-            Once approved, only ascents dated before the break can be logged on this climb, its
-            description gains a note, and a new climb is created for the post-break line at the same
-            grade. Sends and sessions already dated on or after the break move to the new climb.
-          </p>
+        <form onSubmit={handleSubmit}>
+          <fieldset disabled={request.pending} className="flex flex-col gap-4">
+            <p className="text-sm text-muted">
+              Once approved, only ascents dated before the break can be logged on this climb, its
+              description gains a note, and a new climb is created for the post-break line at the
+              same grade. Sends and sessions already dated on or after the break move to the new
+              climb.
+            </p>
 
-          <DatePickerField
-            label="Date it broke"
-            value={brokenOn}
-            max={today}
-            onChange={setBrokenOn}
-          />
+            <DatePickerField
+              label="Date it broke"
+              value={brokenOn}
+              max={today}
+              onChange={setBrokenOn}
+            />
 
-          <TextField
-            value={reason}
-            onChange={setReason}
-            isRequired
-            maxLength={MAX_BREAK_REASON_LENGTH}
-          >
-            <Label>What happened</Label>
-            <TextArea rows={3} placeholder="The crux flake came off in the spring thaw." />
-          </TextField>
+            <TextField
+              value={reason}
+              onChange={setReason}
+              isRequired
+              maxLength={MAX_BREAK_REASON_LENGTH}
+            >
+              <Label>What happened</Label>
+              <TextArea rows={3} placeholder="The crux flake came off in the spring thaw." />
+            </TextField>
 
-          {preview && (
-            <div className="flex flex-col gap-2 text-sm">
-              <p className="text-muted">
-                New climb: <span className="text-foreground">{preview.successorName}</span>
-              </p>
-              <p className="text-muted">
-                Added to this climb&rsquo;s description:{" "}
-                <span className="text-foreground">
-                  {preview.appendedDescription.slice(
-                    climb.description ? climb.description.length + 2 : 0,
-                  )}
-                </span>
-              </p>
-              <p className="text-muted">
-                New climb&rsquo;s description:{" "}
-                <span className="text-foreground">{preview.successorDescription}</span>
-              </p>
-            </div>
-          )}
+            {preview && (
+              <div className="flex flex-col gap-2 text-sm">
+                <p className="text-muted">
+                  New climb: <span className="text-foreground">{preview.successorName}</span>
+                </p>
+                <p className="text-muted">
+                  Added to this climb&rsquo;s description:{" "}
+                  <span className="text-foreground">
+                    {preview.appendedDescription.slice(
+                      climb.description ? climb.description.length + 2 : 0,
+                    )}
+                  </span>
+                </p>
+                <p className="text-muted">
+                  New climb&rsquo;s description:{" "}
+                  <span className="text-foreground">{preview.successorDescription}</span>
+                </p>
+              </div>
+            )}
 
-          {request.error && <InlineAlert>{request.error}</InlineAlert>}
+            {request.error && <InlineAlert>{request.error}</InlineAlert>}
 
-          <Button
-            type="submit"
-            isDisabled={request.pending || !brokenOn || !trimmedReason}
-            fullWidth
-          >
-            Report as broken
-          </Button>
+            <Button
+              type="submit"
+              isDisabled={request.pending || !brokenOn || !trimmedReason}
+              fullWidth
+            >
+              Report as broken
+            </Button>
+          </fieldset>
         </form>
       )}
     </ResponsiveDialog>

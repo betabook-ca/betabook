@@ -59,6 +59,12 @@ export function ClimbEditRequestDrawer({ climb, state }: ClimbEditRequestDrawerP
     request.reset();
   }
 
+  const [wasOpen, setWasOpen] = useState(state.isOpen);
+  if (wasOpen !== state.isOpen) {
+    setWasOpen(state.isOpen);
+    if (state.isOpen) reset();
+  }
+
   return (
     <ResponsiveDialog
       state={state}
@@ -71,38 +77,40 @@ export function ClimbEditRequestDrawer({ climb, state }: ClimbEditRequestDrawerP
         // it enabled invites a second click and a duplicate request.
         <ReviewQueuedNotice notice={request.notice} onDone={state.close} />
       ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <TextField value={name} onChange={setName} isRequired>
-            <Label>Name</Label>
-            <Input />
-          </TextField>
+        <form onSubmit={handleSubmit}>
+          <fieldset disabled={request.pending} className="flex flex-col gap-4">
+            <TextField value={name} onChange={setName} isRequired>
+              <Label>Name</Label>
+              <Input />
+            </TextField>
 
-          <DisciplinePicker
-            value={type}
-            onChange={handleTypeChange}
-            isDisabled={disciplineLocked}
-            description={
-              disciplineLocked
-                ? "Discipline can’t be changed once sends have been logged."
-                : undefined
-            }
-          />
-
-          <div className="flex flex-col gap-2">
-            <Label>Grade</Label>
-            <OptionSelect
-              ariaLabel="Grade"
-              value={gradeOptionValue(type, Number(grade), prefs)}
-              onChange={setGrade}
-              options={gradeOptions(type, prefs)}
+            <DisciplinePicker
+              value={type}
+              onChange={handleTypeChange}
+              isDisabled={disciplineLocked}
+              description={
+                disciplineLocked
+                  ? "Discipline can’t be changed once sends have been logged."
+                  : undefined
+              }
             />
-          </div>
 
-          {request.error && <InlineAlert>{request.error}</InlineAlert>}
+            <div className="flex flex-col gap-2">
+              <Label>Grade</Label>
+              <OptionSelect
+                ariaLabel="Grade"
+                value={gradeOptionValue(type, Number(grade), prefs)}
+                onChange={setGrade}
+                options={gradeOptions(type, prefs)}
+              />
+            </div>
 
-          <Button type="submit" isDisabled={request.pending || !trimmedName} fullWidth>
-            Save changes
-          </Button>
+            {request.error && <InlineAlert>{request.error}</InlineAlert>}
+
+            <Button type="submit" isDisabled={request.pending || !trimmedName} fullWidth>
+              Save changes
+            </Button>
+          </fieldset>
         </form>
       )}
     </ResponsiveDialog>

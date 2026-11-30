@@ -56,12 +56,14 @@ export function ClimbMergeDrawer({ climbId, state }: ClimbMergeDrawerProps) {
             Pick the climb this one duplicates — this climb and its sends fold into it, and this
             page won&apos;t exist separately once that lands.
           </p>
-          <ClimbPicker
-            onPick={handlePick}
-            allowSentClimbs
-            showFilters={!compact}
-            excludedClimbId={climbId}
-          />
+          <fieldset disabled={request.pending}>
+            <ClimbPicker
+              onPick={handlePick}
+              allowSentClimbs
+              showFilters={!compact}
+              excludedClimbId={climbId}
+            />
+          </fieldset>
           {request.error && <InlineAlert>{request.error}</InlineAlert>}
           {request.pending && <p className="text-sm text-muted">Marking as duplicate…</p>}
         </div>

@@ -9,6 +9,7 @@ import { useRowActions } from "@/components/ui/row-actions";
 
 type ActionsMenuProps = {
   ariaLabel: string;
+  isDisabled?: boolean;
   onAction: ComponentProps<typeof Menu.Root>["onAction"];
   children: ReactNode;
   triggerClassName?: string;
@@ -27,6 +28,7 @@ type ActionsMenuProps = {
  * size, and a long press anywhere on the row opens the menu at the finger. */
 export function ActionsMenu({
   ariaLabel,
+  isDisabled = false,
   onAction,
   children,
   triggerClassName,
@@ -39,16 +41,19 @@ export function ActionsMenu({
   const [openedByRow, setOpenedByRow] = useState(false);
   useEffect(
     () =>
-      row?.register(() => {
-        setOpenedByRow(true);
-        setOpen(true);
-      }),
-    [row],
+      !isDisabled
+        ? row?.register(() => {
+            setOpenedByRow(true);
+            setOpen(true);
+          })
+        : undefined,
+    [row, isDisabled],
   );
 
   const trigger = (
     <Button
       isIconOnly
+      isDisabled={isDisabled}
       variant="ghost"
       size="sm"
       aria-label={ariaLabel}
@@ -68,7 +73,7 @@ export function ActionsMenu({
   );
   return (
     <Dropdown
-      isOpen={isOpen}
+      isOpen={isOpen && !isDisabled}
       onOpenChange={(open) => {
         if (open) setOpenedByRow(false);
         setOpen(open);

@@ -68,6 +68,7 @@ export function ClimbForm({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (pending) return;
     setError(null);
     setSubmitAttempted(true);
 

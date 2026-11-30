@@ -36,7 +36,9 @@ export function SortSelect<Field extends string, Sort extends string>({
       <Select
         className="flex-row items-center gap-2"
         selectedKey={field}
-        onSelectionChange={(key) => handleFieldChange(key as Field)}
+        onSelectionChange={(key) => {
+          if (key != null) handleFieldChange(key as Field);
+        }}
       >
         {/* Hidden only inside a narrow filter toolbar, where sort shares the search row. */}
         <Label className="shrink-0 text-xs text-muted @max-2xl/filters:sr-only">Sort by</Label>
