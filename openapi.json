@@ -561,6 +561,20 @@
         ],
         "type": "object"
       },
+      "ClimbListChoices": {
+        "properties": {
+          "lists": {
+            "items": {
+              "$ref": "#/components/schemas/ClimbListChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lists"
+        ],
+        "type": "object"
+      },
       "ClimbRecord": {
         "properties": {
           "areaId": {
@@ -1003,6 +1017,27 @@
         ],
         "type": "string"
       },
+      "DailyTripView": {
+        "properties": {
+          "breadcrumbs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/AreaBreadcrumbItem"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "rows": {
+            "$ref": "#/components/schemas/DayRows"
+          }
+        },
+        "required": [
+          "rows",
+          "breadcrumbs"
+        ],
+        "type": "object"
+      },
       "DayRows": {
         "properties": {
           "entries": {
@@ -1089,6 +1124,18 @@
           "suggestedGrade",
           "gradeFeel",
           "videos"
+        ],
+        "type": "object"
+      },
+      "ExpiredTrip": {
+        "properties": {
+          "expired": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expired"
         ],
         "type": "object"
       },
@@ -1502,6 +1549,20 @@
           "year"
         ],
         "type": "string"
+      },
+      "GoalContributions": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GoalItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
       },
       "GoalGradeMatch": {
         "enum": [
@@ -2947,6 +3008,14 @@
           }
         ]
       },
+      "ListAudience": {
+        "enum": [
+          "private",
+          "friends",
+          "public"
+        ],
+        "type": "string"
+      },
       "ListItem": {
         "properties": {
           "addedAt": {
@@ -3005,6 +3074,30 @@
           "position",
           "addedAt",
           "sent"
+        ],
+        "type": "object"
+      },
+      "ListItems": {
+        "properties": {
+          "areaBreadcrumbs": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/AreaBreadcrumbItem"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "areaBreadcrumbs"
         ],
         "type": "object"
       },
@@ -3275,6 +3368,189 @@
           "view",
           "page",
           "suggestions"
+        ],
+        "type": "object"
+      },
+      "MemberListDetail": {
+        "oneOf": [
+          {
+            "properties": {
+              "header": {
+                "$ref": "#/components/schemas/ProfileHeaderData"
+              },
+              "list": {
+                "$ref": "#/components/schemas/ListSummary"
+              },
+              "mode": {
+                "const": "detail",
+                "type": "string"
+              },
+              "page": {
+                "$ref": "#/components/schemas/ListItems"
+              },
+              "share": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ListShareLink"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "shareOrigin": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "header",
+              "list",
+              "share",
+              "shareOrigin",
+              "page"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "MemberListIndex": {
+        "oneOf": [
+          {
+            "properties": {
+              "audience": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ListAudience"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "header": {
+                "$ref": "#/components/schemas/ProfileHeaderData"
+              },
+              "lists": {
+                "items": {
+                  "$ref": "#/components/schemas/ListSummary"
+                },
+                "type": "array"
+              },
+              "mode": {
+                "const": "index",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "header",
+              "lists",
+              "audience"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "MemberTripPage": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/ProfileHeaderData"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notesHtml": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "share": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TripShareLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trip": {
+            "$ref": "#/components/schemas/MemberTripSummary"
+          },
+          "view": {
+            "$ref": "#/components/schemas/DailyTripView"
+          }
+        },
+        "required": [
+          "header",
+          "trip",
+          "notes",
+          "notesHtml",
+          "share",
+          "view",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "MemberTripPage2": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/ProfileHeaderData"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notesHtml": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "share": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TripShareLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trip": {
+            "$ref": "#/components/schemas/MemberTripSummary"
+          },
+          "view": {
+            "$ref": "#/components/schemas/TripAnalyticsView"
+          }
+        },
+        "required": [
+          "header",
+          "trip",
+          "notes",
+          "notesHtml",
+          "share",
+          "view",
+          "timezone"
         ],
         "type": "object"
       },
@@ -4549,6 +4825,136 @@
         ],
         "type": "object"
       },
+      "SharedAccess": {
+        "oneOf": [
+          {
+            "properties": {
+              "status": {
+                "const": "expired",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "project": {
+                "$ref": "#/components/schemas/SharedProject"
+              },
+              "sessions": {
+                "items": {
+                  "$ref": "#/components/schemas/SharedSession"
+                },
+                "type": "array"
+              },
+              "status": {
+                "const": "visible",
+                "type": "string"
+              }
+            },
+            "required": [
+              "status",
+              "project",
+              "sessions"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SharedListPage": {
+        "oneOf": [
+          {
+            "properties": {
+              "list": {
+                "$ref": "#/components/schemas/SharedListSummary"
+              },
+              "mode": {
+                "const": "shared",
+                "type": "string"
+              },
+              "owner": {
+                "$ref": "#/components/schemas/SharedOwner"
+              },
+              "page": {
+                "$ref": "#/components/schemas/ListItems"
+              },
+              "viewerId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "mode",
+              "viewerId",
+              "owner",
+              "list",
+              "page"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "mode": {
+                "const": "expired",
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "listId": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "mode": {
+                "const": "owner",
+                "type": "string"
+              },
+              "ownerId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mode",
+              "ownerId",
+              "listId"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SharedListSummary": {
+        "properties": {
+          "climbCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "description",
+          "climbCount"
+        ],
+        "type": "object"
+      },
       "SharedOwner": {
         "properties": {
           "id": {
@@ -4783,6 +5189,86 @@
           "entryDate",
           "body",
           "tags"
+        ],
+        "type": "object"
+      },
+      "SharedTripPage": {
+        "properties": {
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notesHtml": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SharedOwner"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trip": {
+            "$ref": "#/components/schemas/TripSummary"
+          },
+          "view": {
+            "$ref": "#/components/schemas/DailyTripView"
+          }
+        },
+        "required": [
+          "owner",
+          "trip",
+          "notes",
+          "notesHtml",
+          "view",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "SharedTripPage2": {
+        "properties": {
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notesHtml": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "$ref": "#/components/schemas/SharedOwner"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trip": {
+            "$ref": "#/components/schemas/TripSummary"
+          },
+          "view": {
+            "$ref": "#/components/schemas/TripAnalyticsView"
+          }
+        },
+        "required": [
+          "owner",
+          "trip",
+          "notes",
+          "notesHtml",
+          "view",
+          "timezone"
         ],
         "type": "object"
       },
@@ -5178,6 +5664,73 @@
           "dismissed"
         ],
         "type": "string"
+      },
+      "TripAnalytics": {
+        "properties": {
+          "sends": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsSend"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sends"
+        ],
+        "type": "object"
+      },
+      "TripAnalyticsView": {
+        "properties": {
+          "analytics": {
+            "$ref": "#/components/schemas/TripAnalytics"
+          }
+        },
+        "required": [
+          "analytics"
+        ],
+        "type": "object"
+      },
+      "TripIndex": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/ProfileHeaderData"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/MemberTripSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "header",
+          "trips",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "TripRedirect": {
+        "properties": {
+          "redirectTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirectTo"
+        ],
+        "type": "object"
       },
       "TripShareLink": {
         "properties": {
@@ -14335,18 +14888,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "lists": {
-                      "items": {
-                        "$ref": "#/components/schemas/ClimbListChoice"
-                      },
-                      "type": "array"
-                    }
-                  },
-                  "required": [
-                    "lists"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/ClimbListChoices"
                 }
               }
             },
@@ -15255,127 +15797,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "list": {
-                          "properties": {
-                            "climbCount": {
-                              "type": "integer"
-                            },
-                            "description": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "title": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "climbCount",
-                            "description",
-                            "title"
-                          ],
-                          "type": "object"
-                        },
-                        "mode": {
-                          "const": "shared"
-                        },
-                        "owner": {
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "image": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "name": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "image",
-                            "name"
-                          ],
-                          "type": "object"
-                        },
-                        "page": {
-                          "properties": {
-                            "areaBreadcrumbs": {
-                              "additionalProperties": {
-                                "items": {
-                                  "$ref": "#/components/schemas/AreaBreadcrumbItem"
-                                },
-                                "type": "array"
-                              },
-                              "type": "object"
-                            },
-                            "items": {
-                              "items": {
-                                "$ref": "#/components/schemas/ListItem"
-                              },
-                              "type": "array"
-                            }
-                          },
-                          "required": [
-                            "areaBreadcrumbs",
-                            "items"
-                          ],
-                          "type": "object"
-                        },
-                        "viewerId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "list",
-                        "mode",
-                        "owner",
-                        "page",
-                        "viewerId"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "mode": {
-                          "const": "expired"
-                        }
-                      },
-                      "required": [
-                        "mode"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "listId": {
-                          "type": "integer"
-                        },
-                        "mode": {
-                          "const": "owner"
-                        },
-                        "ownerId": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "listId",
-                        "mode",
-                        "ownerId"
-                      ],
-                      "type": "object"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/SharedListPage"
                 }
               }
             },
@@ -15411,41 +15833,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "properties": {
-                        "project": {
-                          "$ref": "#/components/schemas/SharedProject"
-                        },
-                        "sessions": {
-                          "items": {
-                            "$ref": "#/components/schemas/SharedSession"
-                          },
-                          "type": "array"
-                        },
-                        "status": {
-                          "const": "visible"
-                        }
-                      },
-                      "required": [
-                        "project",
-                        "sessions",
-                        "status"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "properties": {
-                        "status": {
-                          "const": "expired"
-                        }
-                      },
-                      "required": [
-                        "status"
-                      ],
-                      "type": "object"
-                    }
-                  ]
+                  "$ref": "#/components/schemas/SharedAccess"
                 }
               }
             },
@@ -15483,103 +15871,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "properties": {
-                        "notes": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "notesHtml": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "owner": {
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "image": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "name": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "image",
-                            "name"
-                          ],
-                          "type": "object"
-                        },
-                        "timezone": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "trip": {
-                          "$ref": "#/components/schemas/TripSummary"
-                        },
-                        "view": {
-                          "properties": {
-                            "breadcrumbs": {
-                              "additionalProperties": {
-                                "items": {
-                                  "$ref": "#/components/schemas/AreaBreadcrumbItem"
-                                },
-                                "type": "array"
-                              },
-                              "type": "object"
-                            },
-                            "rows": {
-                              "$ref": "#/components/schemas/DayRows"
-                            }
-                          },
-                          "required": [
-                            "breadcrumbs",
-                            "rows"
-                          ],
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "notes",
-                        "notesHtml",
-                        "owner",
-                        "timezone",
-                        "trip",
-                        "view"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/SharedTripPage"
                     },
                     {
-                      "properties": {
-                        "expired": {
-                          "const": true
-                        }
-                      },
-                      "required": [
-                        "expired"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/ExpiredTrip"
                     },
                     {
-                      "properties": {
-                        "redirectTo": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "redirectTo"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/TripRedirect"
                     }
                   ]
                 }
@@ -15619,110 +15917,13 @@
                 "schema": {
                   "oneOf": [
                     {
-                      "properties": {
-                        "notes": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "notesHtml": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "owner": {
-                          "properties": {
-                            "id": {
-                              "type": "string"
-                            },
-                            "image": {
-                              "type": [
-                                "string",
-                                "null"
-                              ]
-                            },
-                            "name": {
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "image",
-                            "name"
-                          ],
-                          "type": "object"
-                        },
-                        "timezone": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        },
-                        "trip": {
-                          "$ref": "#/components/schemas/TripSummary"
-                        },
-                        "view": {
-                          "properties": {
-                            "analytics": {
-                              "properties": {
-                                "sends": {
-                                  "items": {
-                                    "$ref": "#/components/schemas/AnalyticsSend"
-                                  },
-                                  "type": "array"
-                                },
-                                "sessions": {
-                                  "items": {
-                                    "$ref": "#/components/schemas/AnalyticsSession"
-                                  },
-                                  "type": "array"
-                                }
-                              },
-                              "required": [
-                                "sends"
-                              ],
-                              "type": "object"
-                            }
-                          },
-                          "required": [
-                            "analytics"
-                          ],
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "notes",
-                        "notesHtml",
-                        "owner",
-                        "timezone",
-                        "trip",
-                        "view"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/SharedTripPage2"
                     },
                     {
-                      "properties": {
-                        "expired": {
-                          "const": true
-                        }
-                      },
-                      "required": [
-                        "expired"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/ExpiredTrip"
                     },
                     {
-                      "properties": {
-                        "redirectTo": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "redirectTo"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/TripRedirect"
                     }
                   ]
                 }
@@ -16246,35 +16447,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "audience": {
-                      "enum": [
-                        "private",
-                        "friends",
-                        "public",
-                        null
-                      ]
-                    },
-                    "header": {
-                      "$ref": "#/components/schemas/ProfileHeaderData"
-                    },
-                    "lists": {
-                      "items": {
-                        "$ref": "#/components/schemas/ListSummary"
-                      },
-                      "type": "array"
-                    },
-                    "mode": {
-                      "const": "index"
-                    }
-                  },
-                  "required": [
-                    "audience",
-                    "header",
-                    "lists",
-                    "mode"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/MemberListIndex"
                 }
               }
             },
@@ -16424,63 +16597,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "header": {
-                      "$ref": "#/components/schemas/ProfileHeaderData"
-                    },
-                    "list": {
-                      "$ref": "#/components/schemas/ListSummary"
-                    },
-                    "mode": {
-                      "const": "detail"
-                    },
-                    "page": {
-                      "properties": {
-                        "areaBreadcrumbs": {
-                          "additionalProperties": {
-                            "items": {
-                              "$ref": "#/components/schemas/AreaBreadcrumbItem"
-                            },
-                            "type": "array"
-                          },
-                          "type": "object"
-                        },
-                        "items": {
-                          "items": {
-                            "$ref": "#/components/schemas/ListItem"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "required": [
-                        "areaBreadcrumbs",
-                        "items"
-                      ],
-                      "type": "object"
-                    },
-                    "share": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/ListShareLink"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "shareOrigin": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "header",
-                    "list",
-                    "mode",
-                    "page",
-                    "share",
-                    "shareOrigin"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/MemberListDetail"
                 }
               }
             },
@@ -16732,29 +16849,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "header": {
-                      "$ref": "#/components/schemas/ProfileHeaderData"
-                    },
-                    "timezone": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "trips": {
-                      "items": {
-                        "$ref": "#/components/schemas/MemberTripSummary"
-                      },
-                      "type": "array"
-                    }
-                  },
-                  "required": [
-                    "header",
-                    "timezone",
-                    "trips"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/TripIndex"
                 }
               }
             },
@@ -16797,73 +16892,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "header": {
-                      "$ref": "#/components/schemas/ProfileHeaderData"
-                    },
-                    "notes": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "notesHtml": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "share": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/TripShareLink"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "timezone": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "trip": {
-                      "$ref": "#/components/schemas/MemberTripSummary"
-                    },
-                    "view": {
-                      "properties": {
-                        "breadcrumbs": {
-                          "additionalProperties": {
-                            "items": {
-                              "$ref": "#/components/schemas/AreaBreadcrumbItem"
-                            },
-                            "type": "array"
-                          },
-                          "type": "object"
-                        },
-                        "rows": {
-                          "$ref": "#/components/schemas/DayRows"
-                        }
-                      },
-                      "required": [
-                        "breadcrumbs",
-                        "rows"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "header",
-                    "notes",
-                    "notesHtml",
-                    "share",
-                    "timezone",
-                    "trip",
-                    "view"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/MemberTripPage"
                 }
               }
             },
@@ -16906,80 +16935,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "header": {
-                      "$ref": "#/components/schemas/ProfileHeaderData"
-                    },
-                    "notes": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "notesHtml": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "share": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/TripShareLink"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "timezone": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "trip": {
-                      "$ref": "#/components/schemas/MemberTripSummary"
-                    },
-                    "view": {
-                      "properties": {
-                        "analytics": {
-                          "properties": {
-                            "sends": {
-                              "items": {
-                                "$ref": "#/components/schemas/AnalyticsSend"
-                              },
-                              "type": "array"
-                            },
-                            "sessions": {
-                              "items": {
-                                "$ref": "#/components/schemas/AnalyticsSession"
-                              },
-                              "type": "array"
-                            }
-                          },
-                          "required": [
-                            "sends"
-                          ],
-                          "type": "object"
-                        }
-                      },
-                      "required": [
-                        "analytics"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "header",
-                    "notes",
-                    "notesHtml",
-                    "share",
-                    "timezone",
-                    "trip",
-                    "view"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/MemberTripPage2"
                 }
               }
             },
@@ -17995,18 +17951,7 @@
                       "$ref": "#/components/schemas/GoalHistoryPage"
                     },
                     {
-                      "properties": {
-                        "items": {
-                          "items": {
-                            "$ref": "#/components/schemas/GoalItem"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "required": [
-                        "items"
-                      ],
-                      "type": "object"
+                      "$ref": "#/components/schemas/GoalContributions"
                     }
                   ]
                 }

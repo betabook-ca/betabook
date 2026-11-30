@@ -28,9 +28,11 @@ fn live_periods_follow_snapshots_tags_privacy_and_inclusive_final_date() {
             .await
             .expect("new routine");
         db.execute("INSERT INTO journal_entries(user_id,kind,entry_date,tags,body) VALUES('owner','training','2025-01-05','[\"strength\"]','private note'),('owner','training','2025-01-06','[\"strength\"]',NULL),('owner','training','2025-01-07','[]',NULL)",&[]).await.expect("training entries");
-        let view = overview(&db, "owner", "owner", &clock("2025-01-10"))
-            .await
-            .expect("overview");
+        let view = json!(
+            overview(&db, "owner", "owner", &clock("2025-01-10"))
+                .await
+                .expect("overview")
+        );
         assert_eq!(view["active"]["goals"][0]["progress"], 2);
         assert_eq!(view["completed"]["goals"][0]["completedDate"], "2025-01-06");
         assert!(!view.to_string().contains("private note"));
@@ -39,9 +41,11 @@ fn live_periods_follow_snapshots_tags_privacy_and_inclusive_final_date() {
         save(&db, "owner", Some(id), &input, None, &clock("2025-02-10"))
             .await
             .expect("change target");
-        let visible = history(&db, "owner", "friend", id, 0, None, &clock("2025-02-10"))
-            .await
-            .expect("friend history");
+        let visible = json!(
+            history(&db, "owner", "friend", id, 0, None, &clock("2025-02-10"))
+                .await
+                .expect("friend history")
+        );
         let periods = visible["periods"].as_array().expect("periods");
         assert!(
             periods
@@ -57,23 +61,27 @@ fn live_periods_follow_snapshots_tags_privacy_and_inclusive_final_date() {
             .await
             .expect("private profile");
         assert_eq!(
-            history(&db, "owner", "friend", id, 0, None, &clock("2025-02-10"))
-                .await
-                .expect("hidden history")["periods"],
+            json!(
+                history(&db, "owner", "friend", id, 0, None, &clock("2025-02-10"))
+                    .await
+                    .expect("hidden history")
+            )["periods"],
             json!([])
         );
         assert_eq!(
-            page(
-                &db,
-                "owner",
-                "owner",
-                "active",
-                0,
-                None,
-                &clock("2025-02-21")
-            )
-            .await
-            .expect("ended")["total"],
+            json!(
+                page(
+                    &db,
+                    "owner",
+                    "owner",
+                    "active",
+                    0,
+                    None,
+                    &clock("2025-02-21")
+                )
+                .await
+                .expect("ended")
+            )["total"],
             0
         );
         assert!(
@@ -113,9 +121,11 @@ fn missed_retries_and_active_slot_limit_are_atomic() {
         assert!(
             matches!(save(&db,"owner",None,&training(),Some(id),&day).await,Err(MutationError::Validation(m)) if m.contains("5 active goals"))
         );
-        let active = page(&db, "owner", "owner", "active", 0, None, &day)
-            .await
-            .expect("active");
+        let active = json!(
+            page(&db, "owner", "owner", "active", 0, None, &day)
+                .await
+                .expect("active")
+        );
         assert!(
             active["goals"]
                 .as_array()
@@ -135,9 +145,11 @@ fn missed_retries_and_active_slot_limit_are_atomic() {
         );
         assert!(archive(&db, "owner", id, &day).await.is_err());
         assert!(delete(&db, "friend", retry).await.is_err());
-        let completed = page(&db, "owner", "owner", "completed", 0, Some(2025), &day)
-            .await
-            .expect("history");
+        let completed = json!(
+            page(&db, "owner", "owner", "completed", 0, Some(2025), &day)
+                .await
+                .expect("history")
+        );
         assert_eq!(completed["goals"][0]["id"], id);
         assert_eq!(completed["goals"][0]["archived"], true);
     });
@@ -166,52 +178,62 @@ fn milestone_acceptance_survives_imports_and_contribution_queries_enforce_scope(
             matches!(save(&db,"owner",None,&input,None,&day).await,Err(MutationError::Validation(m)) if m.contains("already sent"))
         );
         assert_eq!(
-            contributions(
-                &db,
-                "owner",
-                "owner",
-                id,
-                "2025-01-01",
-                Some("2025-01-31"),
-                &day
-            )
-            .await
-            .expect("qualified climb"),
+            json!(
+                contributions(
+                    &db,
+                    "owner",
+                    "owner",
+                    id,
+                    "2025-01-01",
+                    Some("2025-01-31"),
+                    &day
+                )
+                .await
+                .expect("qualified climb")
+            ),
             json!([{"id":51,"name":"First","type":"climb"}])
         );
         assert_eq!(
-            contributions(
-                &db,
-                "owner",
-                "owner",
-                id,
-                "2025-01-01",
-                Some("2025-01-15"),
-                &day
-            )
-            .await
-            .expect("invalid bounds"),
+            json!(
+                contributions(
+                    &db,
+                    "owner",
+                    "owner",
+                    id,
+                    "2025-01-01",
+                    Some("2025-01-15"),
+                    &day
+                )
+                .await
+                .expect("invalid bounds")
+            ),
             json!([])
         );
         db.execute("UPDATE user SET is_private=1 WHERE id='owner'", &[])
             .await
             .expect("privacy");
         assert_eq!(
-            contributions(&db, "owner", "stranger", id, "2025-01-01", None, &day)
-                .await
-                .expect("private contributions"),
+            json!(
+                contributions(&db, "owner", "stranger", id, "2025-01-01", None, &day)
+                    .await
+                    .expect("private contributions")
+            ),
             json!([])
         );
         assert_eq!(
-            next_grades(&db, "owner", "stranger")
-                .await
-                .expect("private grade suggestion"),
+            json!(
+                next_grades(&db, "owner", "stranger")
+                    .await
+                    .expect("private grade suggestion")
+            ),
             json!({})
         );
         assert_eq!(
-            next_grades(&db, "owner", "owner")
-                .await
-                .expect("owner suggestion"),
+            json!(
+                next_grades(&db, "owner", "owner")
+                    .await
+                    .expect("owner suggestion")
+            ),
             json!({"boulder":8})
         );
     });

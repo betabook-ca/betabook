@@ -12,7 +12,6 @@ use betabook_db::projects::{self, SharedAccess};
 use betabook_domain::profile_share::parse_share_token;
 use serde::Deserialize;
 use serde_json::Value;
-use serde_json::json;
 
 use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState};
@@ -35,7 +34,7 @@ pub async fn board(
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Climber not found").no_store());
     }
     let data = projects::project_board(state.db(), &session.user.id, query.sent).await?;
-    Ok(no_store_json(StatusCode::OK, json!(data)))
+    Ok(no_store_json(StatusCode::OK, data))
 }
 
 pub(super) async fn resolve_link(state: &AppState, token: &str) -> Result<SharedAccess, ApiError> {
@@ -54,7 +53,7 @@ pub async fn shared(
     if matches!(access, SharedAccess::Hidden) {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "Project not found").no_store());
     }
-    Ok(no_store_json(StatusCode::OK, json!(access)))
+    Ok(no_store_json(StatusCode::OK, access))
 }
 
 pub(super) async fn action(

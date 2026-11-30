@@ -2,6 +2,13 @@ use super::{
     actions::{action_err, action_ok, action_value, allow_rate_limit, map_mutation_result},
     member_pages::profile_header_data,
 };
+use super::{
+    profile_payloads::SharedOwner,
+    progress_payloads::{
+        DailyTripView, ExpiredTrip, MemberTripPage, SharedTripPage, TripAnalyticsView, TripIndex,
+        TripRedirect, TripView,
+    },
+};
 use crate::auth::session::{require_member_session, resolve_optional_member_session};
 use crate::state::no_store_json;
 use crate::state::{ApiError, AppState};
@@ -18,12 +25,12 @@ use betabook_domain::markdown::{HeadingTopLevel, render_safe_markdown};
 use betabook_domain::{
     profile_share::parse_share_token, public_catalog::parse_id, trips::TripInput,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 fn not_found() -> ApiError {
     ApiError::new(StatusCode::NOT_FOUND, "Trip not found").no_store()
 }
-fn ok(payload: Value) -> Response {
+fn ok(payload: impl serde::Serialize) -> Response {
     no_store_json(StatusCode::OK, payload)
 }
 
@@ -39,9 +46,11 @@ pub async fn list(
         .filter(|h| h.access.trips)
         .ok_or_else(not_found)?;
     let trips = trips::member_trips(state.db(), &owner, &session.user.id, None).await?;
-    Ok(ok(
-        json!({"header":header,"trips":trips,"timezone":state.cf_timezone}),
-    ))
+    Ok(ok(TripIndex {
+        header,
+        trips,
+        timezone: state.cf_timezone,
+    }))
 }
 
 async fn views(
@@ -50,11 +59,11 @@ async fn views(
     reader: &TripReader<'_>,
     analytics: bool,
     journal_visible: bool,
-) -> Result<Value, ApiError> {
+) -> Result<TripView, ApiError> {
     if analytics {
-        return Ok(
-            json!({"analytics":trips::analytics(state.db(),owner,reader,journal_visible).await?}),
-        );
+        return Ok(TripView::Analytics(TripAnalyticsView {
+            analytics: trips::analytics(state.db(), owner, reader, journal_visible).await?,
+        }));
     }
     let mut rows = trips::day_rows(state.db(), owner, reader).await?;
     super::journal_photos::sign_entries(state, &mut rows.entries);
@@ -65,7 +74,10 @@ async fn views(
         .chain(rows.entries.iter().filter_map(|j| j.area_id))
         .collect::<Vec<_>>();
     let areas = get_area_breadcrumbs(state.db(), &area_ids, 2).await?;
-    Ok(json!({"rows":rows,"breadcrumbs":areas}))
+    Ok(TripView::Daily(DailyTripView {
+        rows,
+        breadcrumbs: areas,
+    }))
 }
 
 #[worker::send]
@@ -108,11 +120,18 @@ pub async fn detail(
         header.access.journal,
     )
     .await?;
-    Ok(ok(json!({
-        "header": header, "trip": trip, "notes": notes,
-        "notesHtml": notes.as_deref().map(|s| render_safe_markdown(s, HeadingTopLevel::H3)),
-        "share": share, "view": view, "timezone": state.cf_timezone
-    })))
+    let notes_html = notes
+        .as_deref()
+        .map(|s| render_safe_markdown(s, HeadingTopLevel::H3));
+    Ok(ok(MemberTripPage {
+        header,
+        trip,
+        notes,
+        notes_html,
+        share,
+        view,
+        timezone: state.cf_timezone,
+    }))
 }
 
 #[worker::send]
@@ -132,9 +151,12 @@ pub async fn shared(
     let analytics = uri.path().ends_with("/analytics");
     if session.is_some_and(|s| s.user.id == *owner) {
         let owner = super::encode_segment(owner);
-        return Ok(ok(
-            json!({"redirectTo":format!("/users/{owner}/trips/{id}{}",if analytics{"/analytics"}else{""})}),
-        ));
+        return Ok(ok(TripRedirect {
+            redirect_to: format!(
+                "/users/{owner}/trips/{id}{}",
+                if analytics { "/analytics" } else { "" }
+            ),
+        }));
     }
     let ShareAccess::Visible {
         owner,
@@ -145,15 +167,24 @@ pub async fn shared(
         ..
     } = access
     else {
-        return Ok(ok(json!({"expired":true})));
+        return Ok(ok(ExpiredTrip { expired: true }));
     };
     let view = views(&state, &owner, &TripReader::Link { token }, analytics, true).await?;
-    Ok(ok(json!({
-        "owner": {"id":owner, "name":name, "image":image},
-        "trip": trip, "notes": notes,
-        "notesHtml": notes.as_deref().map(|s| render_safe_markdown(s, HeadingTopLevel::H3)),
-        "view": view, "timezone": state.cf_timezone
-    })))
+    let notes_html = notes
+        .as_deref()
+        .map(|s| render_safe_markdown(s, HeadingTopLevel::H3));
+    Ok(ok(SharedTripPage {
+        owner: SharedOwner {
+            id: owner,
+            name,
+            image,
+        },
+        trip,
+        notes,
+        notes_html,
+        view,
+        timezone: state.cf_timezone,
+    }))
 }
 
 pub(super) async fn action(
@@ -166,7 +197,10 @@ pub(super) async fn action(
     if name != "unshareTrip" && !allow_rate_limit(state, "JOURNAL_RATE_LIMITER", owner).await {
         return Ok(action_err("Too many changes — try again in a minute"));
     }
-    let id = args.first().and_then(Value::as_i64).filter(|id| *id > 0);
+    let id = args
+        .first()
+        .and_then(Value::as_i64)
+        .and_then(betabook_domain::public_catalog::positive_id);
     if name == "saveTrip" {
         if id.is_none() && !args.first().is_some_and(Value::is_null) {
             return Ok(action_err("Trip not found"));
@@ -315,7 +349,7 @@ pub async fn member_html(
 
 async fn album_response(row: Option<betabook_db::DbRow>) -> Result<Response, ApiError> {
     let link = row.ok_or_else(not_found)?.get_opt_string("album_url")?;
-    Ok(ok(json!(super::trip_album::load(link.as_deref()).await)))
+    Ok(ok(super::trip_album::load(link.as_deref()).await))
 }
 
 #[worker::send]

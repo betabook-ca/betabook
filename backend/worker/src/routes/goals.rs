@@ -11,7 +11,7 @@ use betabook_domain::{
     public_catalog::{MAX_PAGINATION_OFFSET, parse_id, parse_offset},
     sends::is_real_iso_date,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::actions::{
     JOURNAL_RATE_LIMIT_MESSAGE, action_err, action_ok, action_value, allow_rate_limit,
@@ -23,13 +23,6 @@ use crate::{
     auth::session::require_member_session,
     state::{ApiError, AppState},
 };
-
-// The client stores IDs as JavaScript numbers.
-const MAX_SAFE_ID: i64 = (1 << 53) - 1;
-
-fn goal_id(raw: &str) -> Option<i64> {
-    parse_id(raw).filter(|id| *id <= MAX_SAFE_ID)
-}
 
 fn bad_request(message: &str) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, message).no_store()
@@ -54,7 +47,14 @@ pub async fn overview(
     goal_refresh::schedule(&state, &owner);
     Ok(no_store_json(
         StatusCode::OK,
-        json!({"initialActive":summary["active"],"initialCompleted":summary["completed"],"nextGrades":grades,"availableTags":tags,"timezone":timezone,"today":today(timezone)?}),
+        goals::GoalOverview {
+            initial_active: summary.active,
+            initial_completed: summary.completed,
+            next_grades: grades,
+            available_tags: tags,
+            timezone: timezone.to_owned(),
+            today: today(timezone)?,
+        },
     ))
 }
 
@@ -91,28 +91,33 @@ pub async fn read(
     let now = state.now_ms();
     let today = |zone: &str| goal_refresh::today(zone, now);
     let response = if let Some(id) = param("historyId") {
-        let id = goal_id(id).ok_or_else(|| bad_request("Invalid goal"))?;
+        let id = parse_id(id).ok_or_else(|| bad_request("Invalid goal"))?;
         if let Some(offset) = offset {
             let mut history =
                 goals::history(db, &owner, viewer, id, offset, anchor, &today).await?;
-            if history["nextOffset"]
-                .as_u64()
-                .is_some_and(|n| n > MAX_PAGINATION_OFFSET as u64)
+            if history
+                .next_offset
+                .is_some_and(|n| n > MAX_PAGINATION_OFFSET)
             {
-                history["hasMore"] = Value::Bool(false);
+                history.has_more = false;
             }
-            history
+            no_store_json(StatusCode::OK, history)
         } else {
-            json!({"periods":[],"hasMore":false})
+            no_store_json(StatusCode::OK, goals::GoalHistoryPage::default())
         }
     } else if let Some(raw_id) = param("goalId") {
-        let id = goal_id(raw_id).ok_or_else(|| bad_request("Invalid goal period"))?;
+        let id = parse_id(raw_id).ok_or_else(|| bad_request("Invalid goal period"))?;
         let start = param("periodStart").unwrap_or("");
         let end = param("periodEnd");
         if !is_real_iso_date(start) || end.is_some_and(|e| !is_real_iso_date(e) || e < start) {
             return Err(bad_request("Invalid goal period"));
         }
-        json!({"items":goals::contributions(db,&owner,viewer,id,start,end,&today).await?})
+        no_store_json(
+            StatusCode::OK,
+            super::progress_payloads::GoalContributions {
+                items: goals::contributions(db, &owner, viewer, id, start, end, &today).await?,
+            },
+        )
     } else {
         let view = param("view").unwrap_or("active");
         if !matches!(view, "active" | "completed") {
@@ -121,17 +126,17 @@ pub async fn read(
         if let Some(offset) = offset {
             let mut page = goals::page(db, &owner, viewer, view, offset, year, &today).await?;
             if offset + PAGE_SIZE > MAX_PAGINATION_OFFSET {
-                page["hasMore"] = Value::Bool(false);
+                page.has_more = false;
             }
             if viewer == &owner {
                 goal_refresh::schedule(&state, &owner);
             }
-            page
+            no_store_json(StatusCode::OK, page)
         } else {
-            json!({"goals":[],"hasMore":false})
+            no_store_json(StatusCode::OK, goals::GoalPage::default())
         }
     };
-    Ok(no_store_json(StatusCode::OK, response))
+    Ok(response)
 }
 
 pub(super) async fn action(

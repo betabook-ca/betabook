@@ -408,7 +408,10 @@ pub async fn climb_lists_api(
         ));
     };
     let lists = get_climb_list_choices(state.db(), &session.user.id, climb_id).await?;
-    Ok(no_store_json(StatusCode::OK, json!({ "lists": lists })))
+    Ok(no_store_json(
+        StatusCode::OK,
+        super::progress_payloads::ClimbListChoices { lists },
+    ))
 }
 
 #[worker::send]

@@ -19,7 +19,7 @@ pub(crate) enum GoalCadence {
     Year,
 }
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum GoalTimeframe {
     Week,
@@ -28,7 +28,7 @@ enum GoalTimeframe {
     Custom,
 }
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
 enum GoalGradeMatch {
     Exact,
@@ -36,7 +36,7 @@ enum GoalGradeMatch {
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize)]
 #[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct GoalRecord {

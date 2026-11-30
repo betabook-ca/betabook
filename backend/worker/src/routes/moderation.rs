@@ -52,7 +52,7 @@ pub async fn queue(
     let parse = |k| {
         super::member_pages::first_param(&pairs, k)
             .and_then(|v| v.parse::<i64>().ok())
-            .filter(|n| (0..=9007199254740991).contains(n))
+            .filter(|n| (0..=betabook_domain::public_catalog::MAX_SAFE_ID).contains(n))
     };
     let cursor = parse("after").filter(|n| *n > 0).zip(parse("at"));
     let data = moderation::review_queue(state.db(), &session.user.id, cursor).await;

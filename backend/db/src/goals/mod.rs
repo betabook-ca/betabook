@@ -72,3 +72,6 @@ mod record;
 pub use record::GoalRecord;
 
 pub(crate) use record::{GoalCadence, GoalKind};
+
+mod payloads;
+pub use payloads::*;

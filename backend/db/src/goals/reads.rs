@@ -1,8 +1,15 @@
+use super::{ContributionKind, GoalHistoryPage, GoalItem, GoalPage};
 use super::{GoalKind, GoalRecord, civil_dates, matches, periods_sql, visibility};
 use crate::{DbError, DbExecutor};
 use crate::{goal_achievements, goal_history};
 use betabook_domain::goals::{goal_window, next_date};
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+#[derive(serde::Serialize)]
+pub struct GoalPages {
+    pub active: GoalPage,
+    pub completed: GoalPage,
+}
 
 #[derive(Default)]
 struct Scope<'a> {
@@ -45,15 +52,20 @@ pub async fn overview(
     owner: &str,
     viewer: &str,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Value, DbError> {
+) -> Result<GoalPages, DbError> {
     let periods = periods(db, owner, viewer, Scope::default(), today).await?;
     let active = goal_history::summarize(&periods, "active", 0, None, today)?;
     let mut completed = goal_history::summarize(&periods, "completed", 0, None, today)?;
     if owner == viewer {
-        completed["celebrations"] =
-            json!(goal_achievements::unseen(db, owner, &periods, today).await?);
+        completed.celebrations = Some(
+            goal_achievements::unseen(db, owner, &periods, today)
+                .await?
+                .into_iter()
+                .cloned()
+                .collect(),
+        );
     }
-    Ok(json!({"active":active,"completed":completed}))
+    Ok(GoalPages { active, completed })
 }
 
 pub async fn page(
@@ -64,7 +76,7 @@ pub async fn page(
     offset: usize,
     year: Option<i64>,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Value, DbError> {
+) -> Result<GoalPage, DbError> {
     let periods = periods(
         db,
         owner,
@@ -78,7 +90,13 @@ pub async fn page(
     .await?;
     let mut page = goal_history::summarize(&periods, view, offset, year, today)?;
     if view == "completed" && viewer == owner {
-        page["celebrations"] = json!(goal_achievements::unseen(db, owner, &periods, today).await?);
+        page.celebrations = Some(
+            goal_achievements::unseen(db, owner, &periods, today)
+                .await?
+                .into_iter()
+                .cloned()
+                .collect(),
+        );
     }
     Ok(page)
 }
@@ -91,7 +109,7 @@ pub async fn history(
     offset: usize,
     anchor: Option<&str>,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Value, DbError> {
+) -> Result<GoalHistoryPage, DbError> {
     let visible = visibility();
     let rows=db.query_all(&format!("SELECT g.repeat,g.start_date AS start,min(g.end_date,coalesce(g.recurring_end_date,g.end_date)) AS end,g.timezone,g.recurring_end_date AS stop,0 AS priority
         FROM goals g WHERE g.user_id=?1 AND g.id=?3 AND {visible}
@@ -149,9 +167,12 @@ pub async fn history(
     } else {
         Vec::new()
     };
-    Ok(
-        json!({"periods":rows,"hasMore":w.has_more,"nextOffset":w.next_offset,"anchorMonth":w.anchor_month}),
-    )
+    Ok(GoalHistoryPage {
+        periods: rows,
+        has_more: w.has_more,
+        next_offset: Some(w.next_offset),
+        anchor_month: Some(w.anchor_month),
+    })
 }
 
 pub async fn contributions(
@@ -162,9 +183,9 @@ pub async fn contributions(
     start: &str,
     end: Option<&str>,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Value, DbError> {
+) -> Result<Vec<GoalItem>, DbError> {
     let Some(until) = next_date(start) else {
-        return Ok(json!([]));
+        return Ok(Vec::new());
     };
     let rows = periods(
         db,
@@ -183,19 +204,19 @@ pub async fn contributions(
         .iter()
         .filter(|g| g.period_start == start && end.is_none_or(|end| g.period_end == end));
     let Some(g) = candidates.next() else {
-        return Ok(json!([]));
+        return Ok(Vec::new());
     };
     if candidates.next().is_some()
         || g.kind == GoalKind::Training
         || g.kind == GoalKind::Days
         || start > today(&g.timezone)?.as_str()
     {
-        return Ok(json!([]));
+        return Ok(Vec::new());
     }
     let (key, name, item) = if g.kind == GoalKind::NewAreas {
-        ("c.area_id", "a.name", "area")
+        ("c.area_id", "a.name", ContributionKind::Area)
     } else {
-        ("c.id", "c.name", "climb")
+        ("c.id", "c.name", ContributionKind::Climb)
     };
     let visible = visibility();
     let predicate = matches("g.start_date", "g.end_date");
@@ -218,20 +239,26 @@ pub async fn contributions(
         .await?;
     let items = rows
         .iter()
-        .map(|r| Ok(json!({"id":r.get_i64("id")?, "name":r.get_string("name")?, "type":item})))
+        .map(|r| {
+            Ok(GoalItem {
+                id: r.get_i64("id")?,
+                name: r.get_string("name")?,
+                kind: item,
+            })
+        })
         .collect::<Result<Vec<_>, DbError>>()?;
-    Ok(json!(items))
+    Ok(items)
 }
 
 pub async fn next_grades(
     db: &impl DbExecutor,
     owner: &str,
     viewer: &str,
-) -> Result<Value, DbError> {
+) -> Result<BTreeMap<String, i64>, DbError> {
     let rows=db.query_all("SELECT c.type AS discipline,max(c.grade)+1 AS grade FROM sends s JOIN climbs c ON c.id=s.climb_id WHERE s.user_id=?1 AND ?1=?2 GROUP BY c.type",&[owner.into(),viewer.into()]).await?;
-    let mut result = json!({});
+    let mut result = BTreeMap::new();
     for row in rows {
-        result[row.get_string("discipline")?] = json!(row.get_i64("grade")?);
+        result.insert(row.get_string("discipline")?, row.get_i64("grade")?);
     }
     Ok(result)
 }

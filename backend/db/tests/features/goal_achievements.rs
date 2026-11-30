@@ -54,7 +54,7 @@ fn reconciles_atomically_and_retains_dismissals_across_corrections() -> Result<(
         );
 
         let overview = || betabook_db::goals::overview(&db, "owner", "owner", &today);
-        let notices = overview().await?["completed"]["celebrations"].clone();
+        let notices = json!(overview().await?)["completed"]["celebrations"].clone();
         let pending = notices.as_array().expect("celebrations");
         assert_eq!(pending.len(), 1);
         assert_eq!(pending[0]["id"], 2);
@@ -64,7 +64,10 @@ fn reconciles_atomically_and_retains_dismissals_across_corrections() -> Result<(
         ))
         .expect("valid");
         acknowledge(&db, "other", &keys, NOW).await?;
-        assert_eq!(overview().await?["completed"]["celebrations"], notices);
+        assert_eq!(
+            json!(overview().await?)["completed"]["celebrations"],
+            notices
+        );
         acknowledge(&db, "owner", &keys, NOW).await?;
         db.execute("DELETE FROM journal_entries WHERE user_id='owner'", &[])
             .await?;
@@ -76,7 +79,10 @@ fn reconciles_atomically_and_retains_dismissals_across_corrections() -> Result<(
         );
         db.execute(LOG, &[]).await?;
         refresh(&db, "owner", NOW, &today).await?;
-        assert_eq!(overview().await?["completed"]["celebrations"], json!([]));
+        assert_eq!(
+            json!(overview().await?)["completed"]["celebrations"],
+            json!([])
+        );
         Ok(())
     })
 }
