@@ -26,12 +26,11 @@ mise run dev
 
 Open http://localhost:3000 and sign in with **`dev@example.com` / `password`**.
 
-`pnpm setup` copies `.dev.vars.example` if `.dev.vars` is missing, migrates a new local database,
+`pnpm setup` copies `.dev.vars.example` if `.dev.vars` is missing, applies pending local migrations,
 and runs the seed script. It preserves an existing environment file and existing climbs, but resets
 the default development account's name and password on every run.
 
-**For an existing checkout, apply new migrations explicitly** — setup skips migration when a local
-database already exists:
+**To apply pending migrations without running the seed:**
 
 ```bash
 pnpm db:migrate:local

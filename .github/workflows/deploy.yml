@@ -93,6 +93,15 @@ jobs:
       - name: Dead code check
         run: pnpm deadcode
 
+      - name: Check production-only dead code
+        run: |
+          issues="$RUNNER_TEMP/knip-production.json"
+          pnpm --silent deadcode:prod --reporter json --output-file "$issues" --max-issues 99999
+          jq -r '.issues[] | .file as $file | del(.file) | to_entries[] | .key as $kind | .value[] | [$file, $kind, .name] | @tsv' "$issues" | LC_ALL=C sort -u > "$RUNNER_TEMP/knip-production.tsv"
+          LC_ALL=C comm -13 .github/knip-production-baseline.tsv "$RUNNER_TEMP/knip-production.tsv" > "$RUNNER_TEMP/knip-new.tsv"
+          cat "$RUNNER_TEMP/knip-new.tsv"
+          test ! -s "$RUNNER_TEMP/knip-new.tsv"
+
       - name: Type check
         run: pnpm typecheck
 
@@ -124,13 +133,10 @@ jobs:
       matrix:
         include:
           - { suite: app, shard: 1, shards: 1 }
-          - { suite: gallery, shard: 1, shards: 3 }
-          - { suite: gallery, shard: 2, shards: 3 }
-          - { suite: gallery, shard: 3, shards: 3 }
-    env:
+    env: &ui-env
       BETABOOK_PREBUILT: "1"
       BETABOOK_UI_SUITE: ${{ matrix.suite }}
-    steps:
+    steps: &ui-steps
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-app
       - name: Restore tested application
@@ -173,9 +179,25 @@ jobs:
             test-results/
           retention-days: 14
 
+  gallery-tests:
+    name: UI (${{ matrix.suite }} ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: gallery, shard: 1, shards: 3 }
+          - { suite: gallery, shard: 2, shards: 3 }
+          - { suite: gallery, shard: 3, shards: 3 }
+    env: *ui-env
+    steps: *ui-steps
+
   ui:
     name: UI reference
-    needs: [changes, ui-tests]
+    needs: [changes, ui-tests, gallery-tests]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 1
@@ -184,7 +206,8 @@ jobs:
         env:
           APP_CHANGED: ${{ needs.changes.outputs.app }}
           UI_RESULT: ${{ needs.ui-tests.result }}
-        run: test "$APP_CHANGED" = false || test "$UI_RESULT" = success
+          GALLERY_RESULT: ${{ needs.gallery-tests.result }}
+        run: test "$APP_CHANGED" = false || { test "$UI_RESULT" = success && test "$GALLERY_RESULT" = success; }
 
   rust:
     name: Rust Test & Build
@@ -230,11 +253,14 @@ jobs:
   # dependency must explicitly fail it, including when a build was skipped.
   quality:
     name: Test & Build
-    needs: [changes, test, rust, advisories]
+    needs: [changes, test, rust, advisories, infra]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 1
     steps:
       - env:
+          INFRA: ${{ needs.changes.outputs.infra }}
+          INFRA_RESULT: ${{ needs.infra.result }}
           DETECTION: ${{ needs.changes.result }}
           APP: ${{ needs.changes.outputs.app }}
           APP_RESULT: ${{ needs.test.result }}
@@ -243,6 +269,7 @@ jobs:
         run: |
           test "$DETECTION" = success
           test "$ADVISORIES" = success
+          test "$INFRA" = false || test "$INFRA_RESULT" = success
           if [ "$APP" != false ]; then
             test "$APP_RESULT" = success
             test "$RUST_RESULT" = success

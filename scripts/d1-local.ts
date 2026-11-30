@@ -6,11 +6,14 @@ import path from "node:path";
 const D1_DIR = path.join(".wrangler", "state", "v3", "d1", "miniflare-D1DatabaseObject");
 
 /** The data file, as opposed to miniflare's own `metadata.sqlite`. */
-export function findLocalDb(): string | undefined {
+function findLocalDb(): string | undefined {
   if (!existsSync(D1_DIR)) return undefined;
-  return readdirSync(D1_DIR).find(
+  const files = readdirSync(D1_DIR).filter(
     (name) => name.endsWith(".sqlite") && !name.startsWith("metadata"),
   );
+  if (files.length > 1)
+    throw new Error(`Multiple local databases under ${D1_DIR}: ${files.join(", ")}`);
+  return files[0];
 }
 
 /** The local database, relative to the repo root pnpm runs scripts from; throws how to make one if missing. */

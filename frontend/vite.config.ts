@@ -81,7 +81,7 @@ export default defineConfig({
     postcss: frontendDir,
   },
   define: {
-    "import.meta.env.VITE_BUILD_YEAR": JSON.stringify(String(new Date().getFullYear())),
+    "import.meta.env.VITE_BUILD_YEAR": JSON.stringify(String(new Date().getUTCFullYear())),
   },
   resolve: {
     alias: frontendAliases,

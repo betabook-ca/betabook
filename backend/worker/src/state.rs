@@ -147,6 +147,15 @@ impl AppState {
     }
 }
 
+pub(crate) fn no_store_json(status: StatusCode, body: impl Serialize) -> Response {
+    (
+        status,
+        [(http::header::CACHE_CONTROL, "private, no-store")],
+        Json(body),
+    )
+        .into_response()
+}
+
 pub fn now_iso_from_ms(ms: i64) -> String {
     let nanos = i128::from(ms) * 1_000_000;
     OffsetDateTime::from_unix_timestamp_nanos(nanos)
@@ -250,6 +259,28 @@ impl IntoResponse for ApiError {
             );
         }
         resp
+    }
+}
+
+pub(crate) async fn delete_r2_prefix(
+    bucket: &worker::Bucket,
+    prefix: &str,
+) -> Result<(), ApiError> {
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut list = bucket.list().prefix(prefix);
+        if let Some(c) = cursor.take() {
+            list = list.cursor(c);
+        }
+        let page = list.execute().await?;
+        let keys: Vec<String> = page.objects().into_iter().map(|obj| obj.key()).collect();
+        if !keys.is_empty() {
+            bucket.delete_multiple(keys).await?;
+        }
+        if !page.truncated() {
+            return Ok(());
+        }
+        cursor = page.cursor();
     }
 }
 

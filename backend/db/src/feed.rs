@@ -1,6 +1,7 @@
+use betabook_domain::goals::format_goal_title;
 use betabook_domain::grades::{ClimbType, GradePreferences};
 use betabook_domain::public_catalog::AreaBreadcrumbItem;
-use betabook_domain::sends::{format_goal_title, parse_video_list_json};
+use betabook_domain::sends::parse_video_list_json;
 use serde::{Deserialize, Serialize};
 
 use crate::content_access::{accepted_friend_ids_sql, companions_json_sql};

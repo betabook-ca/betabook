@@ -63,7 +63,7 @@ fn ancestor_path_sql(area_id_expr: &str) -> String {
     )
 }
 
-fn in_area_subtree_sql(column: &str) -> String {
+pub(crate) fn in_area_subtree_sql(column: &str) -> String {
     format!(
         "{column} IN (
     WITH RECURSIVE subtree(id) AS (
@@ -74,7 +74,7 @@ fn in_area_subtree_sql(column: &str) -> String {
     )
 }
 
-fn area_name_condition(area_name: Option<&str>, params: &mut Vec<DbParam>) -> Option<String> {
+pub fn area_name_condition(area_name: Option<&str>, params: &mut Vec<DbParam>) -> Option<String> {
     let raw = area_name.filter(|s| !s.is_empty())?;
     let query = to_fts_prefix_query(raw);
     if query.is_empty() {

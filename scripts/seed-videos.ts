@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { friendshipPair, syntheticUsers, shiftDate } from "./seed-utils.ts";
+
 // Public clips from climbing film, brand and federation channels. Each link is
 // in the form `sendVideoUrl` (lib/send-video.ts) stores. The app does not play
 // a stored link in any other form.
@@ -98,21 +100,12 @@ const POPULAR_CLIMB_NOTES = [
 /** The popular climb's sends end here, before any seeded trip starts. */
 const POPULAR_CLIMB_LAST_DATE = "2026-08-31";
 
-function shiftDate(value: string, days: number): string {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
-
 /** Links sample videos to seeded sends, adds the sends described above, and
  * returns how many sends it gave videos. The caller owns the transaction. Runs
  * after the social and trip seeds, which create the sends and friendships used
  * here. */
 export function seedSendVideos(db: DatabaseSync, viewerId: string): number {
-  const climbers = db
-    .prepare(
-      "SELECT id, email FROM user WHERE email GLOB 'climber[0-9]*@example.com' AND id <> ? ORDER BY CAST(substr(email, 8) AS INTEGER)",
-    )
-    .all(viewerId) as { id: string; email: string }[];
+  const climbers = syntheticUsers(db, viewerId);
   // Small seeds may lack a climber. Each fixture that needs one is skipped.
   const climber = (number: number) =>
     climbers.find((row) => row.email === `climber${number}@example.com`);
@@ -218,7 +211,7 @@ export function seedSendVideos(db: DatabaseSync, viewerId: string): number {
   for (const day of SHARED_DAYS) {
     const friend = climber(day.friend);
     if (!lead || !friend) continue;
-    const [a, b] = lead.id < friend.id ? [lead.id, friend.id] : [friend.id, lead.id];
+    const [a, b] = friendshipPair(lead.id, friend.id);
     // A companion tag needs an accepted friendship.
     if (!accepted.get(a, b)) continue;
     const tags = JSON.stringify(["video-demo", day.scenario]);

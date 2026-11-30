@@ -3561,6 +3561,70 @@
         ],
         "type": "object"
       },
+      "ProfileAnalyticsPage": {
+        "properties": {
+          "header": {
+            "$ref": "#/components/schemas/ProfileHeaderData"
+          },
+          "highlightSessions": {
+            "items": {
+              "$ref": "#/components/schemas/HighlightSession"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "layout": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredAnalyticsLayout"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nowMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "overview": {
+            "$ref": "#/components/schemas/ClimberOverview"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyticsSend"
+            },
+            "type": "array"
+          },
+          "showAnnouncement": {
+            "type": "boolean"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "viewerCreatedAt": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "header",
+          "rows",
+          "highlightSessions",
+          "overview",
+          "tags",
+          "layout",
+          "showAnnouncement",
+          "viewerCreatedAt",
+          "nowMs"
+        ],
+        "type": "object"
+      },
       "ProfileHeaderData": {
         "properties": {
           "access": {
@@ -15998,66 +16062,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {
-                    "header": {
-                      "$ref": "#/components/schemas/ProfileHeaderData"
-                    },
-                    "highlightSessions": {
-                      "items": {
-                        "$ref": "#/components/schemas/HighlightSession"
-                      },
-                      "type": [
-                        "array",
-                        "null"
-                      ]
-                    },
-                    "layout": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/StoredAnalyticsLayout"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "nowMs": {
-                      "type": "integer"
-                    },
-                    "overview": {
-                      "$ref": "#/components/schemas/ClimberOverview"
-                    },
-                    "rows": {
-                      "items": {
-                        "$ref": "#/components/schemas/AnalyticsSend"
-                      },
-                      "type": "array"
-                    },
-                    "showAnnouncement": {
-                      "type": "boolean"
-                    },
-                    "tags": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "viewerCreatedAt": {
-                      "type": "integer"
-                    }
-                  },
-                  "required": [
-                    "header",
-                    "highlightSessions",
-                    "layout",
-                    "nowMs",
-                    "overview",
-                    "rows",
-                    "showAnnouncement",
-                    "tags",
-                    "viewerCreatedAt"
-                  ],
-                  "type": "object"
+                  "$ref": "#/components/schemas/ProfileAnalyticsPage"
                 }
               }
             },

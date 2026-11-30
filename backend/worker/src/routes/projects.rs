@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
@@ -8,7 +9,6 @@ use betabook_domain::profile_share::parse_share_token;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::member_pages::no_store_json;
 use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState};
 

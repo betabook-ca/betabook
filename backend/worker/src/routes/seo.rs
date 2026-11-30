@@ -653,7 +653,7 @@ pub async fn shared_project_page(
     };
     let data =
         json!({"route":"shared-project", "path":format!("/projects/{token}"), "data":access});
-    render_progress_shell(
+    member_shell_with_bootstrap(
         &state,
         &meta,
         status,
@@ -691,36 +691,28 @@ pub async fn owner_progress_page(
         }
         Some(_) => (StatusCode::NOT_FOUND, "Not found".to_owned()),
     };
-    render_progress_shell(
+    member_shell(
         &state,
-        &PageMetadata::noindex(title, SITE_DESCRIPTION),
         status,
+        &PageMetadata::noindex(title, SITE_DESCRIPTION),
         if uri.path().ends_with("/goals") {
             "routes/goals-route.tsx"
         } else {
             "routes/projects-route.tsx"
         },
-        None,
     )
     .await
 }
 
-async fn render_progress_shell(
+async fn member_shell_with_bootstrap(
     state: &AppState,
     meta: &PageMetadata,
     status: StatusCode,
     chunk: &str,
     bootstrap: Option<&Value>,
 ) -> Result<Response, ApiError> {
-    let manifest = load_spa_manifest(state).await?;
-    let preload = render_modulepreload_tags(&manifest, chunk);
-    let html = inject_seo_into_html(
-        &load_index_html(state).await?,
-        meta,
-        &[],
-        &preload,
-        bootstrap,
-    );
+    let (template, preloads) = page_template(state, chunk).await?;
+    let html = inject_seo_into_html(&template, meta, &[], &preloads, bootstrap);
     let mut response = html_response(status, html);
     response.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -764,7 +756,7 @@ pub async fn shared_list_html(
     } else {
         PageMetadata::noindex("Shared list", SITE_DESCRIPTION)
     };
-    render_list_shell(&state, StatusCode::OK, &meta).await
+    member_shell(&state, StatusCode::OK, &meta, "routes/lists-route.tsx").await
 }
 
 #[worker::send]
@@ -804,28 +796,13 @@ pub async fn member_list_html(
         Some(title) => (StatusCode::OK, title),
         None => (StatusCode::NOT_FOUND, "Not found".to_owned()),
     };
-    render_list_shell(
+    member_shell(
         &state,
         status,
         &PageMetadata::noindex(title, SITE_DESCRIPTION),
+        "routes/lists-route.tsx",
     )
     .await
-}
-
-async fn render_list_shell(
-    state: &AppState,
-    status: StatusCode,
-    meta: &PageMetadata,
-) -> Result<Response, ApiError> {
-    let manifest = load_spa_manifest(state).await?;
-    let preload = render_modulepreload_tags(&manifest, "routes/lists-route.tsx");
-    let html = inject_seo_into_html(&load_index_html(state).await?, meta, &[], &preload, None);
-    let mut response = html_response(status, html);
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        http::HeaderValue::from_static("private, no-store"),
-    );
-    Ok(response)
 }
 
 // Home searchParams were serialized from a record: array-index keys first,
@@ -1065,13 +1042,5 @@ pub(super) async fn member_shell(
     meta: &PageMetadata,
     entry: &str,
 ) -> Result<Response, ApiError> {
-    let manifest = load_spa_manifest(state).await?;
-    let preload = render_modulepreload_tags(&manifest, entry);
-    let html = inject_seo_into_html(&load_index_html(state).await?, meta, &[], &preload, None);
-    let mut response = html_response(status, html);
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        http::HeaderValue::from_static("private, no-store"),
-    );
-    Ok(response)
+    member_shell_with_bootstrap(state, meta, status, entry, None).await
 }
