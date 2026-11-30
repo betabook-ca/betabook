@@ -20,7 +20,7 @@ pub(super) struct UploadedPart {
 }
 
 pub(super) async fn extract_multipart_field(
-    body: bytes::Bytes,
+    body: axum::body::Bytes,
     content_type: &str,
     field_name: &str,
 ) -> Option<UploadedPart> {
@@ -166,7 +166,7 @@ pub(super) async fn handle_upload_profile_photo(
     state: &AppState,
     session: &AuthSession,
     content_type: &str,
-    raw_body: bytes::Bytes,
+    raw_body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
     let Some(part) = extract_multipart_field(raw_body, content_type, "photo").await else {
         return Ok(action_err("Choose a photo to upload."));
