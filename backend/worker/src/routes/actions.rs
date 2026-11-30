@@ -8,7 +8,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use betabook_db::auth::{
-    get_user_by_id, get_user_id_by_name_nocase, insert_friend_request, record_terms_acceptance,
+    IdentityConflict, get_user_by_id, insert_friend_request, record_terms_acceptance,
 };
 use betabook_db::journal::{
     create_journal_entry_with_sync, delete_journal_entry_with_sync, get_ascent_entry_id,
@@ -1045,13 +1045,15 @@ pub async fn dispatch_action(
             if let Some(problem) = display_name_problem(&trimmed) {
                 return Ok(action_err(problem));
             }
-            if let Some(holder) = get_user_id_by_name_nocase(state.db(), &trimmed).await?
-                && holder != session.user.id
+            if let Err(error) =
+                update_user_display_name(state.db(), &session.user.id, &trimmed, state.now_ms())
+                    .await
             {
-                return Ok(action_err(DISPLAY_NAME_TAKEN_MESSAGE));
+                if IdentityConflict::from_error(&error) == Some(IdentityConflict::DisplayName) {
+                    return Ok(action_err(DISPLAY_NAME_TAKEN_MESSAGE));
+                }
+                return Err(error.into());
             }
-            update_user_display_name(state.db(), &session.user.id, &trimmed, state.now_ms())
-                .await?;
             Ok(action_ok())
         }
         Action::SetUserPrivate => {

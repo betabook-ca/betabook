@@ -386,6 +386,33 @@ pub async fn find_oauth_account_user_id<D: DbExecutor>(
     Ok(Some(row.get_string("user_id")?))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentityConflict {
+    DisplayName,
+    Email,
+    ProviderAccount,
+}
+
+impl IdentityConflict {
+    pub fn from_error(error: &DbError) -> Option<Self> {
+        let DbError::Query(message) = error else {
+            return None;
+        };
+        let (_, detail) = message.split_once("UNIQUE constraint failed: ")?;
+        if detail.starts_with("user.name") {
+            return Some(Self::DisplayName);
+        }
+        if detail.starts_with("user.email") || detail.starts_with("index 'user_email_lower_unique'")
+        {
+            return Some(Self::Email);
+        }
+        if detail.starts_with("account.provider_id, account.account_id") {
+            return Some(Self::ProviderAccount);
+        }
+        None
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct CreateCredentialUser<'a> {
     pub user_id: &'a str,
@@ -506,7 +533,9 @@ pub async fn link_oauth_account<D: DbExecutor>(
     let changed = db.execute(
         "INSERT INTO account (id, account_id, provider_id, user_id, access_token, id_token, created_at, updated_at)
          SELECT ?, ?, ?, id, ?, ?, ?, ? FROM user
-         WHERE id = ? AND email_verified = 1 AND lower(email) = lower(?)",
+         WHERE id = ? AND email_verified = 1 AND lower(email) = lower(?)
+         ON CONFLICT(provider_id,account_id) DO UPDATE SET user_id=excluded.user_id
+         WHERE account.user_id=excluded.user_id",
         &[
             DbParam::Text(input.oauth_record_id.to_string()),
             DbParam::Text(input.provider_account_id.to_string()),

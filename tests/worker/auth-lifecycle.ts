@@ -106,6 +106,34 @@ export async function testAuthLifecycle({
       .first<number>("n"),
     1,
   );
+  const signupPath = "/api/auth/sign-up/email";
+  const signup = (name: string, email: string) =>
+    post(signupPath, { name, email, password: "fixture-password", acceptedTermsVersion: version });
+  const unavailableName = await signup(owner, owner + "@example.test");
+  const sameName = await signup(owner, "unused-signup@example.test");
+  assert.deepEqual(
+    await apiJson(unavailableName, signupPath, 422),
+    await apiJson(sameName, signupPath, 422),
+  );
+
+  const racingEmail = "signup-race@example.test";
+  const concurrent = await Promise.all(
+    ["Signup race one", "Signup race two"].map((name) => signup(name, racingEmail)),
+  );
+  for (const reply of concurrent) {
+    const result = await apiJson(reply, signupPath);
+    assert.equal(result.token, null);
+    assert.equal(result.user.email, racingEmail);
+  }
+  assert.equal(
+    await db
+      .prepare(
+        "SELECT count(*) AS n FROM account JOIN user ON user.id=account.user_id WHERE user.email=? AND provider_id='credential'",
+      )
+      .bind(racingEmail)
+      .first<number>("n"),
+    1,
+  );
   // The outgoing runtime's verification emails bind their HS256 token to both account and email.
   await db.prepare("UPDATE user SET email_verified=0 WHERE id=?").bind(owner).run();
   const encode = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
