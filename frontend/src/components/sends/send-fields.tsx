@@ -6,7 +6,6 @@ import { useId, useState, type ReactNode } from "react";
 
 import { ASCENT_STYLE_CHIP_CLASSNAME } from "@/components/climbing/ascent-style";
 import { useGradePreferences } from "@/components/climbing/grade-preferences";
-import { RatingField } from "@/components/climbing/rating-field";
 import { SendVideoThumbnail, WatchElsewhereLink } from "@/components/sends/send-video";
 import { choicePillClass } from "@/components/ui/choice-pill";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -156,38 +155,6 @@ export function SendStylePicker({
       value={value}
       onChange={onChange}
     />
-  );
-}
-
-export function SendOpinionFields({
-  climbType,
-  rating,
-  suggestedGrade,
-  gradeFeel,
-  onRating,
-  onSuggestedGrade,
-  onGradeFeel,
-}: {
-  climbType: ClimbType;
-  rating: number | null;
-  suggestedGrade: string;
-  gradeFeel: GradeFeel;
-  onRating: (value: number | null) => void;
-  onSuggestedGrade: (value: string) => void;
-  onGradeFeel: (value: GradeFeel) => void;
-}) {
-  return (
-    <>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <RatingField value={rating} onValueChange={onRating} />
-        <SuggestedGradeField
-          climbType={climbType}
-          value={suggestedGrade}
-          onChange={onSuggestedGrade}
-        />
-      </div>
-      <GradeFeelField value={gradeFeel} onChange={onGradeFeel} />
-    </>
   );
 }
 

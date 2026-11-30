@@ -17,9 +17,9 @@ import {
   appendVideoFields,
   SendStylePicker,
   SendVideosField,
-  SendOpinionFields,
   type SendStyleChoice,
 } from "@/components/sends/send-fields";
+import { SendOpinionFields } from "@/components/sends/send-opinion-fields";
 import { AppLink } from "@/components/ui/app-link";
 import { cardClass } from "@/components/ui/card";
 import { DetailsDisclosure } from "@/components/ui/details-disclosure";

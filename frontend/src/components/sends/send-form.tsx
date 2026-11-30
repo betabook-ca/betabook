@@ -17,8 +17,8 @@ import {
   AscentStylePicker,
   FormSection,
   SendVideosField,
-  SendOpinionFields,
 } from "@/components/sends/send-fields";
+import { SendOpinionFields } from "@/components/sends/send-opinion-fields";
 import { SURFACE_CARD_CLASS } from "@/components/ui/card";
 import { DatePickerField } from "@/components/ui/date-picker-field";
 import { DetailsDisclosure } from "@/components/ui/details-disclosure";
