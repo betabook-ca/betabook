@@ -16,8 +16,15 @@ const CONTENT = VIDEO_WIDTH - PAD * 2;
 const OUTRO_MS = 4000;
 /** H.264 High at level 4.0 covers 1080×1920 at 30 fps. */
 const CODEC = "avc1.640028";
-/** Drawn only on the closing frame: the light lockup reads on the rust fill. */
-const LOGO_SRC = "/branding/betabook-lockup-dark.svg";
+/** The light versions of the brand, which read on every card's fill: the
+ * icon and wordmark sit top left on every frame, the full lockup on the
+ * closing one. */
+const BRAND_SRC = {
+  icon: "/branding/betabook-icon-dark.svg",
+  wordmark: "/branding/betabook-wordmark-dark.svg",
+  lockup: "/branding/betabook-lockup-dark.svg",
+};
+type Brand = Record<keyof typeof BRAND_SRC, HTMLImageElement | null>;
 
 const BODY = '"DM Sans", Arial, sans-serif';
 const DISPLAY = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
@@ -433,6 +440,23 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
 }
 
 /** The closing frame, the one card with the Betabook mark. */
+/** The icon and wordmark, top left, as in the app's header. */
+function drawMark(ctx: CanvasRenderingContext2D, brand: Brand) {
+  const top = 100;
+  const iconSize = 84;
+  let x = PAD;
+  if (brand.icon) {
+    ctx.drawImage(brand.icon, x, top, iconSize, iconSize);
+    x += iconSize + 16;
+  }
+  if (brand.wordmark) {
+    const height = 60;
+    const width =
+      (height * brand.wordmark.naturalWidth) / Math.max(1, brand.wordmark.naturalHeight);
+    ctx.drawImage(brand.wordmark, x, top + (iconSize - height) / 2, width, height);
+  }
+}
+
 function drawOutro(draw: Draw, year: number, logo: HTMLImageElement | null) {
   const { ctx, t } = draw;
   shapes(draw);
@@ -461,7 +485,7 @@ function drawCard(
   slide: StorySlide,
   t: number,
   whose: string,
-  logo: HTMLImageElement | null,
+  brand: Brand,
   colours = palettes(),
 ) {
   const palette = colours[THEME[slide.kind]];
@@ -469,6 +493,7 @@ function drawCard(
   ctx.fillStyle = palette.fill;
   ctx.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
   ctx.restore();
+  drawMark(ctx, brand);
   const draw: Draw = { ctx, t, ink: palette.ink };
   switch (slide.kind) {
     case "title":
@@ -494,21 +519,30 @@ function drawCard(
     case "pump":
       return drawPump(draw, slide);
     case "outro":
-      return drawOutro(draw, slide.year, logo);
+      return drawOutro(draw, slide.year, brand.lockup);
     default:
       return undefined;
   }
 }
 
-async function loadLogo(): Promise<HTMLImageElement | null> {
+async function loadImage(src: string): Promise<HTMLImageElement | null> {
   const image = new Image();
-  image.src = LOGO_SRC;
+  image.src = src;
   try {
     await image.decode();
     return image;
   } catch {
     return null;
   }
+}
+
+async function loadBrand(): Promise<Brand> {
+  const [icon, wordmark, lockup] = await Promise.all([
+    loadImage(BRAND_SRC.icon),
+    loadImage(BRAND_SRC.wordmark),
+    loadImage(BRAND_SRC.lockup),
+  ]);
+  return { icon, wordmark, lockup };
 }
 
 /** Renders the story to an MP4, faster than real time: each frame is drawn
@@ -530,7 +564,7 @@ export async function renderStoryVideo({
     document.fonts.load(`400 40px ${BODY}`),
     document.fonts.load(`600 40px ${BODY}`),
   ]);
-  const logo = await loadLogo();
+  const brand = await loadBrand();
   const colours = palettes();
   const canvas = document.createElement("canvas");
   canvas.width = VIDEO_WIDTH;
@@ -555,7 +589,7 @@ export async function renderStoryVideo({
         await output.cancel();
         throw new DOMException("Cancelled", "AbortError");
       }
-      drawCard(ctx, slide, (index * 1000) / FPS, whose, logo, colours);
+      drawCard(ctx, slide, (index * 1000) / FPS, whose, brand, colours);
       await source.add(frame / FPS, 1 / FPS);
       frame += 1;
       if (frame % 10 === 0) {
