@@ -204,6 +204,10 @@ pub fn parse_offset(raw: Option<&str>) -> Option<usize> {
     let Ok(val) = raw.trim().parse::<f64>() else {
         return Some(0);
     };
+    bounded_offset(val)
+}
+
+pub fn bounded_offset(val: f64) -> Option<usize> {
     if !val.is_finite() || val.fract() != 0.0 || val < 0.0 {
         return Some(0);
     }

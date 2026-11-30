@@ -8,6 +8,20 @@ use crate::state::{ApiError, AppState, http_post_json};
 
 const FROM_EMAIL: &str = "Betabook <noreply@betabook.ca>";
 
+pub(crate) async fn post_resend_email(
+    api_key: &str,
+    payload: &serde_json::Value,
+) -> Result<(), ApiError> {
+    let (status, _) =
+        http_post_json("https://api.resend.com/emails", Some(api_key), payload).await?;
+    if !(200..300).contains(&status) {
+        return Err(ApiError::internal(format!(
+            "Resend rejected email: {status}"
+        )));
+    }
+    Ok(())
+}
+
 async fn deliver_email(
     state: &AppState,
     to: &str,
@@ -27,13 +41,7 @@ async fn deliver_email(
             "text": rendered.text,
             "html": rendered.html,
         });
-        let (status, _) =
-            http_post_json("https://api.resend.com/emails", Some(&api_key), &payload).await?;
-        if !(200..300).contains(&status) {
-            return Err(ApiError::internal(format!(
-                "Resend rejected email: {status}"
-            )));
-        }
+        post_resend_email(&api_key, &payload).await?;
         return Ok(());
     }
 

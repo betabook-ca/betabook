@@ -3,15 +3,12 @@ use betabook_db::sends::SendEdit;
 use std::collections::HashSet;
 
 use axum::{
-    Json,
     body::Body,
     extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use betabook_db::auth::{
-    get_user_by_id, get_user_id_by_name_nocase, insert_friend_request, record_terms_acceptance,
-};
+use betabook_db::auth::{get_user_by_id, get_user_id_by_name_nocase, insert_friend_request};
 use betabook_db::journal::{
     create_journal_entry_with_sync, delete_journal_entry_with_sync, get_ascent_entry_id,
     get_journal_entry_for_edit, remove_my_journal_tag, update_journal_entry_with_sync,
@@ -44,7 +41,6 @@ use betabook_domain::sends::{
     parse_rope_scale, parse_send_comment_audience, parse_sharing_audience, validate_journal_input,
     validate_send_input,
 };
-use betabook_domain::terms::TERMS_VERSION;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -56,7 +52,7 @@ use worker::wasm_bindgen_futures::JsFuture;
 
 use crate::auth::email::send_friend_request_email;
 use crate::auth::session::{require_member_session, resolve_optional_session};
-use crate::state::{ApiError, AppState, http_post_json, now_iso_from_ms};
+use crate::state::{ApiError, AppState, now_iso_from_ms};
 
 const MAX_ERROR_BODY_BYTES: usize = 4096;
 const MAX_JSON_ACTION_BYTES: usize = 512 * 1024;
@@ -68,34 +64,15 @@ pub(super) const JOURNAL_RATE_LIMIT_MESSAGE: &str =
     "You're logging entries quickly — take a breather and try again in a minute.";
 
 pub(super) fn action_ok() -> Response {
-    let mut resp = (StatusCode::OK, Json(json!({ "ok": true }))).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
+    crate::state::no_store_json(StatusCode::OK, json!({"ok":true}))
 }
 
 pub(super) fn action_value<T: Serialize>(value: T) -> Response {
-    let mut resp = (StatusCode::OK, Json(json!({ "ok": true, "value": value }))).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
+    crate::state::no_store_json(StatusCode::OK, json!({"ok":true,"value":value}))
 }
 
 pub(super) fn action_err(message: impl Into<String>) -> Response {
-    let mut resp = (
-        StatusCode::OK,
-        Json(json!({ "ok": false, "error": message.into() })),
-    )
-        .into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
+    crate::state::no_store_json(StatusCode::OK, json!({"ok":false,"error":message.into()}))
 }
 
 /// Keep ordinary authentication denials in the action envelope, while internal
@@ -415,13 +392,7 @@ async fn handle_contact(
             "subject": subject,
             "text": text,
         });
-        let (status, _) =
-            http_post_json("https://api.resend.com/emails", Some(&api_key), &body).await?;
-        if !(200..300).contains(&status) {
-            return Err(ApiError::internal(format!(
-                "Resend rejected contact email: {status}"
-            )));
-        }
+        crate::auth::email::post_resend_email(&api_key, &body).await?;
     } else {
         let base_url = state.auth_url();
         let parsed_url = Url::parse(&base_url).map_err(ApiError::internal)?;
@@ -904,15 +875,16 @@ pub async fn dispatch_action(
             };
             let version = call.args.first().and_then(Value::as_str);
             let agreed = call.args.get(1).and_then(Value::as_bool) == Some(true);
-            if !agreed {
-                return Ok(action_err("Select the agreement checkbox to continue."));
+            if let Err(error) =
+                crate::auth::routes::accept_current_terms(&state, &session.user.id, version, agreed)
+                    .await
+            {
+                return if error.status.is_server_error() {
+                    Err(error)
+                } else {
+                    Ok(action_err(error.message))
+                };
             }
-            if version != Some(TERMS_VERSION) {
-                return Ok(action_err(
-                    "The terms have changed. Reload this page to review the current version.",
-                ));
-            }
-            record_terms_acceptance(state.db(), &session.user.id, state.now_ms()).await?;
             Ok(action_ok())
         }
         Action::SubmitContactMessage => {
