@@ -1,5 +1,6 @@
 //! Friend send alerts: the Feed badge fan-out and web push after a new send,
 //! and the unread count on the badge.
+use crate::state::no_store_json;
 use axum::{
     extract::State,
     http::{HeaderMap, StatusCode},
@@ -8,7 +9,6 @@ use axum::{
 use betabook_db::send_alerts;
 use serde_json::json;
 
-use super::member_pages::no_store_json;
 use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState};
 

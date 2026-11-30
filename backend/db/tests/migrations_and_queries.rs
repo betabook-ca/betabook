@@ -1,3 +1,5 @@
+use betabook_db::journal::JournalEntryWrite;
+use betabook_db::sends::SendEdit;
 use std::path::Path;
 
 use betabook_db::auth::{
@@ -839,13 +841,15 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
         .expect("valid send");
         create_journal_entry_with_sync(
             &db,
-            "u1",
-            &j_in,
             Some(&s_in),
-            true,
-            Some(&["u2".to_string()]),
-            None,
-            now,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &j_in,
+                carries_send_fields: true,
+                companions: Some(&["u2".to_string()]),
+                photos: None,
+                now_ms: now,
+            },
         )
         .await
         .expect("create ascent journal entry");
@@ -891,9 +895,20 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("valid repeat");
-        create_journal_entry_with_sync(&db, "u1", &repeat_in, None, false, None, None, now + 100)
-            .await
-            .expect("create repeat");
+        create_journal_entry_with_sync(
+            &db,
+            None,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &repeat_in,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: now + 100,
+            },
+        )
+        .await
+        .expect("create repeat");
 
         let train_in = validate_journal_input(
             Some("training"),
@@ -905,9 +920,20 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("valid training");
-        create_journal_entry_with_sync(&db, "u1", &train_in, None, false, None, None, now + 200)
-            .await
-            .expect("create training");
+        create_journal_entry_with_sync(
+            &db,
+            None,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &train_in,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: now + 200,
+            },
+        )
+        .await
+        .expect("create training");
 
         let j_page = get_journal_page(
             &db,
@@ -940,13 +966,15 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
         .expect("upd");
         update_journal_entry_with_sync(
             &db,
-            "u1",
             train_id,
-            &train_upd,
-            false,
-            None,
-            None,
-            now + 300,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &train_upd,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: now + 300,
+            },
         )
         .await
         .expect("update journal");
@@ -987,13 +1015,15 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             &db,
             "u1",
             send_c1.id,
-            &dated_in,
-            None,
-            Some(""),
-            false,
-            None,
-            None,
-            now + 400,
+            SendEdit {
+                input: &dated_in,
+                companions: None,
+                expected_journal_entry_id: Some(""),
+                tags_changed: false,
+                normalized_tags: None,
+                photos: None,
+                now_ms: now + 400,
+            },
         )
         .await
         .expect("convert undated to dated");

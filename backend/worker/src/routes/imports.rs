@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     extract::State,
     http::{StatusCode, header},
@@ -10,7 +11,6 @@ use sha2::{Digest, Sha256};
 use worker::js_sys::{self, Array, Reflect};
 
 use super::actions::{action_err, action_value};
-use super::member_pages::no_store_json;
 use crate::state::{ApiError, AppState, now_iso_from_ms};
 
 // Receipts created by vinext hash JavaScript's JSON.stringify representation, including the

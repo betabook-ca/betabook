@@ -112,4 +112,18 @@ export async function testModeration({ server, db, signIn }: SmokeContext) {
       .first<string>("review_note"),
     "Keep this line",
   );
+
+  await postAction(server, reporter, "requestClimbMove", climb, first);
+  const move = (await queue(left)).rows[0];
+  const votes = await Promise.all(
+    [left, right].map((admin) => postAction(server, admin, "approveChangeRequest", move.id)),
+  );
+  assert.deepEqual(
+    new Set(votes.map((vote) => vote.ok && vote.value.decision)),
+    new Set(["applied", "awaiting"]),
+  );
+  assert.equal(
+    await db.prepare("SELECT area_id FROM climbs WHERE id=?").bind(climb).first<number>("area_id"),
+    first,
+  );
 }

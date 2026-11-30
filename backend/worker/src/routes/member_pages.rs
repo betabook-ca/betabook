@@ -2,11 +2,11 @@ use super::profile_payloads::{
     JournalResponse, JournalSlice, JournalView, JournalWorkspace, ProfilePage, ProfileTab,
     SendsResponse, SendsView, SendsWorkspace, SharedOwner, SharedProfile,
 };
+use crate::state::no_store_json;
 use axum::{
-    Json,
     extract::{OriginalUri, Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use betabook_db::auth::get_share_link_owner;
 use betabook_db::content_access::{can_read_journal, get_profile_access};
@@ -50,15 +50,6 @@ use crate::state::{ApiError, AppState};
 
 const SHARED_PROFILE_SENDS: usize = 5;
 const CATALOG_EXPORT_KEY: &str = "catalog/latest.json";
-
-pub(super) fn no_store_json(status: StatusCode, body: impl Serialize) -> Response {
-    let mut resp = (status, Json(body)).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
-}
 
 fn grade_prefs_from_strings(boulder: &str, rope: &str) -> GradePreferences {
     GradePreferences {
@@ -152,20 +143,6 @@ fn parse_date_filter(
     }
 }
 
-fn parse_offset_strict(pairs: &[(String, String)]) -> Option<usize> {
-    let Some(raw) = first_param(pairs, "offset") else {
-        return Some(0);
-    };
-    let Ok(val) = raw.trim().parse::<f64>() else {
-        return Some(0);
-    };
-    if !val.is_finite() || val.fract() != 0.0 || val < 0.0 {
-        return Some(0);
-    }
-    let offset = val as usize;
-    (offset <= MAX_PAGINATION_OFFSET).then_some(offset)
-}
-
 fn parse_user_sends_filter(raw_query: &str) -> UserSendsFilter {
     let pairs = parse_query_map(raw_query);
     let catalog = parse_member_catalog_options(raw_query, "", USER_SENDS_PAGE_SIZE);
@@ -187,10 +164,12 @@ fn parse_user_sends_filter(raw_query: &str) -> UserSendsFilter {
         }
     }
 
-    let ascent_styles: Vec<String> = all_params(&pairs, "ascentStyle")
-        .into_iter()
-        .filter(|s| ASCENT_STYLES.contains(&s.as_str()))
-        .collect();
+    let mut ascent_styles = Vec::new();
+    for style in all_params(&pairs, "ascentStyle") {
+        if ASCENT_STYLES.contains(&style.as_str()) && !ascent_styles.contains(&style) {
+            ascent_styles.push(style);
+        }
+    }
 
     let parse_rating = |key: &str| -> i64 {
         first_param(&pairs, key)
@@ -301,6 +280,13 @@ fn parse_feed_cursor(raw: Option<&str>, view: &str) -> Result<Option<FeedCursor>
     Ok(Some(FeedCursor { date, user_id }))
 }
 
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FriendCompanions {
+    friends: Vec<betabook_db::social::CompanionOption>,
+}
+
 #[worker::send]
 pub async fn feed_api(
     State(state): State<AppState>,
@@ -356,7 +342,7 @@ pub async fn friend_companions(
     } else {
         search_companion_friends(state.db(), &session.user.id, q).await?
     };
-    Ok(no_store_json(StatusCode::OK, json!({ "friends": friends })))
+    Ok(no_store_json(StatusCode::OK, FriendCompanions { friends }))
 }
 
 #[worker::send]
@@ -380,7 +366,8 @@ pub async fn climb_sends_api(
         ));
     };
     let pairs = parse_query_map(uri.query().unwrap_or(""));
-    let Some(offset) = parse_offset_strict(&pairs) else {
+    let Some(offset) = betabook_domain::public_catalog::parse_offset(first_param(&pairs, "offset"))
+    else {
         return Ok(no_store_json(
             StatusCode::OK,
             json!({ "sends": [], "hasMore": false }),
@@ -442,7 +429,8 @@ pub async fn user_sends_api(
 
     let raw_query = uri.query().unwrap_or("");
     let pairs = parse_query_map(raw_query);
-    let Some(offset) = parse_offset_strict(&pairs) else {
+    let Some(offset) = betabook_domain::public_catalog::parse_offset(first_param(&pairs, "offset"))
+    else {
         return Ok(no_store_json(
             StatusCode::OK,
             json!({ "sends": [], "hasMore": false, "areaBreadcrumbs": {} }),
@@ -905,61 +893,23 @@ pub async fn user_profile_page_loader(
     };
 
     let viewer_id = &session.user.id;
-    let Some(profile) = get_user_profile(state.db(), &user_id).await? else {
+    let Some(header) = profile_header_data(&state, &user_id, &session).await? else {
         return Ok(no_store_json(
             StatusCode::NOT_FOUND,
-            json!({ "error": "User not found" }),
+            json!({"error":"User not found"}),
         ));
     };
-    if profile.is_private && profile.id != *viewer_id {
-        return Ok(no_store_json(
-            StatusCode::NOT_FOUND,
-            json!({ "error": "User not found" }),
-        ));
-    }
-
-    let is_owner = *viewer_id == profile.id;
-    let access = get_profile_access(state.db(), &profile.id, viewer_id).await?;
-    let relationship = if is_owner {
-        "none".to_string()
-    } else {
-        get_friendship_status(state.db(), viewer_id, &profile.id).await?
-    };
-    let prefs = grade_prefs_from_strings(
-        &session.user.boulder_grade_scale,
-        &session.user.rope_grade_scale,
-    );
-    let hardest = get_climber_hardest(state.db(), &profile.id, prefs).await?;
-
-    if access.journal {
-        let journal = load_journal_view_data(&state, &profile.id, viewer_id, raw_query).await?;
+    if header.access.journal {
+        let journal = load_journal_view_data(&state, &user_id, viewer_id, raw_query).await?;
         Ok(no_store_json(
             StatusCode::OK,
-            ProfilePage::Member(ProfileTab::Journal(JournalWorkspace {
-                header: ProfileHeaderData {
-                    user: profile,
-                    is_owner,
-                    relationship,
-                    access,
-                    hardest,
-                },
-                journal,
-            })),
+            ProfilePage::Member(ProfileTab::Journal(JournalWorkspace { header, journal })),
         ))
     } else {
-        let sends = load_sends_view_data(&state, &profile.id, viewer_id, raw_query).await?;
+        let sends = load_sends_view_data(&state, &user_id, viewer_id, raw_query).await?;
         Ok(no_store_json(
             StatusCode::OK,
-            ProfilePage::Member(ProfileTab::Sends(SendsWorkspace {
-                header: ProfileHeaderData {
-                    user: profile,
-                    is_owner,
-                    relationship,
-                    access,
-                    hardest,
-                },
-                sends,
-            })),
+            ProfilePage::Member(ProfileTab::Sends(SendsWorkspace { header, sends })),
         ))
     }
 }
@@ -997,46 +947,20 @@ pub async fn user_journal_page_loader(
 ) -> Result<Response, ApiError> {
     let session = require_member_session(&state, &headers).await?;
     let viewer_id = &session.user.id;
-    let Some(profile) = get_user_profile(state.db(), &user_id).await? else {
+    let Some(header) = profile_header_data(&state, &user_id, &session)
+        .await?
+        .filter(|h| h.access.journal)
+    else {
         return Ok(no_store_json(
             StatusCode::NOT_FOUND,
-            json!({ "error": "User not found" }),
+            json!({"error":"User not found"}),
         ));
     };
-    if !can_read_journal(state.db(), &profile.id, Some(viewer_id)).await? {
-        return Ok(no_store_json(
-            StatusCode::NOT_FOUND,
-            json!({ "error": "User not found" }),
-        ));
-    }
-
-    let is_owner = *viewer_id == profile.id;
-    let access = get_profile_access(state.db(), &profile.id, viewer_id).await?;
-    let relationship = if is_owner {
-        "none".to_string()
-    } else {
-        get_friendship_status(state.db(), viewer_id, &profile.id).await?
-    };
-    let prefs = grade_prefs_from_strings(
-        &session.user.boulder_grade_scale,
-        &session.user.rope_grade_scale,
-    );
-    let hardest = get_climber_hardest(state.db(), &profile.id, prefs).await?;
     let journal =
-        load_journal_view_data(&state, &profile.id, viewer_id, uri.query().unwrap_or("")).await?;
-
+        load_journal_view_data(&state, &user_id, viewer_id, uri.query().unwrap_or("")).await?;
     Ok(no_store_json(
         StatusCode::OK,
-        JournalWorkspace {
-            header: ProfileHeaderData {
-                user: profile,
-                is_owner,
-                relationship,
-                access,
-                hardest,
-            },
-            journal,
-        },
+        JournalWorkspace { header, journal },
     ))
 }
 
@@ -1206,4 +1130,17 @@ pub async fn tutorial_state(
         .await?
         .ok_or_else(ApiError::unauthorized)?;
     Ok(no_store_json(StatusCode::OK, json!(progress)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sends_filter_keeps_each_valid_ascent_style_once() {
+        let filter = parse_user_sends_filter(
+            "ascentStyle=flash&ascentStyle=invalid&ascentStyle=flash&ascentStyle=redpoint",
+        );
+        assert_eq!(filter.ascent_styles, ["flash", "redpoint"]);
+    }
 }

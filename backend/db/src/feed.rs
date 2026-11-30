@@ -76,10 +76,19 @@ pub struct FeedDay {
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FeedSendAnchor {
+    pub id: i64,
+    pub date: String,
+}
+
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedPage {
     pub days: Vec<FeedDay>,
     pub has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus_send: Option<FeedSendAnchor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -311,7 +320,40 @@ pub async fn get_feed_page_with_anchor<D: DbExecutor>(
     let has_more = days.len() > limit;
     days.truncate(limit);
     attach_feed_photos(db, viewer_id, &mut days).await?;
-    Ok(FeedPage { days, has_more })
+    let focus_send = match focus_send {
+        Some(id) if cursor.is_none() && has_more => visible_send_anchor(db, viewer_id, id).await?,
+        _ => None,
+    };
+    Ok(FeedPage {
+        days,
+        has_more,
+        focus_send,
+    })
+}
+
+async fn visible_send_anchor(
+    db: &impl DbExecutor,
+    viewer_id: &str,
+    id: i64,
+) -> Result<Option<FeedSendAnchor>, DbError> {
+    let mut params = Vec::new();
+    let friends = accepted_friend_ids_sql(viewer_id, &mut params);
+    params.push(DbParam::Int(id));
+    let sql = format!(
+        "WITH friends AS ({friends})
+         SELECT s.date_sent FROM sends s JOIN user u ON u.id = s.user_id
+         WHERE s.id = ? AND s.date_sent IS NOT NULL AND u.is_private = 0
+           AND s.user_id IN (SELECT id FROM friends)"
+    );
+    db.query_one(&sql, &params)
+        .await?
+        .map(|row| {
+            Ok(FeedSendAnchor {
+                id,
+                date: row.get_string("date_sent")?,
+            })
+        })
+        .transpose()
 }
 
 async fn attach_feed_photos<D: DbExecutor>(

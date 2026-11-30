@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     extract::{OriginalUri, Path, State},
     http::{HeaderMap, StatusCode},
@@ -18,7 +19,7 @@ use betabook_domain::{
 use serde_json::{Value, json};
 
 use super::actions::{action_err, action_ok, action_value, allow_rate_limit, map_mutation_result};
-use super::member_pages::{ProfileHeaderData, no_store_json, profile_header_data};
+use super::member_pages::{ProfileHeaderData, profile_header_data};
 use crate::{
     auth::session::{require_member_session, resolve_optional_member_session},
     state::{ApiError, AppState},

@@ -6,6 +6,7 @@
 use super::{migrated_db, run_async};
 use betabook_db::DbExecutor;
 use betabook_db::feed::{FEED_PAGE_SIZE, get_feed_page};
+use betabook_db::journal::JournalEntryWrite;
 use betabook_db::journal::{
     JournalFilter, create_journal_entry_with_sync, delete_journal_entry_with_sync,
     get_journal_page, update_journal_entry_with_sync,
@@ -73,7 +74,19 @@ async fn session(
         "2026-11-26",
     )
     .expect("valid session");
-    create_journal_entry_with_sync(db, user, &input, None, false, None, photos, 1).await
+    create_journal_entry_with_sync(
+        db,
+        None,
+        JournalEntryWrite {
+            user_id: user,
+            input: &input,
+            carries_send_fields: false,
+            companions: None,
+            photos,
+            now_ms: 1,
+        },
+    )
+    .await
 }
 
 async fn page(db: &SqliteDb, owner: &str, viewer: &str) -> Vec<betabook_db::journal::JournalEntry> {
@@ -229,14 +242,36 @@ fn removing_or_deleting_queues_objects_and_the_sweep_takes_strays() {
             "2026-11-26",
         )
         .expect("valid edit");
-        update_journal_entry_with_sync(&db, "owner", entry.id, &input, false, None, None, 2)
-            .await
-            .expect("edit without photosChanged");
+        update_journal_entry_with_sync(
+            &db,
+            entry.id,
+            JournalEntryWrite {
+                user_id: "owner",
+                input: &input,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: 2,
+            },
+        )
+        .await
+        .expect("edit without photosChanged");
         assert_eq!(page(&db, "owner", "owner").await[0].photos.len(), 2);
 
-        update_journal_entry_with_sync(&db, "owner", entry.id, &input, false, None, Some(&[b]), 3)
-            .await
-            .expect("remove a");
+        update_journal_entry_with_sync(
+            &db,
+            entry.id,
+            JournalEntryWrite {
+                user_id: "owner",
+                input: &input,
+                carries_send_fields: false,
+                companions: None,
+                photos: Some(&[b]),
+                now_ms: 3,
+            },
+        )
+        .await
+        .expect("remove a");
         assert_eq!(queued(&db).await, vec!["owner/a.webp"]);
         assert_eq!(page(&db, "owner", "owner").await[0].photos[0].id, b);
 
@@ -300,13 +335,15 @@ fn readers_see_photos_only_where_they_see_the_entry_text() {
         .expect("valid send");
         create_journal_entry_with_sync(
             &db,
-            "owner",
-            &ascent,
             Some(&send),
-            true,
-            None,
-            Some(&[ascent_photo]),
-            1,
+            JournalEntryWrite {
+                user_id: "owner",
+                input: &ascent,
+                carries_send_fields: true,
+                companions: None,
+                photos: Some(&[ascent_photo]),
+                now_ms: 1,
+            },
         )
         .await
         .expect("ascent");
@@ -413,13 +450,15 @@ async fn send_with_photo(db: &SqliteDb, user: &str, key: &str) -> i64 {
     .expect("valid send");
     create_journal_entry_with_sync(
         db,
-        user,
-        &ascent,
         Some(&send),
-        true,
-        None,
-        Some(&[photo]),
-        1,
+        JournalEntryWrite {
+            user_id: user,
+            input: &ascent,
+            carries_send_fields: true,
+            companions: None,
+            photos: Some(&[photo]),
+            now_ms: 1,
+        },
     )
     .await
     .expect("ascent");
@@ -510,5 +549,65 @@ fn send_lists_carry_each_ascent_photos_for_its_commentary_readers() {
             climb_send_photos(&db, Some("owner")).await,
             vec![(friend(), vec![friends]), (owner(), vec![owners])]
         );
+    });
+}
+
+#[test]
+fn photo_lookup_rechecks_entry_audience_before_returning_keys() {
+    run_async(async {
+        let db = migrated_db();
+        seed(&db).await;
+        let photo = upload(&db, "owner", "owner/session.webp", 10, 1)
+            .await
+            .expect("upload");
+        session(&db, "owner", "2026-11-12", Some(&[photo]))
+            .await
+            .expect("session");
+        let entry = page(&db, "owner", "owner").await[0].id;
+        for (viewer, visible) in [
+            (Some("owner"), true),
+            (Some("friend"), true),
+            (Some("stranger"), false),
+            (None, false),
+        ] {
+            let photos = betabook_db::journal_photos::visible_photos(&db, viewer, &[entry], &[])
+                .await
+                .expect("photos");
+            assert_eq!(
+                photos.by_entry.contains_key(&entry),
+                visible,
+                "viewer {viewer:?}"
+            );
+        }
+    });
+}
+
+#[test]
+fn editable_sends_and_deletes_belong_to_the_owner() {
+    use betabook_db::sends::{delete_user_send, get_user_send_by_id};
+    run_async(async {
+        let db = migrated_db();
+        seed(&db).await;
+        db.execute(
+            "INSERT INTO sends(id,user_id,climb_id,ascent_style) VALUES(1,'owner',1,'redpoint')",
+            &[],
+        )
+        .await
+        .expect("send");
+        assert!(
+            get_user_send_by_id(&db, "stranger", 1)
+                .await
+                .expect("read")
+                .is_none()
+        );
+        assert!(delete_user_send(&db, "stranger", 1).await.is_err());
+        assert!(
+            get_user_send_by_id(&db, "owner", 1)
+                .await
+                .expect("read")
+                .is_some()
+        );
+        assert!(delete_user_send(&db, "owner", 1).await.expect("delete"));
+        assert!(delete_user_send(&db, "owner", 1).await.is_err());
     });
 }

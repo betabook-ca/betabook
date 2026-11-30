@@ -1,4 +1,5 @@
 //! Public upstream imports. Every request opens a fixed origin with its own deadline.
+use crate::state::no_store_json;
 use std::time::Duration;
 
 use axum::{
@@ -22,7 +23,7 @@ use worker::{
     web_sys,
 };
 
-use super::member_pages::{first_param, no_store_json, parse_query_map};
+use super::member_pages::{first_param, parse_query_map};
 use crate::{
     auth::session::require_member_session,
     state::{ApiError, AppState},

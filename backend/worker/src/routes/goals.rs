@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     extract::{OriginalUri, Path, State},
     http::{HeaderMap, StatusCode},
@@ -17,7 +18,7 @@ use super::actions::{
     map_mutation_result,
 };
 use super::goal_refresh;
-use super::member_pages::{first_param, no_store_json, parse_query_map};
+use super::member_pages::{first_param, parse_query_map};
 use crate::{
     auth::session::require_member_session,
     state::{ApiError, AppState},
@@ -143,15 +144,9 @@ pub(super) async fn action(
     if name != "deleteGoal" && !allow_rate_limit(state, "JOURNAL_RATE_LIMITER", owner).await {
         return Ok(action_err(JOURNAL_RATE_LIMIT_MESSAGE));
     }
-    let positive = |value: &Value| {
-        value
-            .as_f64()
-            .filter(|n| n.fract() == 0.0 && (1.0..=MAX_SAFE_ID as f64).contains(n))
-            .map(|n| n as i64)
-    };
     let id = match args.first() {
         Some(Value::Null) if name == "saveGoal" => None,
-        Some(v) if positive(v).is_some() => positive(v),
+        Some(v) if super::positive_id(v).is_some() => super::positive_id(v),
         _ => return Ok(action_err("Goal not found.")),
     };
     let now = state.now_ms();
@@ -160,7 +155,7 @@ pub(super) async fn action(
         ("saveGoal", id) => {
             let retry = match args.get(2) {
                 None | Some(Value::Null) => None,
-                Some(v) => match positive(v) {
+                Some(v) => match super::positive_id(v) {
                     Some(n) => Some(n),
                     None => return Ok(action_err("Goal not found.")),
                 },

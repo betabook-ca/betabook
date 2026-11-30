@@ -1,7 +1,7 @@
-use super::{
-    actions::{FormFields, action_err, action_ok, action_value, map_mutation_result, today_utc},
-    member_pages::no_store_json,
+use super::actions::{
+    FormFields, action_err, action_ok, action_value, map_mutation_result, today_utc,
 };
+use crate::state::no_store_json;
 use crate::{
     auth::{
         email::notify_moderation_decision,
@@ -66,10 +66,7 @@ pub async fn queue(
 }
 
 fn positive(raw: Option<&Value>, msg: &'static str) -> Result<i64, &'static str> {
-    raw.and_then(Value::as_f64)
-        .filter(|n| n.fract() == 0.0 && (1.0..=9007199254740991.0).contains(n))
-        .map(|n| n as i64)
-        .ok_or(msg)
+    raw.and_then(super::positive_id).ok_or(msg)
 }
 
 fn submission(name: &str, args: &[Value]) -> Result<(&'static str, i64, Value), &'static str> {

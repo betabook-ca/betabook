@@ -56,6 +56,11 @@ data "cloudflare_account_api_token_permission_groups_list" "r2_bucket_item_read"
 resource "cloudflare_account_token" "journal_photos_read" {
   account_id = var.account_id
   name       = "betabook-journal-photos-read"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
   policies = [{
     effect = "allow"
     permission_groups = [{

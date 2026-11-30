@@ -9,7 +9,7 @@ use betabook_db::auth::AuthSession;
 use betabook_db::journal::{get_ascent_entry_id, get_journal_entry_for_edit};
 use betabook_db::member_catalog::get_climb_by_id;
 use betabook_db::sends::{
-    create_undated_send, delete_user_send, get_send_by_id, get_user_send_for_climb,
+    SendEdit, create_undated_send, delete_user_send, get_user_send_by_id, get_user_send_for_climb,
     update_send_with_journal,
 };
 use betabook_domain::sends::{assert_loggable_on_climb, normalize_tags, validate_send_input};
@@ -29,7 +29,10 @@ pub(super) async fn editor(
             Ok(id) => id,
             Err(msg) => return Ok(action_err(msg)),
         };
-        (None, get_send_by_id(state.db(), send_id).await?)
+        (
+            None,
+            get_user_send_by_id(state.db(), &session.user.id, send_id).await?,
+        )
     } else {
         let entry_id = match parse_pos_i64_arg(
             requested_entry_id,
@@ -55,9 +58,6 @@ pub(super) async fn editor(
     let Some(send_row) = send else {
         return Ok(action_err("Send not found"));
     };
-    if send_row.user_id != session.user.id {
-        return Ok(action_err("Send not found"));
-    }
     let Some(climb) = get_climb_by_id(state.db(), send_row.climb_id).await? else {
         return Ok(action_err("Climb not found"));
     };
@@ -170,9 +170,9 @@ pub(super) async fn update(
         Ok(f) => f,
         Err(msg) => return Ok(action_err(msg)),
     };
-    let existing = match get_send_by_id(state.db(), send_id).await? {
-        Some(s) if s.user_id == session.user.id => s,
-        _ => return Ok(action_err("Send not found")),
+    let existing = match get_user_send_by_id(state.db(), &session.user.id, send_id).await? {
+        Some(s) => s,
+        None => return Ok(action_err("Send not found")),
     };
     let Some(climb) = get_climb_by_id(state.db(), existing.climb_id).await? else {
         return Ok(action_err("Climb not found"));
@@ -216,13 +216,15 @@ pub(super) async fn update(
         state.db(),
         &session.user.id,
         send_id,
-        &input,
-        companions.as_deref(),
-        expected_je_id,
-        tags_changed,
-        normalized_tags.as_deref(),
-        photos.as_deref(),
-        state.now_ms(),
+        SendEdit {
+            input: &input,
+            companions: companions.as_deref(),
+            expected_journal_entry_id: expected_je_id,
+            tags_changed,
+            normalized_tags: normalized_tags.as_deref(),
+            photos: photos.as_deref(),
+            now_ms: state.now_ms(),
+        },
     )
     .await;
     map_mutation_result(res, |_| {

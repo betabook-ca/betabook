@@ -89,7 +89,7 @@ export async function testMigrationObjects(db: D1Database) {
 
 export async function testCatalogEdits({ db, server, signIn }: SmokeContext) {
   const owner = "catalog-edits-user";
-  await signIn(owner);
+  const cookie = await signIn(owner);
   const area = await db
     .prepare("INSERT INTO areas(name) VALUES ('FlintyArea') RETURNING id")
     .first<{ id: number }>();
@@ -109,6 +109,16 @@ export async function testCatalogEdits({ db, server, signIn }: SmokeContext) {
     .bind(owner, old.id)
     .first<{ id: number }>();
   assert.ok(sent);
+  const filtered = await apiJson(
+    server.fetch(`/api/users/${owner}/sends?ascentStyle=flash&ascentStyle=flash`, {
+      headers: { cookie },
+    }),
+    "/api/users/{id}/sends",
+  );
+  assert.deepEqual(
+    filtered.sends.map((send) => send.id),
+    [sent.id],
+  );
   const detail = async (id: number) => {
     const response = await server.fetch("/api/public/climbs/" + id);
     assert.equal(response.status, 200);

@@ -7,8 +7,8 @@ use crate::state::{ApiError, AppState};
 use axum::response::Response;
 use betabook_db::auth::AuthSession;
 use betabook_db::journal::{
-    create_journal_entry_with_sync, delete_journal_entry_with_sync, remove_my_journal_tag,
-    update_journal_entry_with_sync,
+    JournalEntryWrite, create_journal_entry_with_sync, delete_journal_entry_with_sync,
+    remove_my_journal_tag, update_journal_entry_with_sync,
 };
 use betabook_db::member_catalog::get_climb_by_id;
 use betabook_db::sends::get_user_send_for_climb;
@@ -89,13 +89,15 @@ pub(super) async fn create(
 
     let res = create_journal_entry_with_sync(
         state.db(),
-        &session.user.id,
-        &input,
         send_input_if_new.as_ref(),
-        has_send_fields,
-        companions.as_deref(),
-        photos.as_deref(),
-        state.now_ms(),
+        JournalEntryWrite {
+            user_id: &session.user.id,
+            input: &input,
+            carries_send_fields: has_send_fields,
+            companions: companions.as_deref(),
+            photos: photos.as_deref(),
+            now_ms: state.now_ms(),
+        },
     )
     .await;
     map_mutation_result(res, |_| {
@@ -160,13 +162,15 @@ pub(super) async fn update(
     };
     let res = update_journal_entry_with_sync(
         state.db(),
-        &session.user.id,
         entry_id,
-        &input,
-        carries_send_fields(&form),
-        companions.as_deref(),
-        photos.as_deref(),
-        state.now_ms(),
+        JournalEntryWrite {
+            user_id: &session.user.id,
+            input: &input,
+            carries_send_fields: carries_send_fields(&form),
+            companions: companions.as_deref(),
+            photos: photos.as_deref(),
+            now_ms: state.now_ms(),
+        },
     )
     .await;
     map_mutation_result(res, |_| {
