@@ -3,7 +3,6 @@
 import { Button, Label, TextArea, TextField } from "@heroui/react";
 import { useState, useTransition } from "react";
 
-import { RatingField } from "@/components/climbing/rating-field";
 import { CompanionPicker } from "@/components/journal/companion-picker";
 import {
   appendPhotoFields,
@@ -17,9 +16,8 @@ import {
   appendVideoFields,
   AscentStylePicker,
   FormSection,
-  GradeFeelField,
   SendVideosField,
-  SuggestedGradeField,
+  SendOpinionFields,
 } from "@/components/sends/send-fields";
 import { SURFACE_CARD_CLASS } from "@/components/ui/card";
 import { DatePickerField } from "@/components/ui/date-picker-field";
@@ -180,16 +178,15 @@ export function SendForm({
         </FormSection>
 
         <FormSection label="Your opinion">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <RatingField value={rating} onValueChange={setRating} />
-            <SuggestedGradeField
-              climbType={climb.type}
-              value={suggestedGrade}
-              onChange={setSuggestedGrade}
-            />
-          </div>
-
-          <GradeFeelField value={gradeFeel} onChange={setGradeFeel} />
+          <SendOpinionFields
+            climbType={climb.type}
+            rating={rating}
+            suggestedGrade={suggestedGrade}
+            gradeFeel={gradeFeel}
+            onRating={setRating}
+            onSuggestedGrade={setSuggestedGrade}
+            onGradeFeel={setGradeFeel}
+          />
         </FormSection>
 
         <FormSection label="Send commentary">
