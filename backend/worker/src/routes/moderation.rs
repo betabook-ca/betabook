@@ -5,7 +5,7 @@ use crate::state::no_store_json;
 use crate::{
     auth::{
         email::notify_moderation_decision,
-        session::{require_admin_session, require_member_session, resolve_optional_session},
+        session::{require_admin_session, resolve_optional_member_session},
     },
     state::{ApiError, AppState},
 };
@@ -15,18 +15,12 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use betabook_db::moderation;
-use betabook_domain::{
-    seo::PageMetadata, site::SITE_DESCRIPTION, terms::has_accepted_current_terms,
-};
+use betabook_domain::{seo::PageMetadata, site::SITE_DESCRIPTION};
 use serde_json::{Value, json};
 
 #[worker::send]
 pub async fn html(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
-    let member = resolve_optional_session(&state, &headers)
-        .await?
-        .filter(|s| {
-            has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
-        });
+    let member = resolve_optional_member_session(&state, &headers).await?;
     if member
         .as_ref()
         .is_some_and(|s| s.user.role.as_deref() != Some("admin"))
@@ -125,14 +119,10 @@ fn submission(name: &str, args: &[Value]) -> Result<(&'static str, i64, Value), 
 
 pub(super) async fn request(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     name: &str,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let (kind, id, input) = match submission(name, args) {
         Ok(v) => v,
         Err(e) => return Ok(action_err(e)),
