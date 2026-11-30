@@ -673,13 +673,7 @@ pub async fn owner_progress_page(
     Path(owner): Path<String>,
     OriginalUri(uri): OriginalUri,
 ) -> Result<Response, ApiError> {
-    let session = crate::auth::session::resolve_optional_session(&state, &headers).await?;
-    let member = session.filter(|s| {
-        betabook_domain::terms::has_accepted_current_terms(
-            s.user.terms_version.as_deref(),
-            s.user.terms_accepted_at,
-        )
-    });
+    let member = crate::auth::session::resolve_optional_member_session(&state, &headers).await?;
     let (status, title) = match member {
         None => (StatusCode::OK, "Member content".to_owned()),
         Some(s) if s.user.id == owner => {

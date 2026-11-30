@@ -1,5 +1,5 @@
-use super::{civil_dates, matches, periods_sql, visibility};
-use crate::{DbError, DbExecutor, DbRow};
+use super::{GoalKind, GoalRecord, civil_dates, matches, periods_sql, visibility};
+use crate::{DbError, DbExecutor};
 use crate::{goal_achievements, goal_history};
 use betabook_domain::goals::{goal_window, next_date};
 use serde_json::{Value, json};
@@ -12,17 +12,13 @@ struct Scope<'a> {
     active_only: bool,
 }
 
-fn progress(row: &DbRow) -> Result<Value, DbError> {
-    Ok(json!(super::GoalRecord::from_row(row)?))
-}
-
 async fn periods(
     db: &impl DbExecutor,
     owner: &str,
     viewer: &str,
     scope: Scope<'_>,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Vec<Value>, DbError> {
+) -> Result<Vec<GoalRecord>, DbError> {
     let dates = civil_dates(db, owner, viewer, today).await?;
     if dates == "{}" {
         return Ok(Vec::new());
@@ -41,7 +37,7 @@ async fn periods(
             ],
         )
         .await?;
-    rows.iter().map(progress).collect()
+    rows.iter().map(GoalRecord::from_row).collect()
 }
 
 pub async fn overview(
@@ -118,13 +114,19 @@ pub async fn history(
                 let stop = row.get_opt_string("stop")?;
                 let last = stop.as_deref().map_or(day.as_str(), |s| s.min(&day));
                 let (ps, pe) = goal_window(&repeat, last, &end, None).map_err(DbError::Query)?;
-                metadata.push(json!({"repeat":repeat,"timezone":zone,"periodStart":ps,"periodEnd":stop.map_or(pe.clone(),|s|s.min(pe))}));
+                metadata.push((ps, stop.map_or(pe.clone(), |s| s.min(pe)), zone.clone()));
             }
+            metadata.push((start, end, zone));
         }
-        metadata.push(json!({"repeat":repeat,"timezone":zone,"periodStart":start,"periodEnd":end}));
     }
     let w = goal_history::window(
-        &metadata,
+        metadata
+            .iter()
+            .map(|(start, end, zone)| goal_history::Dates {
+                period_start: start,
+                period_end: end,
+                timezone: zone,
+            }),
         cadence.as_deref().unwrap_or("week"),
         offset,
         anchor,
@@ -179,18 +181,18 @@ pub async fn contributions(
     .await?;
     let mut candidates = rows
         .iter()
-        .filter(|g| g["periodStart"] == start && end.is_none_or(|end| g["periodEnd"] == end));
+        .filter(|g| g.period_start == start && end.is_none_or(|end| g.period_end == end));
     let Some(g) = candidates.next() else {
         return Ok(json!([]));
     };
     if candidates.next().is_some()
-        || g["kind"] == "training"
-        || g["kind"] == "days"
-        || start > today(g["timezone"].as_str().ok_or(DbError::Column("timezone"))?)?.as_str()
+        || g.kind == GoalKind::Training
+        || g.kind == GoalKind::Days
+        || start > today(&g.timezone)?.as_str()
     {
         return Ok(json!([]));
     }
-    let (key, name, item) = if g["kind"] == "new-areas" {
+    let (key, name, item) = if g.kind == GoalKind::NewAreas {
         ("c.area_id", "a.name", "area")
     } else {
         ("c.id", "c.name", "climb")
@@ -206,7 +208,12 @@ pub async fn contributions(
     let rows = db
         .query_all(
             &query,
-            &[owner.into(), viewer.into(), g.to_string().into(), id.into()],
+            &[
+                owner.into(),
+                viewer.into(),
+                serde_json::to_string(g)?.into(),
+                id.into(),
+            ],
         )
         .await?;
     let items = rows

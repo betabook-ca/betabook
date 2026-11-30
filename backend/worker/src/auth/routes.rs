@@ -11,9 +11,9 @@ use betabook_db::auth::{
     create_oauth_user_and_account, create_session, create_user_with_credential,
     create_verification, delete_account_and_cleanup, delete_session_by_token, delete_verification,
     find_credential_password_by_user_id, find_oauth_account_user_id, find_user_by_email,
-    find_valid_verification, find_verification, get_share_link_owner, get_terms_acceptance,
-    get_user_by_id, get_user_id_by_name_nocase, link_oauth_account, mark_email_verified,
-    record_terms_acceptance, reset_credential_password_and_revoke_sessions, unique_display_name,
+    find_valid_verification, find_verification, get_share_link_owner, get_user_by_id,
+    get_user_id_by_name_nocase, link_oauth_account, mark_email_verified, record_terms_acceptance,
+    reset_credential_password_and_revoke_sessions, unique_display_name,
 };
 use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_problem};
 use betabook_domain::password::{
@@ -373,10 +373,23 @@ pub struct SendVerificationBody {
 #[worker::send]
 pub async fn send_verification_email_route(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<SendVerificationBody>,
 ) -> Result<Response, ApiError> {
     let email = body.email.trim().to_ascii_lowercase();
-    if let Some(user) = find_user_by_email(state.db(), &email).await?
+    let limiter = state
+        .env()
+        .rate_limiter("VERIFICATION_RESEND_RATE_LIMITER")?;
+    let address = super::limits::client_address(&headers);
+    if !limiter.limit(format!("ip:{address}")).await?.success {
+        return Ok(super::limits::too_many_requests(60));
+    }
+    let recipient = hex::encode(Sha256::digest(email.as_bytes()));
+    if limiter
+        .limit(format!("recipient:{recipient}"))
+        .await?
+        .success
+        && let Some(user) = find_user_by_email(state.db(), &email).await?
         && !user.email_verified
     {
         let ver_id = random_hex(16).map_err(ApiError::internal)?;
@@ -1072,14 +1085,9 @@ pub async fn terms_status(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let session = resolve_optional_session(&state, &headers).await?;
-    let acceptance = match &session {
-        Some(s) => get_terms_acceptance(state.db(), &s.user.id).await?,
-        None => None,
-    };
-    let required = session.is_some()
-        && !acceptance.as_ref().is_some_and(|a| {
-            has_accepted_current_terms(a.terms_version.as_deref(), a.terms_accepted_at)
-        });
+    let required = session.as_ref().is_some_and(|s| {
+        !has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
+    });
     Ok(no_store_json(
         StatusCode::OK,
         json!({
@@ -1087,7 +1095,7 @@ pub async fn terms_status(
             "required": required,
             "version": TERMS_VERSION,
             "versionLabel": TERMS_UPDATED_LABEL,
-            "previousVersion": acceptance.and_then(|a| a.terms_version),
+            "previousVersion": session.as_ref().and_then(|s| s.user.terms_version.as_deref()),
         }),
     ))
 }

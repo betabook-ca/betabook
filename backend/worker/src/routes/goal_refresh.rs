@@ -1,9 +1,8 @@
-use axum::{http::HeaderMap, response::Response};
+use axum::response::Response;
 use betabook_db::{DbError, goal_achievements};
 use serde_json::Value;
 
 use super::actions::{action_err, action_ok};
-use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState, now_iso_from_ms};
 use worker::js_sys::{
     self, Array, Date, Function,
@@ -70,13 +69,9 @@ pub(super) fn schedule(state: &AppState, owner: &str) {
 
 pub(super) async fn acknowledge(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     keys: Option<&Value>,
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(session) => session,
-        Err(error) => return crate::routes::actions::session_error(error),
-    };
     let Some(keys) = goal_achievements::AchievementKey::parse_many(keys) else {
         return Ok(action_err("Invalid achievements."));
     };

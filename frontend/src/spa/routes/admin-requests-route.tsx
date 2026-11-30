@@ -18,7 +18,8 @@ export default function AdminRequestsRoute({ viewerId }: { viewerId: string | nu
     resource: "admin-requests:AdminRequestsRoute",
     scope: viewerId,
     query: cursor.toString(),
-    load: (signal) => fetchApi("/api/pages/admin/requests", { query: cursor, signal }),
+    load: (signal) =>
+      fetchApi("/api/pages/admin/requests", { sessionEvents: true, query: cursor, signal }),
   });
   if (!viewerId) return <CurrentPageAuthCallout />;
   if (error instanceof Error && "status" in error && error.status === 403)

@@ -1,7 +1,7 @@
 use super::{migrated_db, run_async};
 use betabook_db::{
     DbError, DbExecutor,
-    goal_achievements::{AchievementKey, acknowledge, refresh, unseen},
+    goal_achievements::{AchievementKey, acknowledge, refresh},
     sqlite::SqliteDb,
 };
 use serde_json::json;
@@ -53,20 +53,18 @@ fn reconciles_atomically_and_retains_dismissals_across_corrections() -> Result<(
             event_id
         );
 
-        let periods: Vec<_> = [1, 2]
-            .map(|id| {
-                json!({"id":id,"timezone":"America/Vancouver","periodStart":"2026-03-01",
-          "repeat":"none","target":1,"progress":1,"completedDate":"2026-03-01"})
-            })
-            .into();
-        let pending = vec![periods[1].clone()];
-        assert_eq!(unseen(&db, "owner", &periods, &today).await?, pending);
+        let overview = || betabook_db::goals::overview(&db, "owner", "owner", &today);
+        let notices = overview().await?["completed"]["celebrations"].clone();
+        let pending = notices.as_array().expect("celebrations");
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0]["id"], 2);
+        assert_eq!(pending[0]["completedDate"], "2026-03-01");
         let keys = AchievementKey::parse_many(Some(
             &json!([{"id":2,"periodStart":"2026-03-01","repeat":"none"}]),
         ))
         .expect("valid");
         acknowledge(&db, "other", &keys, NOW).await?;
-        assert_eq!(unseen(&db, "owner", &periods, &today).await?, pending);
+        assert_eq!(overview().await?["completed"]["celebrations"], notices);
         acknowledge(&db, "owner", &keys, NOW).await?;
         db.execute("DELETE FROM journal_entries WHERE user_id='owner'", &[])
             .await?;
@@ -78,7 +76,7 @@ fn reconciles_atomically_and_retains_dismissals_across_corrections() -> Result<(
         );
         db.execute(LOG, &[]).await?;
         refresh(&db, "owner", NOW, &today).await?;
-        assert!(unseen(&db, "owner", &periods, &today).await?.is_empty());
+        assert_eq!(overview().await?["completed"]["celebrations"], json!([]));
         Ok(())
     })
 }

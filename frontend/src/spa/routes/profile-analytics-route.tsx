@@ -46,6 +46,7 @@ export default function ProfileAnalyticsRoute({ viewerId }: { viewerId: string |
     query: tagQuery,
     load: (signal) =>
       fetchApi("/api/pages/users/{id}/analytics", {
+        sessionEvents: true,
         path: { id: id ?? "" },
         query: new URLSearchParams(tagQuery),
         signal,

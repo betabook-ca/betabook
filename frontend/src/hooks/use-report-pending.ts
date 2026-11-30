@@ -8,6 +8,8 @@ export function useReportPending(
 ) {
   const report = useEffectEvent((value: boolean) => onPendingChange?.(value));
   useEffect(() => {
-    report(pending);
+    if (!pending) return;
+    report(true);
+    return () => report(false);
   }, [pending]);
 }

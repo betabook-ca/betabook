@@ -10,7 +10,6 @@ use betabook_domain::{
     sends::{is_valid_journal_tag, normalize_tag},
     seo::PageMetadata,
     site::SITE_DESCRIPTION,
-    terms::has_accepted_current_terms,
 };
 use serde_json::{Value, json};
 
@@ -19,7 +18,7 @@ use super::{
     member_pages::profile_header_data,
 };
 use crate::{
-    auth::session::{require_member_session, resolve_optional_session},
+    auth::session::{require_member_session, resolve_optional_member_session},
     state::{ApiError, AppState},
 };
 
@@ -100,11 +99,7 @@ pub async fn html(
     headers: HeaderMap,
     Path(owner): Path<String>,
 ) -> Result<Response, ApiError> {
-    let session = resolve_optional_session(&state, &headers)
-        .await?
-        .filter(|s| {
-            has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
-        });
+    let session = resolve_optional_member_session(&state, &headers).await?;
     let (status, title) = if let Some(session) = session {
         match get_user_profile(state.db(), &owner)
             .await?
@@ -127,13 +122,9 @@ pub async fn html(
 
 pub(super) async fn save(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let Some(layout) = args
         .first()
         .and_then(|v| serde_json::from_value::<Layout>(v.clone()).ok())

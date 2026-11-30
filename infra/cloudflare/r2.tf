@@ -1,5 +1,5 @@
 # Holds the weekly public catalog snapshot written by the Worker cron
-# (lib/catalog-export.ts). wrangler.jsonc binds the bucket by name, so the
+# (backend/worker/src/routes/catalog_export.rs). wrangler.jsonc binds the bucket by name, so the
 # two must stay in sync, and this must be applied before the first deploy
 # that carries the binding: wrangler validates bindings at deploy time.
 resource "cloudflare_r2_bucket" "exports" {
