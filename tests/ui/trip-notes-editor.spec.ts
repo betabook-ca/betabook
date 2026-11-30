@@ -49,7 +49,7 @@ test("formats selected trip notes directly within the editor", async ({ page }, 
 });
 
 test("keeps formatting visible in a keyboard-height mobile viewport", async ({ page }, info) => {
-  test.skip(!info.project.use.hasTouch);
+  test.skip(!info.project.use.hasTouch, "The mobile keyboard resizes the touch drawer.");
   await openStory(page, info, "components-trips-trip-notes--reading");
   await page.getByRole("button", { name: "Edit trip notes" }).click();
   const notes = page.getByRole("textbox", { name: "Trip notes" });

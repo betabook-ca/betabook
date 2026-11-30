@@ -6,9 +6,12 @@ import { expect, test as base } from "./story";
 
 export type WorkerApp = { url: URL; db: CloudflareEnv["DB"] };
 
+const password = "browser-fixture-password";
+let passwordHash: Promise<string> | undefined;
+
 export async function signInMember(request: APIRequestContext, { url, db }: WorkerApp, id: string) {
   const email = id + "@example.test";
-  const password = "browser-fixture-password";
+  passwordHash ??= hashSeedPassword(password);
   const terms = await request.get(new URL("/api/terms/status", url).href);
   await expect(terms).toBeOK();
   const { version } = await terms.json();
@@ -22,7 +25,7 @@ export async function signInMember(request: APIRequestContext, { url, db }: Work
       .prepare(
         "INSERT INTO account(id,account_id,provider_id,user_id,password,updated_at) VALUES (?,?,'credential',?,?,1)",
       )
-      .bind(id, id, id, await hashSeedPassword(password)),
+      .bind(id, id, id, await passwordHash),
   ]);
   const login = await request.post(new URL("/api/auth/sign-in/email", url).href, {
     headers: { origin: url.origin },

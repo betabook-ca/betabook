@@ -210,7 +210,7 @@ test(
 
 test(
   "landscape navigation clears either side of the device safe area",
-  { tag: ["@app", "@layout"] },
+  { tag: ["@app", "@behavior"] },
   async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(appBaseURL);
