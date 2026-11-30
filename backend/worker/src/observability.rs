@@ -129,22 +129,35 @@ pub fn background_error(operation: &str, detail: impl std::fmt::Display) {
     );
 }
 
+#[derive(serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+enum ErrorBoundary {
+    Page,
+    Global,
+}
+
+#[derive(serde::Deserialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+pub(crate) struct ClientErrorReport<'a> {
+    boundary: ErrorBoundary,
+    digest: Option<&'a str>,
+    message: &'a str,
+    path: &'a str,
+}
+
 pub fn client_report(body: &Value) -> Option<Value> {
-    let path = body["path"].as_str()?;
-    let message = body["message"].as_str()?;
-    let boundary = body["boundary"].as_str()?;
-    if !matches!(boundary, "page" | "global")
-        || !path.starts_with('/')
-        || path.encode_utf16().count() > 512
+    use serde::Deserialize;
+    let report = ClientErrorReport::deserialize(body).ok()?;
+    if !report.path.starts_with('/')
+        || report.path.encode_utf16().count() > 512
+        || body.get("digest").is_some_and(Value::is_null)
     {
         return None;
     }
-    let mut value = json!({"event":"client_error","boundary":boundary,"path":clean_path(path),"message":clean_text(message)});
-    if let Some(digest) = body.get("digest") {
-        let text = digest.as_str()?;
-        if DIGEST.is_match(text) {
-            value["digest"] = Value::String(text.to_owned());
-        }
+    let mut value = json!({"event":"client_error","boundary":report.boundary,"path":clean_path(report.path),"message":clean_text(report.message)});
+    if let Some(digest) = report.digest.filter(|s| DIGEST.is_match(s)) {
+        value["digest"] = json!(digest);
     }
     Some(value)
 }

@@ -1,3 +1,4 @@
+use super::catalog_payloads::{PublicAreaPage, PublicClimbPage};
 use axum::{
     Json,
     extract::{OriginalUri, Path, State},
@@ -124,12 +125,12 @@ pub async fn area_details(
     let trail = get_public_area_trail(state.db(), id).await?;
     let ancestors = &trail[..trail.len().saturating_sub(1)];
     let subareas = get_public_subareas(state.db(), id).await?;
-    Ok(Json(json!({
-        "area": area,
-        "ancestors": ancestors,
-        "trail": trail,
-        "subareas": subareas,
-    }))
+    Ok(Json(PublicAreaPage {
+        area,
+        ancestors,
+        trail: &trail,
+        subareas,
+    })
     .into_response())
 }
 
@@ -157,13 +158,13 @@ pub async fn climb_details(
     let ancestors = &trail[..trail.len().saturating_sub(1)];
     let public_sends = get_public_sends_for_climb(state.db(), id).await?;
     let videos = get_climb_videos(state.db(), id, None, CLIMB_VIDEO_LIMIT).await?;
-    Ok(Json(json!({
-        "climb": climb,
-        "area": area,
-        "ancestors": ancestors,
-        "trail": trail,
-        "publicSends": public_sends,
-        "videos": videos,
-    }))
+    Ok(Json(PublicClimbPage {
+        climb,
+        area,
+        ancestors,
+        trail: &trail,
+        public_sends,
+        videos,
+    })
     .into_response())
 }

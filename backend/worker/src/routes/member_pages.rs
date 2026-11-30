@@ -1,3 +1,8 @@
+use super::catalog_payloads::{AreaChoice, MemberAreaPage, MemberClimbPage, NewClimbPage};
+use super::member_payloads::{
+    AccountIdentity, AccountPage, CatalogExportInfo, FeedView, FriendsView, MemberFeedPage,
+    MemberFriendsPage, NotificationPreferences,
+};
 use super::profile_payloads::{
     JournalResponse, JournalSlice, JournalView, JournalWorkspace, ProfilePage, ProfileTab,
     SendsResponse, SendsView, SendsWorkspace, SharedOwner, SharedProfile,
@@ -622,11 +627,15 @@ pub async fn feed_page_loader(
     let friends = get_friends_page(state.db(), &session.user.id, false, 0).await?;
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "view": view,
-            "page": page,
-            "hasFriends": !friends.friends.is_empty(),
-        }),
+        MemberFeedPage {
+            view: if view == "sends" {
+                FeedView::Sends
+            } else {
+                FeedView::All
+            },
+            page,
+            has_friends: !friends.friends.is_empty(),
+        },
     ))
 }
 
@@ -657,11 +666,15 @@ pub async fn friends_page_loader(
     };
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "view": view,
-            "page": page,
-            "suggestions": suggestions,
-        }),
+        MemberFriendsPage {
+            view: if requests_only {
+                FriendsView::Requests
+            } else {
+                FriendsView::Friends
+            },
+            page,
+            suggestions,
+        },
     ))
 }
 
@@ -702,12 +715,12 @@ pub async fn account_page_loader(
         let area_count = meta.get("areaCount").and_then(|s| s.parse::<u64>().ok());
         let climb_count = meta.get("climbCount").and_then(|s| s.parse::<u64>().ok());
         match (generated_at, area_count, climb_count) {
-            (Some(generated), Some(areas), Some(climbs)) => Some(json!({
-                "generatedAt": generated,
-                "areaCount": areas,
-                "climbCount": climbs,
-                "size": head.size(),
-            })),
+            (Some(generated_at), Some(area_count), Some(climb_count)) => Some(CatalogExportInfo {
+                generated_at,
+                area_count,
+                climb_count,
+                size: head.size(),
+            }),
             _ => None,
         }
     } else {
@@ -726,33 +739,42 @@ pub async fn account_page_loader(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "user": {
-                "id": session.user.id,
-                "name": name,
-                "email": session.user.email,
-                "image": image,
+        AccountPage {
+            user: AccountIdentity {
+                id: session.user.id,
+                name,
+                email: session.user.email,
+                image,
             },
-            "isPrivate": is_private,
-            "journalVisibility": user.as_ref().map(|u| u.journal_visibility.as_str()).unwrap_or("friends"),
-            "sendCommentVisibility": user.as_ref().map(|u| u.send_comment_visibility.as_str()).unwrap_or("public"),
-            "tripVisibility": user.as_ref().map(|u| u.trip_visibility.as_str()).unwrap_or("friends"),
-            "climbListVisibility": user.as_ref().map(|u| u.climb_list_visibility.as_str()).unwrap_or("friends"),
-            "gradePreferences": {
-                "boulder": user.as_ref().map(|u| u.boulder_grade_scale.as_str()).unwrap_or("hueco"),
-                "rope": user.as_ref().map(|u| u.rope_grade_scale.as_str()).unwrap_or("yds"),
+            is_private,
+            journal_visibility: user
+                .as_ref()
+                .map_or("friends", |u| u.journal_visibility.as_str()),
+            send_comment_visibility: user
+                .as_ref()
+                .map_or("public", |u| u.send_comment_visibility.as_str()),
+            trip_visibility: user
+                .as_ref()
+                .map_or("friends", |u| u.trip_visibility.as_str()),
+            climb_list_visibility: user
+                .as_ref()
+                .map_or("friends", |u| u.climb_list_visibility.as_str()),
+            grade_preferences: grade_prefs_from_strings(
+                user.as_ref()
+                    .map_or("hueco", |u| u.boulder_grade_scale.as_str()),
+                user.as_ref().map_or("yds", |u| u.rope_grade_scale.as_str()),
+            ),
+            notifications: NotificationPreferences {
+                friend_request_emails: user.as_ref().is_none_or(|u| u.email_friend_requests),
+                friend_request_push: user.as_ref().is_some_and(|u| u.push_friend_requests),
+                friend_send_push: user.as_ref().is_some_and(|u| u.push_friend_sends),
             },
-            "notifications": {
-                "friendRequestEmails": user.as_ref().is_none_or(|u| u.email_friend_requests),
-                "friendRequestPush": user.as_ref().is_some_and(|u| u.push_friend_requests),
-                "friendSendPush": user.as_ref().is_some_and(|u| u.push_friend_sends),
-            },
-            "pushPublicKey": super::push::vapid(&state).map(|v| v.public_key()),
-            "shareUrl": share_url,
-            "turnstileSiteKey": turnstile_site_key,
-            "catalogExport": catalog_export,
-            "isAdmin": role == Some("admin"),
-        }),
+            push_public_key: super::push::vapid(&state).map(|v| v.public_key()),
+            share_url,
+            turnstile_site_key,
+            catalog_export,
+            is_admin: role == Some("admin"),
+        },
     ))
 }
 
@@ -1017,13 +1039,13 @@ pub async fn area_page_loader(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "area": area,
-            "ancestors": ancestors,
-            "subareas": subareas,
-            "gradeHistogramRows": grade_histogram_rows,
-            "climbsPage": page,
-        }),
+        MemberAreaPage {
+            area,
+            ancestors,
+            subareas,
+            grade_histogram_rows,
+            climbs_page: page,
+        },
     ))
 }
 
@@ -1077,16 +1099,16 @@ pub async fn climb_page_loader(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "climb": climb,
-            "area": area,
-            "ancestors": ancestors,
-            "userSend": user_send,
-            "summary": summary,
-            "journalEntries": journal_entries,
-            "videos": videos,
-            "sendsPage": sends_page,
-        }),
+        MemberClimbPage {
+            climb,
+            area,
+            ancestors,
+            user_send,
+            summary,
+            journal_entries,
+            videos,
+            sends_page,
+        },
     ))
 }
 
@@ -1107,11 +1129,11 @@ pub async fn new_climb_page_loader(
                 .map(|a| a.name.as_str())
                 .collect::<Vec<_>>()
                 .join(" / ");
-            json!({
-                "id": area.id,
-                "name": area.name,
-                "ancestorPath": ancestor_path,
-            })
+            AreaChoice {
+                id: area.id,
+                name: area.name.clone(),
+                ancestor_path,
+            }
         })
     } else {
         None
@@ -1119,7 +1141,7 @@ pub async fn new_climb_page_loader(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({ "selectedArea": selected_area }),
+        NewClimbPage { selected_area },
     ))
 }
 

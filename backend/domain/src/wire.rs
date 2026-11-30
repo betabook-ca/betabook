@@ -46,3 +46,19 @@ pub struct AscentStyleCounts {
     pub redpoint: i64,
     pub onsight: i64,
 }
+
+#[derive(schemars::JsonSchema)]
+#[schemars(rename_all = "lowercase")]
+pub enum SharingAudience {
+    Private,
+    Friends,
+    Public,
+}
+#[derive(schemars::JsonSchema)]
+#[schemars(rename_all = "lowercase")]
+pub enum CommentAudience {
+    Private,
+    Friends,
+    Public,
+    Everyone,
+}

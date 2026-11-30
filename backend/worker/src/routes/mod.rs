@@ -1,6 +1,7 @@
 pub mod actions;
 pub mod avatars;
 pub mod catalog_export;
+pub(crate) mod catalog_payloads;
 pub mod climb_lists;
 pub mod entry_pages;
 pub mod goal_refresh;
@@ -9,6 +10,7 @@ pub mod import_sources;
 pub mod imports;
 pub mod journal_photos;
 pub mod member_pages;
+pub(crate) mod member_payloads;
 pub mod member_search;
 pub mod moderation;
 pub mod profile_analytics;

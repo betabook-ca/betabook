@@ -5,6 +5,17 @@ use serde::Serialize;
 
 use crate::executor::{DbError, DbExecutor, DbParam};
 
+// The complete R2 download shape. Production writes each array in pages.
+#[cfg(feature = "api-spec")]
+#[derive(schemars::JsonSchema)]
+#[schemars(rename_all = "camelCase")]
+pub struct CatalogSnapshot {
+    pub schema_version: u32,
+    pub generated_at: String,
+    pub areas: Vec<CatalogAreaRow>,
+    pub climbs: Vec<ExportClimbItem<'static>>,
+}
+
 pub const CATALOG_EXPORT_KEY: &str = "catalog/latest.json";
 pub const CATALOG_EXPORT_SCHEMA_VERSION: u32 = 1;
 pub const DEFAULT_CATALOG_PAGE_SIZE: usize = 1000;

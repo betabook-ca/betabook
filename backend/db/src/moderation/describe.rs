@@ -4,12 +4,17 @@ use betabook_domain::slug::{area_href, climb_href};
 use serde::Serialize;
 
 #[derive(Serialize)]
+#[cfg_attr(
+    feature = "api-spec",
+    derive(schemars::JsonSchema),
+    schemars(rename = "ReviewDescription")
+)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct Description {
+pub struct Description {
+    pub href: String,
     pub summary: String,
     pub requester_summary: String,
     pub details: Vec<String>,
-    pub href: String,
 }
 
 fn excerpt(text: Option<&str>) -> String {
@@ -24,7 +29,7 @@ fn excerpt(text: Option<&str>) -> String {
 }
 
 impl Description {
-    pub fn for_change(c: &Change) -> Self {
+    pub(super) fn for_change(c: &Change) -> Self {
         let f = &c.facts;
         let p = &c.payload;
         let name = f.name.as_deref().unwrap_or("?");

@@ -5,6 +5,16 @@ use worker::{Cache, Fetch, Headers, Method, Request, RequestInit, Response, web_
 
 use crate::state::{ApiError, AppState};
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UsageReport {
+    period_start: String,
+    period_end: String,
+    worker_requests: f64,
+    worker_cpu_ms: f64,
+    d1_rows_read: f64,
+}
 fn usage_query(account: &str, first: Date, through: Date) -> (Value, usize) {
     let mut variables = Map::from_iter([("accountTag".to_owned(), json!(account))]);
     let mut declarations = "$accountTag: string!".to_owned();
@@ -30,7 +40,13 @@ fn usage_query(account: &str, first: Date, through: Date) -> (Value, usize) {
     )
 }
 
-async fn load(account: &str, token: &str, first: Date, end: Date, through: Date) -> Option<Value> {
+async fn load(
+    account: &str,
+    token: &str,
+    first: Date,
+    end: Date,
+    through: Date,
+) -> Option<UsageReport> {
     let (query, windows) = usage_query(account, first, through);
     let h = Headers::new();
     h.set("Content-Type", "application/json").ok()?;
@@ -57,18 +73,22 @@ async fn load(account: &str, token: &str, first: Date, end: Date, through: Date)
             .filter_map(|i| data.get(&format!("{prefix}{i}"))?[0]["sum"][field].as_f64())
             .sum()
     };
-    Some(
-        json!({"periodStart":first.to_string(),"periodEnd":end.to_string(),"workerRequests":sum("workers","requests"),"workerCpuMs":sum("workers","cpuTimeUs")/1000.0,"d1RowsRead":sum("d1","rowsRead")}),
-    )
+    Some(UsageReport {
+        period_start: first.to_string(),
+        period_end: end.to_string(),
+        worker_requests: sum("workers", "requests"),
+        worker_cpu_ms: sum("workers", "cpuTimeUs") / 1000.0,
+        d1_rows_read: sum("d1", "rowsRead"),
+    })
 }
 
 #[worker::send]
-pub async fn usage(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+pub async fn usage(State(state): State<AppState>) -> Result<Json<Option<UsageReport>>, ApiError> {
     let (Some(account), Some(token)) = (
         state.env_var("CLOUDFLARE_USAGE_ACCOUNT_ID"),
         state.env_var("CLOUDFLARE_USAGE_API_TOKEN"),
     ) else {
-        return Ok(Json(Value::Null));
+        return Ok(Json(None));
     };
     let today = OffsetDateTime::from_unix_timestamp(state.now_ms() / 1000)
         .map_err(ApiError::internal)?
@@ -93,7 +113,7 @@ pub async fn usage(State(state): State<AppState>) -> Result<Json<Value>, ApiErro
     )
     .await;
     let ttl = if usage.is_some() { 3600 } else { 300 };
-    let value = usage.unwrap_or(Value::Null);
+    let value = usage;
     if let Ok(mut response) = Response::from_json(&value) {
         response
             .headers_mut()
