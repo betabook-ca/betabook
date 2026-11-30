@@ -1,4 +1,5 @@
 use super::{ConcurrentWrite, migrated_db, run_async};
+use betabook_db::journal::JournalEntryWrite;
 use betabook_db::{
     DbExecutor,
     journal::{create_journal_entry_with_sync, update_journal_entry_with_sync},
@@ -46,13 +47,15 @@ fn edit_of_a_concurrently_deleted_entry_reports_a_conflict() {
             };
             let result = update_journal_entry_with_sync(
                 &raced,
-                "owner",
                 1,
-                &entry(false),
-                false,
-                tags.as_deref(),
-                None,
-                1,
+                JournalEntryWrite {
+                    user_id: "owner",
+                    input: &entry(false),
+                    carries_send_fields: false,
+                    companions: tags.as_deref(),
+                    photos: None,
+                    now_ms: 1,
+                },
             )
             .await;
             assert!(
@@ -69,9 +72,19 @@ fn first_ascent_and_repeat_classification_detect_concurrent_changes() {
         let db = migrated_db();
         fixture(&db).await.expect("seed journal");
         // The action observed a send when it classified this as a repeat.
-        let result =
-            create_journal_entry_with_sync(&db, "owner", &entry(true), None, false, None, None, 1)
-                .await;
+        let result = create_journal_entry_with_sync(
+            &db,
+            None,
+            JournalEntryWrite {
+                user_id: "owner",
+                input: &entry(true),
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: 1,
+            },
+        )
+        .await;
         let changed = "The send changed while this entry was being saved — try again";
         assert!(
             matches!(result, Err(MutationError::Validation(ref msg)) if msg == changed),
@@ -93,13 +106,15 @@ fn first_ascent_and_repeat_classification_detect_concurrent_changes() {
         };
         let result = create_journal_entry_with_sync(
             &raced,
-            "owner",
-            &entry(true),
             Some(&send),
-            true,
-            None,
-            None,
-            1,
+            JournalEntryWrite {
+                user_id: "owner",
+                input: &entry(true),
+                carries_send_fields: true,
+                companions: None,
+                photos: None,
+                now_ms: 1,
+            },
         )
         .await;
         assert!(

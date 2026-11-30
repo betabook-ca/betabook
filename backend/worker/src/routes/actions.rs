@@ -1,3 +1,5 @@
+use betabook_db::journal::JournalEntryWrite;
+use betabook_db::sends::SendEdit;
 use std::collections::HashSet;
 
 use axum::{
@@ -1463,13 +1465,15 @@ pub async fn dispatch_action(
                 state.db(),
                 &session.user.id,
                 send_id,
-                &input,
-                companions.as_deref(),
-                expected_je_id,
-                tags_changed,
-                normalized_tags.as_deref(),
-                photos.as_deref(),
-                state.now_ms(),
+                SendEdit {
+                    input: &input,
+                    companions: companions.as_deref(),
+                    expected_journal_entry_id: expected_je_id,
+                    tags_changed,
+                    normalized_tags: normalized_tags.as_deref(),
+                    photos: photos.as_deref(),
+                    now_ms: state.now_ms(),
+                },
             )
             .await;
             map_mutation_result(res, |_| {
@@ -1558,13 +1562,15 @@ pub async fn dispatch_action(
 
             let res = create_journal_entry_with_sync(
                 state.db(),
-                &session.user.id,
-                &input,
                 send_input_if_new.as_ref(),
-                has_send_fields,
-                companions.as_deref(),
-                photos.as_deref(),
-                state.now_ms(),
+                JournalEntryWrite {
+                    user_id: &session.user.id,
+                    input: &input,
+                    carries_send_fields: has_send_fields,
+                    companions: companions.as_deref(),
+                    photos: photos.as_deref(),
+                    now_ms: state.now_ms(),
+                },
             )
             .await;
             map_mutation_result(res, |_| {
@@ -1628,13 +1634,15 @@ pub async fn dispatch_action(
             };
             let res = update_journal_entry_with_sync(
                 state.db(),
-                &session.user.id,
                 entry_id,
-                &input,
-                carries_send_fields(&form),
-                companions.as_deref(),
-                photos.as_deref(),
-                state.now_ms(),
+                JournalEntryWrite {
+                    user_id: &session.user.id,
+                    input: &input,
+                    carries_send_fields: carries_send_fields(&form),
+                    companions: companions.as_deref(),
+                    photos: photos.as_deref(),
+                    now_ms: state.now_ms(),
+                },
             )
             .await;
             map_mutation_result(res, |_| {

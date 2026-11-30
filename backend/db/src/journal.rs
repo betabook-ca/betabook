@@ -15,7 +15,7 @@ use crate::journal_photos::{
 };
 use crate::member_catalog::get_climb_by_id;
 use crate::sends::{
-    MutationError, SentJournalInsert, build_companion_insert_stmt,
+    MutationError, SendUpdateKind, SentJournalInsert, build_companion_insert_stmt,
     build_companion_replacement_stmts, build_journal_entry_guard_stmt,
     build_mirrored_send_update_stmt, build_send_insert_stmt, build_sent_journal_insert_stmt,
     get_sent_journal_entries, get_user_send_for_climb, journal_hashtags_condition,
@@ -491,20 +491,28 @@ fn map_entry_batch_error(err: DbError, invariant_message: &str) -> MutationError
         .unwrap_or_else(|| map_companion_or_invariant_error(err, invariant_message))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one entry save, written in a single batch from every part of the form"
-)]
+pub struct JournalEntryWrite<'a> {
+    pub user_id: &'a str,
+    pub input: &'a ValidatedJournalInput,
+    pub carries_send_fields: bool,
+    pub companions: Option<&'a [String]>,
+    pub photos: Option<&'a [i64]>,
+    pub now_ms: i64,
+}
+
 pub async fn create_journal_entry_with_sync<D: DbExecutor>(
     db: &D,
-    user_id: &str,
-    input: &ValidatedJournalInput,
     send_input_if_new_ascent: Option<&ValidatedSendInput>,
-    carries_send_fields: bool,
-    companions: Option<&[String]>,
-    photos: Option<&[i64]>,
-    now_ms: i64,
+    write: JournalEntryWrite<'_>,
 ) -> Result<(), MutationError> {
+    let JournalEntryWrite {
+        user_id,
+        input,
+        carries_send_fields,
+        companions,
+        photos,
+        now_ms,
+    } = write;
     let climb = match input.climb_id {
         None => None,
         Some(cid) => Some(
@@ -592,9 +600,10 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
                     user_id,
                     c.id,
                     existing.id,
-                    Some(date_sent),
-                    existing.comment.as_deref(),
-                    None,
+                    SendUpdateKind::Journal {
+                        date_sent,
+                        comment: existing.comment.as_deref(),
+                    },
                     None,
                     now_ms,
                 )?,
@@ -700,20 +709,19 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one entry save, written in a single batch from every part of the form"
-)]
 pub async fn update_journal_entry_with_sync<D: DbExecutor>(
     db: &D,
-    user_id: &str,
     entry_id: i64,
-    input: &ValidatedJournalInput,
-    carries_send_fields: bool,
-    companions: Option<&[String]>,
-    photos: Option<&[i64]>,
-    now_ms: i64,
+    write: JournalEntryWrite<'_>,
 ) -> Result<(), MutationError> {
+    let JournalEntryWrite {
+        user_id,
+        input,
+        carries_send_fields,
+        companions,
+        photos,
+        now_ms,
+    } = write;
     let existing = get_journal_entry(db, entry_id, user_id)
         .await?
         .ok_or_else(|| MutationError::Validation("Entry not found".to_string()))?;
