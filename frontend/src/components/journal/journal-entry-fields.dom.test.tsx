@@ -186,7 +186,9 @@ it.each(["rejection", "exception"])(
     expect(Array.from(onSave.mock.calls[1][0].entries())).toEqual(
       Array.from(onSave.mock.calls[0][0].entries()),
     );
-    expect(onPendingChange.mock.calls).toEqual([[true], [false], [true], [false]]);
+    await waitFor(() =>
+      expect(onPendingChange.mock.calls).toEqual([[true], [false], [true], [false]]),
+    );
   },
 );
 
@@ -484,4 +486,32 @@ it("offers Save and add another only on a new outdoor session", () => {
   cleanup();
   setup();
   expect(screen.queryByRole("button", { name: "Save and add another" })).not.toBeInTheDocument();
+});
+
+it("restores draft video links when switching back to an ascent", async () => {
+  const { user } = setup();
+  await openDetails(user);
+  await user.click(screen.getByRole("radio", { name: "Flash" }));
+  await user.click(screen.getByRole("textbox", { name: "Video link 1" }));
+  await user.paste("https://youtu.be/dQw4w9WgXcQ");
+  await user.click(screen.getByRole("radio", { name: "Session" }));
+  await user.click(screen.getByRole("radio", { name: "Redpoint" }));
+  expect(screen.getByRole("textbox", { name: "Video link 1" })).toHaveValue(
+    "https://youtu.be/dQw4w9WgXcQ",
+  );
+});
+
+it("releases its dialog's pending state when a saving form unmounts", async () => {
+  let finish!: (result: ActionResult) => void;
+  const { user, onPendingChange } = setup({
+    onSave: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  await user.click(screen.getByRole("button", { name: "Save entry" }));
+  expect(onPendingChange).toHaveBeenLastCalledWith(true);
+  cleanup();
+  expect(onPendingChange).toHaveBeenLastCalledWith(false);
+  await act(async () => finish(success));
 });

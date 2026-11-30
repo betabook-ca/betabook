@@ -27,7 +27,12 @@ function OwnerBoard({ userId, sent }: { userId: string; sent: boolean }) {
     scope: userId,
     query: variant,
     load: (signal) =>
-      fetchApi("/api/pages/users/{id}/projects", { path: { id: userId }, query: { sent }, signal }),
+      fetchApi("/api/pages/users/{id}/projects", {
+        sessionEvents: true,
+        path: { id: userId },
+        query: { sent },
+        signal,
+      }),
   });
   const board = query === variant ? data : undefined;
   return (

@@ -25,6 +25,46 @@ function assertClearedSessionCookies(response: SmokeResponse) {
   }
 }
 
+export async function testVerificationResends({
+  server,
+  db,
+  signIn,
+  origin,
+}: SmokeContext & { origin: string }) {
+  const owner = "resend-member";
+  const email = owner + "@example.test";
+  await signIn(owner);
+  await db.prepare("UPDATE user SET email_verified=0 WHERE id=?").bind(owner).run();
+  const path = "/api/auth/send-verification-email";
+  const request = (address: string, ip: string) =>
+    server.fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin, "cf-connecting-ip": ip },
+      body: JSON.stringify({ email: address }),
+    });
+  for (const suffix of [1, 2, 3, 4]) {
+    const address = suffix % 2 ? email : email.toUpperCase();
+    assert.deepEqual(await apiJson(request(address, "192.0.2." + suffix), path), { status: true });
+  }
+  const tokens = await db
+    .prepare(
+      "SELECT count(*) AS n FROM verification WHERE value=? AND identifier LIKE 'email-verification:%'",
+    )
+    .bind(owner)
+    .first<number>("n");
+  assert.equal(tokens, 3);
+
+  for (const suffix of [1, 2, 3]) {
+    assert.equal(
+      (await request("other" + suffix + "@example.test", "2001:db8::" + suffix)).status,
+      200,
+    );
+  }
+  const limited = await request("unregistered@example.test", "2001:db8::4");
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
+}
+
 export async function testAuthLifecycle({
   server,
   db,

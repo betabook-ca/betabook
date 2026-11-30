@@ -7,12 +7,8 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync } from "node:fs";
 
-import { findLocalDb } from "./d1-local.ts";
-
 const run = (script: string, args: string[] = []) =>
   execFileSync("pnpm", ["run", script, ...args], { stdio: "inherit" });
-
-const hasLocalDb = () => findLocalDb() !== undefined;
 
 /** Each returns false when there was nothing to do. */
 const steps: [name: string, body: () => boolean][] = [
@@ -29,7 +25,6 @@ const steps: [name: string, body: () => boolean][] = [
   [
     "database",
     () => {
-      if (hasLocalDb()) return false;
       run("db:migrate:local");
       return true;
     },

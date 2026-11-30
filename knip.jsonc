@@ -24,7 +24,6 @@
         "!tests/**!",
         "!frontend/.storybook/**!",
         "!playwright.config.ts!",
-        "!frontend/src/spa/**/*.dom.test.*!",
       ],
       // The dev task runner and the release bundler it installs.
       "ignoreBinaries": ["mise", "worker-build"],

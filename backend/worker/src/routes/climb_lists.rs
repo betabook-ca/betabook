@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use super::actions::{action_err, action_ok, action_value, allow_rate_limit, map_mutation_result};
 use super::member_pages::{ProfileHeaderData, profile_header_data};
 use crate::{
-    auth::session::{require_member_session, resolve_optional_session},
+    auth::session::{require_member_session, resolve_optional_member_session},
     state::{ApiError, AppState},
 };
 
@@ -120,15 +120,8 @@ pub(super) async fn shared_viewer(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Option<String>, ApiError> {
-    let session = resolve_optional_session(state, headers).await?;
-    Ok(session
-        .filter(|s| {
-            betabook_domain::terms::has_accepted_current_terms(
-                s.user.terms_version.as_deref(),
-                s.user.terms_accepted_at,
-            )
-        })
-        .map(|s| s.user.id))
+    let session = resolve_optional_member_session(state, headers).await?;
+    Ok(session.map(|s| s.user.id))
 }
 
 #[worker::send]
@@ -258,14 +251,10 @@ async fn mutate(
 
 pub(super) async fn action(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     name: &str,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let owner = &session.user.id;
     if name != "unshareClimbList"
         && !allow_rate_limit(state, "CLIMB_LIST_RATE_LIMITER", owner).await

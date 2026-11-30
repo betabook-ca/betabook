@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 // Bare Node.js does not resolve the app's @/ alias; read the current tour version directly.
 // oxlint-disable-next-line import/no-relative-parent-imports
 import { PRODUCT_TOURS } from "../frontend/src/lib/product-tour.ts";
+import { friendshipPair, syntheticUsers } from "./seed-utils.ts";
 
 const journalTour = PRODUCT_TOURS.find((tour) => tour.id === "journal");
 if (!journalTour) throw new Error("The journal tour is not registered");
@@ -12,11 +13,7 @@ export const JOURNAL_TOUR_VERSION = journalTour.version;
 /** The caller owns the transaction. Reset synthetic friendships while preserving
  * the development account's journal, send history and privacy settings. */
 export function seedSocialData(db: DatabaseSync, viewerId: string): number {
-  const users = db
-    .prepare(
-      "SELECT id, email FROM user WHERE email GLOB 'climber[0-9]*@example.com' ORDER BY CAST(substr(email, 8) AS INTEGER)",
-    )
-    .all() as { id: string; email: string }[];
+  const users = syntheticUsers(db);
   const privacy = db.prepare(
     "UPDATE user SET is_private = ?, journal_visibility = ?, send_comment_visibility = ? WHERE id = ?",
   );
@@ -34,7 +31,7 @@ export function seedSocialData(db: DatabaseSync, viewerId: string): number {
   let total = 0;
   function add(requester: string, recipient: string, status: "pending" | "accepted") {
     if (requester === recipient) return;
-    const [a, b] = requester < recipient ? [requester, recipient] : [recipient, requester];
+    const [a, b] = friendshipPair(requester, recipient);
     total += Number(connect.run(a, b, requester, status, createdAt).changes);
   }
   for (const [i, person] of users.entries()) {
@@ -145,7 +142,7 @@ function addCompanionScenarios(
     // Every social refresh resets synthetic friendships, cascading old tags.
     // Reattach these explicit fixture tags even when their entry already exists.
     if (companionId) {
-      const [a, b] = authorId < companionId ? [authorId, companionId] : [companionId, authorId];
+      const [a, b] = friendshipPair(authorId, companionId);
       insertCompanion.run(entry.id, companionId, a, b);
     }
   }

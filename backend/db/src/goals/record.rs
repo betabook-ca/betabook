@@ -1,8 +1,8 @@
 //! The live goal-period projection used by both pagination and achievements.
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum GoalKind {
+pub(crate) enum GoalKind {
     Volume,
     Grade,
     Training,
@@ -10,9 +10,9 @@ enum GoalKind {
     NewAreas,
 }
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
-#[derive(serde::Deserialize, serde::Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
-enum GoalCadence {
+pub(crate) enum GoalCadence {
     None,
     Week,
     Month,
@@ -37,12 +37,13 @@ enum GoalGradeMatch {
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
 #[derive(serde::Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct GoalRecord {
-    id: i64,
+    pub(crate) id: i64,
     user_id: String,
-    kind: GoalKind,
-    target: i64,
+    pub(crate) kind: GoalKind,
+    pub(crate) target: i64,
     #[cfg_attr(
         feature = "api-spec",
         schemars(with = "Option<betabook_domain::grades::ClimbType>")
@@ -50,19 +51,19 @@ pub struct GoalRecord {
     discipline: Option<String>,
     grade: Option<i64>,
     timeframe: GoalTimeframe,
-    repeat: GoalCadence,
+    pub(crate) repeat: GoalCadence,
     start_date: String,
     end_date: String,
-    timezone: String,
+    pub(crate) timezone: String,
     grade_match: GoalGradeMatch,
     tags: Vec<String>,
-    archived: bool,
+    pub(crate) archived: bool,
     recurring_end_date: Option<String>,
     today: String,
-    period_start: String,
-    period_end: String,
-    progress: i64,
-    completed_date: Option<String>,
+    pub(crate) period_start: String,
+    pub(crate) period_end: String,
+    pub(crate) progress: i64,
+    pub(crate) completed_date: Option<String>,
 }
 
 /// Parse the SQLite text discriminator into the same enum used for serialization.
@@ -99,5 +100,16 @@ impl GoalRecord {
             completed_date: row.get_opt_string("completedDate")?,
             tags: serde_json::from_str(&row.get_string("tags")?)?,
         })
+    }
+}
+
+impl GoalCadence {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Week => "week",
+            Self::Month => "month",
+            Self::Year => "year",
+        }
     }
 }

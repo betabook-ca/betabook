@@ -1,9 +1,7 @@
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::grades::{
-    BoulderScale, ClimbType, GradePreferences, RopeScale, format_grade, native_grade_array,
-};
+use crate::grades::{BoulderScale, ClimbType, RopeScale, native_grade_array};
 
 pub const ASCENT_STYLES: [&str; 3] = ["redpoint", "flash", "onsight"];
 pub const BOULDER_ASCENT_STYLES: [&str; 2] = ["redpoint", "flash"];
@@ -46,93 +44,48 @@ pub struct ValidatedJournalInput {
     pub tags: Option<Vec<String>>,
 }
 
-fn is_leap_year(year: i32) -> bool {
-    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-}
-
-fn days_in_month(year: i32, month: u32) -> u32 {
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 => {
-            if is_leap_year(year) {
-                29
-            } else {
-                28
-            }
-        }
-        _ => 0,
-    }
-}
-
-pub fn days_between(from: &str, to: &str) -> Option<i64> {
-    let days = |value| {
-        parse_iso_date_parts(value)
-            .map(|(y, m, d)| days_from_civil(i64::from(y), i64::from(m), i64::from(d)))
-    };
-    Some(days(to)? - days(from)?)
-}
-
-/// Howard Hinnant's civil-to-days conversion (days since 1970-01-01).
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let y = year - if month <= 2 { 1 } else { 0 };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-/// Howard Hinnant's days-to-civil conversion.
-fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = mp + if mp < 10 { 3 } else { -9 };
-    let year = y + if m <= 2 { 1 } else { 0 };
-    (year, m as u32, d as u32)
-}
-
-pub fn parse_iso_date_parts(value: &str) -> Option<(i32, u32, u32)> {
+pub(crate) fn civil_date(value: &str) -> Option<time::Date> {
     let bytes = value.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return None;
-    }
-    if !bytes[..4].iter().all(u8::is_ascii_digit)
-        || !bytes[5..7].iter().all(u8::is_ascii_digit)
-        || !bytes[8..10].iter().all(u8::is_ascii_digit)
+    if bytes.len() != 10
+        || !bytes.iter().enumerate().all(|(i, b)| {
+            if matches!(i, 4 | 7) {
+                *b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
     {
         return None;
     }
-    let year: i32 = value[..4].parse().ok()?;
-    let month: u32 = value[5..7].parse().ok()?;
-    let day: u32 = value[8..10].parse().ok()?;
-    if !(1..=12).contains(&month) {
-        return None;
-    }
-    let max_day = days_in_month(year, month);
-    if day == 0 || day > max_day {
-        return None;
-    }
-    Some((year, month, day))
+    time::Date::from_calendar_date(
+        value[..4].parse().ok()?,
+        time::Month::try_from(value[5..7].parse::<u8>().ok()?).ok()?,
+        value[8..].parse().ok()?,
+    )
+    .ok()
+}
+
+pub fn days_between(from: &str, to: &str) -> Option<i64> {
+    Some((civil_date(to)? - civil_date(from)?).whole_days())
+}
+
+pub fn parse_iso_date_parts(value: &str) -> Option<(i32, u32, u32)> {
+    let (year, month, day) = civil_date(value)?.to_calendar_date();
+    Some((year, u32::from(u8::from(month)), u32::from(day)))
 }
 
 pub fn is_real_iso_date(value: &str) -> bool {
-    parse_iso_date_parts(value).is_some()
+    civil_date(value).is_some()
 }
 
 pub fn latest_acceptable_send_date(today_iso: &str) -> String {
-    let Some((year, month, day)) = parse_iso_date_parts(today_iso) else {
-        return today_iso.to_string();
+    let Some(date) = civil_date(today_iso) else {
+        return today_iso.to_owned();
     };
-    let next_days = days_from_civil(i64::from(year), i64::from(month), i64::from(day)) + 1;
-    let (ny, nm, nd) = civil_from_days(next_days);
-    format!("{ny:04}-{nm:02}-{nd:02}")
+    match date.next_day() {
+        Some(next) => next.to_string(),
+        None => "10000-01-01".to_owned(),
+    }
 }
 
 fn is_youtube_id(value: &str) -> bool {
@@ -636,20 +589,7 @@ pub fn parse_rope_scale(value: &str) -> Result<RopeScale, &'static str> {
     RopeScale::parse(value).ok_or("Invalid grading system")
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct GoalTitleInput {
-    kind: String,
-    target: i64,
-    discipline: Option<String>,
-    grade: Option<i64>,
-    #[serde(default)]
-    grade_match: Option<String>,
-    repeat: String,
-    #[serde(default)]
-    tags: Option<Vec<String>>,
-}
-
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AscentStyle {
@@ -666,61 +606,6 @@ impl AscentStyle {
             Self::Onsight => "onsight",
         }
     }
-}
-
-pub fn format_goal_title(definition_json: &str, prefs: GradePreferences) -> Option<String> {
-    let goal: GoalTitleInput = serde_json::from_str(definition_json).ok()?;
-    let climb_type = goal.discipline.as_deref().and_then(ClimbType::parse);
-    let grade = match (climb_type, goal.grade) {
-        (Some(ct), Some(g)) => Some(format_grade(ct, Some(g), prefs)),
-        _ => None,
-    };
-    let suffix = if goal.repeat == "none" {
-        String::new()
-    } else {
-        format!(" every {}", goal.repeat)
-    };
-    let base = match goal.kind.as_str() {
-        "grade" => format!("Send my first {}", grade.unwrap_or("—")),
-        "volume" => {
-            let noun = if goal.target == 1 { "climb" } else { "climbs" };
-            let grade_part = match grade {
-                Some(g) => {
-                    let or_harder = if goal.grade_match.as_deref() == Some("at-least") {
-                        " or harder"
-                    } else {
-                        ""
-                    };
-                    format!(" at {g}{or_harder}")
-                }
-                None => String::new(),
-            };
-            format!("Send {} {noun}{grade_part}{suffix}", goal.target)
-        }
-        "days" => {
-            let noun = if goal.target == 1 { "day" } else { "days" };
-            format!("Climb on {} {noun}{suffix}", goal.target)
-        }
-        "new-areas" => {
-            let noun = if goal.target == 1 { "area" } else { "areas" };
-            format!("Visit {} new {noun}{suffix}", goal.target)
-        }
-        _ => {
-            let noun = if goal.target == 1 { "time" } else { "times" };
-            format!("Train {} {noun}{suffix}", goal.target)
-        }
-    };
-    let tags_suffix = match goal.tags {
-        Some(tags) if !tags.is_empty() => format!(
-            " · {}",
-            tags.iter()
-                .map(|t| format!("#{t}"))
-                .collect::<Vec<_>>()
-                .join(" ")
-        ),
-        _ => String::new(),
-    };
-    Some(format!("{base}{tags_suffix}"))
 }
 
 #[cfg(test)]
@@ -810,16 +695,10 @@ mod tests {
     }
 
     #[test]
-    fn validates_broken_climb_and_goal_title() {
+    fn validates_broken_climb() {
         assert!(assert_loggable_on_climb(Some("2026-06-01"), Some("2026-05-31")).is_ok());
         assert!(assert_loggable_on_climb(Some("2026-06-01"), Some("2026-06-01")).is_err());
         assert!(assert_loggable_on_climb(Some("2026-06-01"), None).is_err());
-
-        let json = r#"{"kind":"volume","target":5,"discipline":"boulder","grade":5,"gradeMatch":"at-least","repeat":"month","tags":["power"]}"#;
-        assert_eq!(
-            format_goal_title(json, GradePreferences::default()).as_deref(),
-            Some("Send 5 climbs at V4 or harder every month · #power")
-        );
     }
 
     #[test]

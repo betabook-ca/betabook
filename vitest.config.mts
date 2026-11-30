@@ -19,7 +19,7 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["frontend/src/**/*.test.{ts,tsx}"],
+          include: ["frontend/src/**/*.test.{ts,tsx}", "scripts/*.test.ts"],
           exclude: ["**/*.dom.test.{ts,tsx}"],
           setupFiles: ["./tests/vitest/setup-router-link.ts"],
         },

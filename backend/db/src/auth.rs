@@ -1,5 +1,3 @@
-use std::collections::HashSet;
-
 use betabook_domain::display_name::MAX_DISPLAY_NAME_LENGTH;
 use betabook_domain::password::random_hex;
 use betabook_domain::profile_share::friendship_pair;
@@ -7,7 +5,6 @@ use betabook_domain::terms::TERMS_VERSION;
 use serde::Serialize;
 
 use crate::executor::{DbError, DbExecutor, DbParam};
-use crate::fts::literal_prefix_condition;
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -304,49 +301,41 @@ pub async fn get_user_id_by_name_nocase<D: DbExecutor>(
     Ok(Some(row.get_string("id")?))
 }
 
-pub async fn get_taken_names_around<D: DbExecutor>(
-    db: &D,
-    base: &str,
-    stem: &str,
-) -> Result<HashSet<String>, DbError> {
-    let mut params = vec![DbParam::Text(base.to_string())];
-    let prefix = literal_prefix_condition("name", &format!("{stem} "), &mut params);
-    let sql = format!("SELECT name FROM user WHERE name = ? COLLATE NOCASE OR {prefix}");
-    let rows = db.query_all(&sql, &params).await?;
-    let mut taken = HashSet::with_capacity(rows.len());
-    for row in rows {
-        taken.insert(row.get_string("name")?.to_lowercase());
+fn truncate_utf16(s: &str, max: usize) -> &str {
+    let mut units = 0;
+    for (index, c) in s.char_indices() {
+        units += c.len_utf16();
+        if units > max {
+            return &s[..index];
+        }
     }
-    Ok(taken)
-}
-
-fn truncate_chars(s: &str, max: usize) -> &str {
-    match s.char_indices().nth(max) {
-        Some((idx, _)) => &s[..idx],
-        None => s,
-    }
+    s
 }
 
 pub async fn unique_display_name<D: DbExecutor>(db: &D, base: &str) -> Result<String, DbError> {
-    let trimmed_base = truncate_chars(base.trim(), MAX_DISPLAY_NAME_LENGTH).trim();
+    let trimmed_base = truncate_utf16(base.trim(), MAX_DISPLAY_NAME_LENGTH).trim();
     let base_name = if trimmed_base.is_empty() {
         "Climber"
     } else {
         trimmed_base
     };
-    let stem = truncate_chars(base_name, MAX_DISPLAY_NAME_LENGTH - 3);
-    let taken = get_taken_names_around(db, base_name, stem).await?;
-    if !taken.contains(&base_name.to_lowercase()) {
-        return Ok(base_name.to_string());
-    }
-    for n in 2..=99 {
-        let candidate = format!("{stem} {n}");
-        if !taken.contains(&candidate.to_lowercase()) {
-            return Ok(candidate);
-        }
+    let stem = truncate_utf16(base_name, MAX_DISPLAY_NAME_LENGTH - 3);
+    let candidates: Vec<_> = std::iter::once(base_name.to_owned())
+        .chain((2..=99).map(|n| format!("{stem} {n}")))
+        .collect();
+    if let Some(row) = db
+        .query_one(
+            "SELECT candidate.value AS name FROM json_each(?) candidate
+         WHERE NOT EXISTS (SELECT 1 FROM user WHERE name = candidate.value COLLATE NOCASE)
+         ORDER BY candidate.key LIMIT 1",
+            &[serde_json::to_string(&candidates)?.into()],
+        )
+        .await?
+    {
+        return row.get_string("name");
     }
     let suffix = random_hex(4).map_err(|e| DbError::Query(e.to_string()))?;
-    let short_stem = truncate_chars(base_name, MAX_DISPLAY_NAME_LENGTH - 9);
+    let short_stem = truncate_utf16(base_name, MAX_DISPLAY_NAME_LENGTH - 9);
     Ok(format!("{short_stem} {suffix}"))
 }
 
