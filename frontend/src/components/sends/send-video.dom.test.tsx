@@ -68,14 +68,24 @@ it("loads a lone Instagram video's player with the page, since it has no poster"
   expect(screen.getByRole("link", { name: "Open on Instagram" })).toHaveAttribute("href", REEL);
 });
 
-it("falls back to the label when the YouTube poster can't be loaded", () => {
-  const { container } = render(
+it("retries the poster when a different YouTube thumbnail is shown", () => {
+  const { container, rerender } = render(
     <SendVideoPosters videoUrls={[YOUTUBE]} title="Alex on Quiet Arete" />,
   );
   // user-event has no way to fail an image request; this is the browser's own error event.
   fireEvent.error(container.querySelector("img")!);
   expect(container.querySelector("img")).toBeNull();
   expect(screen.getByText("YouTube video")).toBeVisible();
+  rerender(
+    <SendVideoPosters
+      videoUrls={["https://www.youtube.com/watch?v=jNQXAC9IVRw"]}
+      title="Next send"
+    />,
+  );
+  expect(container.querySelector("img")).toHaveAttribute(
+    "src",
+    "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
+  );
 });
 
 it("shows several videos as a row of posters that open the dialog where it was pressed", async () => {
@@ -153,4 +163,17 @@ it("counts a send's videos on its button and pages through them one player at a 
   expect(next).toBeDisabled();
   await user.click(previous);
   expect(within(dialog).getByTitle("Instagram reel: Sam on Moss Ladder")).toBeInTheDocument();
+});
+
+it("keeps the current page within the available videos after one disappears", async () => {
+  const user = userEvent.setup();
+  const view = render(<SendVideoPosters videoUrls={[YOUTUBE, SHORT, REEL]} title="Quiet Arete" />);
+  await user.click(screen.getByRole("button", { name: /Play Instagram reel: Quiet Arete/ }));
+  expect(await screen.findByRole("status")).toHaveTextContent("3 of 3");
+  view.rerender(<SendVideoPosters videoUrls={[YOUTUBE, SHORT]} title="Quiet Arete" />);
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByRole("status")).toHaveTextContent("2 of 2");
+  expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+  await user.click(within(dialog).getByRole("button", { name: "Previous" }));
+  expect(within(dialog).getByRole("status")).toHaveTextContent("1 of 2");
 });
