@@ -13,6 +13,7 @@ pub mod member_search;
 pub mod moderation;
 pub mod profile_analytics;
 pub(crate) mod profile_payloads;
+pub(crate) mod progress_payloads;
 pub mod projects;
 pub mod public_catalog;
 mod public_catalog_html;
@@ -38,5 +39,7 @@ fn encode_segment(segment: &str) -> percent_encoding::PercentEncode<'_> {
 /// JSON action IDs may be encoded as integral floats by JavaScript clients.
 fn positive_id(value: &serde_json::Value) -> Option<i64> {
     let n = value.as_f64()?;
-    (n.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(&n)).then_some(n as i64)
+    (n.fract() == 0.0)
+        .then_some(n as i64)
+        .and_then(betabook_domain::public_catalog::positive_id)
 }

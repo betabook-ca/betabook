@@ -195,8 +195,8 @@ fn read_video_fields(form: &FormFields) -> Option<Vec<String>> {
 }
 
 pub(super) fn parse_pos_i64_arg(val: Option<&Value>, not_found: &str) -> Result<i64, String> {
-    val.and_then(Value::as_number)
-        .and_then(|number| betabook_domain::public_catalog::parse_id(&number.to_string()))
+    val.and_then(Value::as_i64)
+        .and_then(betabook_domain::public_catalog::positive_id)
         .ok_or_else(|| not_found.to_string())
 }
 

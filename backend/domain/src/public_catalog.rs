@@ -78,6 +78,12 @@ impl SubtreeClimbsSort {
     }
 }
 
+/// Identifiers crossing the browser boundary must be exact JavaScript integers.
+pub const MAX_SAFE_ID: i64 = 9_007_199_254_740_991;
+pub fn positive_id(id: i64) -> Option<i64> {
+    (1..=MAX_SAFE_ID).contains(&id).then_some(id)
+}
+
 pub fn parse_id(raw: &str) -> Option<i64> {
     let bytes = raw.as_bytes();
     if bytes.is_empty() || !(b'1'..=b'9').contains(&bytes[0]) {
@@ -86,9 +92,7 @@ pub fn parse_id(raw: &str) -> Option<i64> {
     if !bytes[1..].iter().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    raw.parse::<i64>()
-        .ok()
-        .filter(|&id| id <= 9_007_199_254_740_991)
+    raw.parse::<i64>().ok().and_then(positive_id)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -1,9 +1,10 @@
 //! Presentation of live goal periods. History pages use calendar months as cursors.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::goals::{GoalCadence, GoalRecord};
+use crate::goals::{
+    GoalCadence, GoalPage, GoalRecord, GoalYearSummary, RecurringGoalSummary, SummarizedGoal,
+};
 use betabook_domain::goals::missed_archive_date;
-use serde_json::{Value, json};
 
 use crate::DbError;
 
@@ -66,11 +67,13 @@ impl Period<'_> {
             .as_deref()
             .unwrap_or(&self.source.period_end)
     }
-    fn with_status(&self) -> Value {
-        let mut v = json!(self.source);
-        v["missed"] = json!(self.missed());
-        v["needsAction"] = json!(self.actionable());
-        v
+    fn with_status(&self) -> SummarizedGoal {
+        SummarizedGoal {
+            record: self.source.clone(),
+            missed: self.missed(),
+            needs_action: self.actionable(),
+            recurring: None,
+        }
     }
 }
 
@@ -183,7 +186,7 @@ fn recurring_history(
     periods: &[Period<'_>],
     id: i64,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Option<Value>, DbError> {
+) -> Result<Option<RecurringGoalSummary>, DbError> {
     let mut routine: Vec<_> = periods
         .iter()
         .filter(|p| p.source.id == id && p.source.repeat != GoalCadence::None)
@@ -212,16 +215,17 @@ fn recurring_history(
                     && p.source.period_start.as_str() < w.until.as_str()
                     && p.source.period_start.as_str() <= p.today
             })
-            .map(|p| p.source)
+            .map(|p| p.source.clone())
             .collect();
-        return Ok(Some(json!({
-            "met": recorded.iter().filter(|p| p.met()).count(),
-            "total": recorded.len(),
-            "recent": recent,
-            "hasMore": w.has_more,
-            "anchorMonth": w.anchor_month,
-            "nextOffset": w.next_offset,
-        })));
+        return Ok(Some(RecurringGoalSummary {
+            met: u32::try_from(recorded.iter().filter(|p| p.met()).count())
+                .map_err(|_| DbError::Column("met"))?,
+            total: u32::try_from(recorded.len()).map_err(|_| DbError::Column("total"))?,
+            recent,
+            has_more: w.has_more,
+            anchor_month: w.anchor_month,
+            next_offset: w.next_offset,
+        }));
     }
     Ok(None)
 }
@@ -232,7 +236,7 @@ pub fn summarize(
     offset: usize,
     selected_year: Option<i64>,
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Value, DbError> {
+) -> Result<GoalPage, DbError> {
     let mut zones = HashMap::new();
     for row in rows {
         let zone = row.timezone.as_str();
@@ -261,9 +265,11 @@ pub fn summarize(
             })
             .collect();
         active.sort_by_key(|g| (&g.source.period_end, g.source.id));
-        return Ok(
-            json!({"goals":active.iter().map(|g| g.with_status()).collect::<Vec<_>>(),"total":active.len(),"hasMore":false}),
-        );
+        return Ok(GoalPage {
+            goals: active.iter().map(|g| g.with_status()).collect(),
+            total: Some(active.len()),
+            ..Default::default()
+        });
     }
     let current_year = match periods.first() {
         Some(p) => year(p.today)?,
@@ -319,19 +325,26 @@ pub fn summarize(
     let mut goals = Vec::new();
     for g in ordered.iter().skip(offset).take(PAGE_SIZE) {
         let mut output = g.with_status();
-        if let Some(history) = recurring_history(&periods, g.source.id, today)? {
-            output["recurring"] = history;
-        }
+        output.recurring = recurring_history(&periods, g.source.id, today)?;
         goals.push(output);
     }
-    Ok(
-        json!({"goals":goals,"total":ordered.len(),"hasMore":ordered.len()>offset.saturating_add(PAGE_SIZE),"years":years,"summary":{"year":year,"achieved":achieved.len()}}),
-    )
+    Ok(GoalPage {
+        goals,
+        total: Some(ordered.len()),
+        has_more: ordered.len() > offset.saturating_add(PAGE_SIZE),
+        years: Some(years),
+        summary: Some(GoalYearSummary {
+            year,
+            achieved: achieved.len(),
+        }),
+        celebrations: None,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn fixed_today(_: &str) -> Result<String, DbError> {
         Ok("2026-09-11".into())
@@ -363,10 +376,10 @@ mod tests {
             period(2, "none", "2026-08-01", "2026-08-31", None),
             period(3, "none", "2026-07-01", "2026-07-31", None),
         ];
-        let active = summarize(&periods, "active", 0, None, &fixed_today)?;
+        let active = json!(summarize(&periods, "active", 0, None, &fixed_today)?);
         assert_eq!(active["total"], 1);
         assert_eq!(active["goals"][0]["needsAction"], true);
-        let history = summarize(&periods, "completed", 0, None, &fixed_today)?;
+        let history = json!(summarize(&periods, "completed", 0, None, &fixed_today)?);
         assert_eq!(history["total"], 2);
         assert_eq!(history["summary"], json!({"year":2026,"achieved":1}));
         assert_eq!(history["goals"][0]["repeat"], "none");
@@ -383,7 +396,7 @@ mod tests {
     #[test]
     fn history_handles_large_offsets() -> Result<(), DbError> {
         let page = summarize(&[], "completed", usize::MAX, None, &fixed_today)?;
-        assert_eq!(page["hasMore"], false);
+        assert!(!page.has_more);
         Ok(())
     }
 

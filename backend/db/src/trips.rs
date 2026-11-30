@@ -451,18 +451,28 @@ pub async fn day_rows<D: DbExecutor>(
     })
 }
 
+#[derive(Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+pub struct TripAnalytics {
+    pub sends: Vec<crate::analytics::AnalyticsSend>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "api-spec",
+        schemars(with = "Vec<crate::analytics::AnalyticsSession>")
+    )]
+    pub sessions: Option<Vec<crate::analytics::AnalyticsSession>>,
+}
+
 pub async fn analytics<D: DbExecutor>(
     db: &D,
     owner: &str,
     reader: &TripReader<'_>,
     journal_visible: bool,
-) -> Result<serde_json::Value, DbError> {
-    use serde_json::json;
+) -> Result<TripAnalytics, DbError> {
     let mut p = Vec::new();
     let window = reader.window(owner, "s.user_id", "s.date_sent", false, &mut p);
     let sends = crate::analytics::send_rows(db, &window, &p).await?;
-    let mut data = json!({"sends":sends});
-    if journal_visible {
+    let sessions = if journal_visible {
         p.clear();
         let window = reader.window(owner, "j.user_id", "j.entry_date", true, &mut p);
         let sql = format!(
@@ -479,9 +489,11 @@ pub async fn analytics<D: DbExecutor>(
                 count: r.get_i64("total")?,
             });
         }
-        data["sessions"] = json!(sessions);
-    }
-    Ok(data)
+        Some(sessions)
+    } else {
+        None
+    };
+    Ok(TripAnalytics { sends, sessions })
 }
 
 /// Select the names used in member HTML previews under the same trip-access
