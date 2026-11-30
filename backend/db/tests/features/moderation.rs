@@ -51,10 +51,10 @@ fn scoped_votes_recheck_grants_and_preserve_merged_history() {
                 .is_err()
         );
         let own = review_queue(&db, "a", None).await.expect("own queue");
-        assert_eq!(own["rows"], json!([]));
+        assert!(own.rows.is_empty());
         let queue = review_queue(&db, "b", None).await.expect("other queue");
-        assert_eq!(queue["rows"][0]["missingAreaNames"], json!(["Second"]));
-        let id = queue["rows"][0]["id"].as_i64().expect("request id");
+        assert_eq!(queue.rows[0].missing_area_names, ["Second"]);
+        let id = queue.rows[0].id;
         assert!(review(&db, "a", id, true, None, DAY).await.is_err());
         assert!(review(&db, "s", id, false, None, DAY).await.is_err());
         db.execute("DELETE FROM admin_area_scopes WHERE user_id='a'", &[])
@@ -119,7 +119,7 @@ fn break_moves_dated_history_and_creates_undated_send_for_later_repeats() {
             .await
             .expect("rename");
         let q = review_queue(&db, "a", None).await.expect("queue");
-        let id = q["rows"][0]["id"].as_i64().expect("request id");
+        let id = q.rows[0].id;
         review(&db, "a", id, true, None, DAY)
             .await
             .expect("approve break");
@@ -154,9 +154,12 @@ fn break_moves_dated_history_and_creates_undated_send_for_later_repeats() {
                 .await
                 .is_err()
         );
-        assert_eq!(
-            review_queue(&db, "a", None).await.expect("resolved queue")["rows"],
-            json!([])
+        assert!(
+            review_queue(&db, "a", None)
+                .await
+                .expect("resolved queue")
+                .rows
+                .is_empty()
         );
     });
 }
@@ -204,7 +207,7 @@ fn revalidates_payloads_and_keeps_failed_decision_pending() {
             .await
             .expect("changed");
         let queue = review_queue(&db, "a", None).await.expect("queue");
-        let id = queue["rows"][0]["id"].as_i64().expect("request");
+        let id = queue.rows[0].id;
         assert!(review(&db, "a", id, true, None, DAY).await.is_err());
         assert!(
             db.query_all(
@@ -290,7 +293,7 @@ fn failed_apply_preserves_prior_votes_and_catalog() {
             .await
             .expect("submit");
         let queue = review_queue(&db, "a", None).await.expect("queue");
-        let id = queue["rows"][0]["id"].as_i64().expect("request");
+        let id = queue.rows[0].id;
         assert!(
             review(&db, "a", id, true, None, DAY)
                 .await
@@ -332,9 +335,7 @@ fn concurrent_send_blocks_discipline_change_without_recording_approval() {
         )
         .await
         .expect("submit");
-        let id = review_queue(&db, "a", None).await.expect("queue")["rows"][0]["id"]
-            .as_i64()
-            .expect("request");
+        let id = review_queue(&db, "a", None).await.expect("queue").rows[0].id;
         let raced = ConcurrentWrite {
             db: &db,
             sql: "INSERT INTO sends(user_id,climb_id,ascent_style) VALUES('s',4,'redpoint')",

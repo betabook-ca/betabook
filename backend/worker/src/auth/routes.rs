@@ -1,3 +1,7 @@
+use super::payloads::{
+    AuthBasicUser, AuthLoginUser, AuthStatus, AuthSuccess, SignInResult, SignUpResult,
+    SocialRedirect, TermsAccepted, TermsStatus,
+};
 use crate::state::no_store_json;
 use axum::{
     Json,
@@ -25,7 +29,7 @@ use betabook_domain::terms::{
     TERMS_REQUIRED_MESSAGE, TERMS_UPDATED_LABEL, TERMS_VERSION, has_accepted_current_terms,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use url::form_urlencoded;
 
@@ -231,11 +235,7 @@ pub async fn get_session(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let session = resolve_optional_session(&state, &headers).await?;
-    let body = match session {
-        Some(data) => serde_json::to_value(data).map_err(ApiError::internal)?,
-        None => Value::Null,
-    };
-    Ok(no_store_json(StatusCode::OK, body))
+    Ok(no_store_json(StatusCode::OK, session))
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -287,8 +287,15 @@ pub async fn sign_up_email(
     if find_user_by_email(state.db(), &email).await?.is_some() {
         return Ok(no_store_json(
             StatusCode::OK,
-            json!({"token":Value::Null,"user":{
-            "id":user_id,"name":name,"email":email,"emailVerified":false}}),
+            SignUpResult {
+                token: (),
+                user: AuthBasicUser {
+                    id: user_id,
+                    name: name.into(),
+                    email,
+                    email_verified: false,
+                },
+            },
         ));
     }
     if get_user_id_by_name_nocase(state.db(), name)
@@ -349,15 +356,15 @@ pub async fn sign_up_email(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "token": Value::Null,
-            "user": {
-                "id": user_id,
-                "name": name,
-                "email": email,
-                "emailVerified": false,
-            }
-        }),
+        SignUpResult {
+            token: (),
+            user: AuthBasicUser {
+                id: user_id,
+                name: name.into(),
+                email,
+                email_verified: false,
+            },
+        },
     ))
 }
 
@@ -420,7 +427,7 @@ pub async fn send_verification_email_route(
             crate::observability::background_error("verification_email", err);
         }
     }
-    Ok(no_store_json(StatusCode::OK, json!({ "status": true })))
+    Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
 
 #[derive(Deserialize)]
@@ -543,18 +550,18 @@ pub async fn sign_in_email(
     let cookie = build_session_cookie_header(&session_token, &secret, state.is_secure_cookies());
     let mut resp = no_store_json(
         StatusCode::OK,
-        json!({
-            "redirect": false,
-            "token": session_token,
-            "user": {
-                "id": user.id,
-                "name": user.name,
-                "email": user.email,
-                "emailVerified": user.email_verified,
-                "image": user.image,
-                "role": user.role,
-            }
-        }),
+        SignInResult {
+            redirect: false,
+            token: session_token,
+            user: AuthLoginUser {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                email_verified: user.email_verified,
+                image: user.image,
+                role: user.role,
+            },
+        },
     );
     if let Ok(val) = HeaderValue::from_str(&cookie) {
         resp.headers_mut().append(header::SET_COOKIE, val);
@@ -572,7 +579,7 @@ pub async fn sign_out(
     if let Some(token) = read_session_token(&headers, &secret, secure) {
         delete_session_by_token(state.db(), &token).await?;
     }
-    let mut resp = no_store_json(StatusCode::OK, json!({ "success": true }));
+    let mut resp = no_store_json(StatusCode::OK, AuthSuccess { success: true });
     clear_session_cookies(resp.headers_mut());
     Ok(resp)
 }
@@ -662,7 +669,7 @@ pub async fn request_password_reset(
             crate::observability::background_error("password_reset_email", err);
         }
     }
-    Ok(no_store_json(StatusCode::OK, json!({ "status": true })))
+    Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -707,7 +714,7 @@ pub async fn reset_password(
         ));
     }
 
-    Ok(no_store_json(StatusCode::OK, json!({ "status": true })))
+    Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -810,7 +817,13 @@ pub async fn sign_in_social(
         qs.finish()
     );
 
-    let mut resp = no_store_json(StatusCode::OK, json!({ "url": auth_url, "redirect": true }));
+    let mut resp = no_store_json(
+        StatusCode::OK,
+        SocialRedirect {
+            url: auth_url,
+            redirect: true,
+        },
+    );
     if let Ok(val) = HeaderValue::from_str(&state_cookie) {
         resp.headers_mut().append(header::SET_COOKIE, val);
     }
@@ -1074,7 +1087,7 @@ pub async fn delete_user(
         }
     }
     delete_account_and_cleanup(state.db(), user_id).await?;
-    let mut resp = no_store_json(StatusCode::OK, json!({ "success": true }));
+    let mut resp = no_store_json(StatusCode::OK, AuthSuccess { success: true });
     clear_session_cookies(resp.headers_mut());
     Ok(resp)
 }
@@ -1090,13 +1103,13 @@ pub async fn terms_status(
     });
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "userId": session.as_ref().map(|s| s.user.id.as_str()),
-            "required": required,
-            "version": TERMS_VERSION,
-            "versionLabel": TERMS_UPDATED_LABEL,
-            "previousVersion": session.as_ref().and_then(|s| s.user.terms_version.as_deref()),
-        }),
+        TermsStatus {
+            user_id: session.as_ref().map(|s| s.user.id.clone()),
+            required,
+            version: TERMS_VERSION.into(),
+            version_label: TERMS_UPDATED_LABEL.into(),
+            previous_version: session.and_then(|s| s.user.terms_version),
+        },
     ))
 }
 
@@ -1123,7 +1136,7 @@ pub async fn accept_terms(
         body.agreed == Some(true),
     )
     .await?;
-    Ok(no_store_json(StatusCode::OK, json!({ "ok": true })))
+    Ok(no_store_json(StatusCode::OK, TermsAccepted { ok: true }))
 }
 
 pub(crate) async fn accept_current_terms(

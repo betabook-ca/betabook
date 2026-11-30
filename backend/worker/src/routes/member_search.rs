@@ -1,3 +1,4 @@
+use super::catalog_payloads::{MemberAreas, MemberClimbs};
 use crate::state::no_store_json;
 use axum::{
     extract::{OriginalUri, Path, State},
@@ -18,7 +19,7 @@ use betabook_domain::public_catalog::{
     DEFAULT_PUBLIC_PAGE_SIZE, MAX_PAGINATION_OFFSET, PublicArea, PublicCatalogOptions, parse_id,
     parse_member_catalog_options,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use url::form_urlencoded;
 
 use crate::auth::session::require_member_session;
@@ -88,18 +89,18 @@ pub(super) async fn member_climbs_page(
     state: &AppState,
     viewer_id: &str,
     options: &PublicCatalogOptions,
-) -> Result<Value, ApiError> {
+) -> Result<MemberClimbs, ApiError> {
     let page = search_public_climbs(state.db(), options).await?;
     let climb_ids: Vec<i64> = page.climbs.iter().map(|c| c.id).collect();
     let send_stats = get_climb_send_stats(state.db(), &climb_ids).await?;
     let sent_climb_ids = get_user_sent_climb_ids(state.db(), viewer_id, &climb_ids).await?;
-    Ok(json!({
-        "climbs": page.climbs,
-        "hasNextPage": page.has_next_page,
-        "sendStats": send_stats,
-        "areaBreadcrumbs": page.area_breadcrumbs,
-        "sentClimbIds": sent_climb_ids,
-    }))
+    Ok(MemberClimbs {
+        climbs: page.climbs,
+        has_next_page: page.has_next_page,
+        send_stats,
+        area_breadcrumbs: page.area_breadcrumbs,
+        sent_climb_ids,
+    })
 }
 
 #[worker::send]
@@ -114,11 +115,11 @@ pub async fn search_areas(
     let Some(offset) = options.offset else {
         return Ok(no_store_json(
             StatusCode::OK,
-            json!({
-                "areas": [],
-                "hasNextPage": false,
-                "areaBreadcrumbs": {},
-            }),
+            MemberAreas {
+                areas: Vec::new(),
+                has_next_page: false,
+                area_breadcrumbs: Default::default(),
+            },
         ));
     };
 
@@ -129,11 +130,11 @@ pub async fn search_areas(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "areas": page.areas,
-            "hasNextPage": has_next_page,
-            "areaBreadcrumbs": area_breadcrumbs,
-        }),
+        MemberAreas {
+            areas: page.areas,
+            has_next_page,
+            area_breadcrumbs,
+        },
     ))
 }
 
@@ -212,7 +213,7 @@ pub async fn area_climbs(
 
     let mut options = parse_member_catalog_options(raw_query, &session.user.id, PAGE_SIZE);
     options.area_id = Some(scope.id);
-    let mut page = member_climbs_page(&state, &session.user.id, &options).await?;
+    let mut page = json!(member_climbs_page(&state, &session.user.id, &options).await?);
     if let Some(offset) = options.offset {
         page["page"] = json!(offset / options.page_size + 1);
         page["pageSize"] = json!(options.page_size);
