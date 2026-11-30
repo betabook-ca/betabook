@@ -28,6 +28,7 @@ import { DetailsDisclosure } from "@/components/ui/details-disclosure";
 import { FieldHeader } from "@/components/ui/field-support";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { InlineAlert } from "@/components/ui/inline-alert";
+import { useReportPending } from "@/hooks/use-report-pending";
 import type { LookupFetcher } from "@/hooks/use-search-lookup";
 import { GENERIC_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
 import type { JournalKind } from "@/lib/journal";
@@ -115,6 +116,7 @@ export function JournalEntryFields({
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  useReportPending(pending, onPendingChange);
 
   const sent = existingEntry ? existingEntry.sent : choice !== "session";
   const ascentStyle: AscentStyle =
@@ -150,7 +152,6 @@ export function JournalEntryFields({
     }
 
     const formData = entryFormData();
-    onPendingChange?.(true);
     startTransition(async () => {
       try {
         const photoFields = isUndatedSend ? null : await photos.settleForSave();
@@ -170,7 +171,6 @@ export function JournalEntryFields({
       } catch {
         setError(GENERIC_ERROR_MESSAGE);
       }
-      onPendingChange?.(false);
     });
   }
 
@@ -276,7 +276,9 @@ export function JournalEntryFields({
           isExpanded={detailsExpanded}
           onExpandedChange={setDetailsExpanded}
         >
-          {isAscent && <SendVideosField onChange={setVideos} checked={videoChecked} />}
+          {isAscent && (
+            <SendVideosField initialLinks={videos} onChange={setVideos} checked={videoChecked} />
+          )}
           <div className="flex flex-col gap-4">
             <CompanionPicker
               value={companions}
