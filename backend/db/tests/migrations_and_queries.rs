@@ -1109,3 +1109,38 @@ mod moderation;
 
 #[path = "features/journal_races.rs"]
 mod journal_races;
+
+#[test]
+fn suggested_display_names_fit_utf16_even_with_a_suffix() {
+    let db = migrated_db();
+    run_async(async {
+        let emoji = "🧗".repeat(55);
+        let first = unique_display_name(&db, &emoji).await.expect("available");
+        assert_eq!(first.encode_utf16().count(), 100);
+        db.execute(
+            "INSERT INTO user(id,name,email) VALUES('one',?,'one@example.test')",
+            &[first.into()],
+        )
+        .await
+        .expect("claim");
+        let second = unique_display_name(&db, &emoji).await.expect("next name");
+        assert!(second.ends_with(" 2") && second.encode_utf16().count() <= 100);
+    });
+}
+
+#[test]
+fn climb_sends_use_the_date_index_without_sorting() {
+    let db = migrated_db();
+    run_async(async {
+        let plan = db.query_all("EXPLAIN QUERY PLAN SELECT id FROM sends WHERE climb_id=? ORDER BY date_sent DESC,id ASC", &[1_i64.into()]).await.expect("plan");
+        let detail = plan
+            .iter()
+            .map(|row| row.get_string("detail").expect("detail"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            detail.contains("sends_climb_date_idx") && !detail.contains("TEMP B-TREE"),
+            "{detail}"
+        );
+    });
+}

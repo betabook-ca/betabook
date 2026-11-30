@@ -1,6 +1,4 @@
-use betabook_db::auth::{
-    AuthSession, get_session_by_token, get_terms_acceptance, touch_session_expiry,
-};
+use betabook_db::auth::{AuthSession, get_session_by_token, touch_session_expiry};
 use betabook_domain::terms::{TERMS_ACCESS_MESSAGE, has_accepted_current_terms};
 use http::{HeaderMap, StatusCode};
 
@@ -43,12 +41,9 @@ pub async fn require_member_session(
     let Some(auth_session) = resolve_optional_session(state, headers).await? else {
         return Err(ApiError::unauthorized());
     };
-    let Some(acceptance) = get_terms_acceptance(state.db(), &auth_session.user.id).await? else {
-        return Err(ApiError::unauthorized());
-    };
     if !has_accepted_current_terms(
-        acceptance.terms_version.as_deref(),
-        acceptance.terms_accepted_at,
+        auth_session.user.terms_version.as_deref(),
+        auth_session.user.terms_accepted_at,
     ) {
         return Err(ApiError::with_code(
             StatusCode::PRECONDITION_REQUIRED,
