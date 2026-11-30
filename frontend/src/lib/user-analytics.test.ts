@@ -644,3 +644,18 @@ describe("the reader's grading systems", () => {
     expect(french.breakthroughs[0].waitDays).toBe(60);
   });
 });
+
+it("excludes unselected years from averages and breaks and picks the earlier equal-grade flash", () => {
+  const result = buildUserAnalytics(
+    [
+      send({ climbId: 2, dateSent: "2025-01-02", ascentStyle: "flash" }),
+      send({ climbId: 1, dateSent: "2022-12-25", ascentStyle: "flash" }),
+    ],
+    "boulder",
+    undefined,
+    [2022, 2025],
+  );
+  expect(result.daysPerMonth).toBe(1);
+  expect(result.longestLayoff).toBeNull();
+  expect(result.hardestFlash?.climbId).toBe(1);
+});

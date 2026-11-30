@@ -25,13 +25,14 @@ import { SectionHeading } from "@/components/ui/typography";
 import { missingDescriptionMessage } from "@/lib/descriptions";
 import { buildLoggedGradeRows } from "@/lib/grade-histogram";
 import { formatGrade } from "@/lib/grades";
+import { parseId } from "@/lib/parse-id";
 import { ASCENT_STYLE_LABELS, type AscentStyle } from "@/lib/sends";
 import { climbHref, withQuery } from "@/lib/slug";
 import { searchParamsToRecord } from "@/lib/url-params";
 import { peekBootstrapData } from "@/spa/bootstrap";
 import { fetchApi, type ApiResponse } from "@/spa/lib/api";
 import { usePageTitle } from "@/spa/lib/document-navigation";
-import { isNotFoundError, parsePositiveId, type ClimbPageData } from "@/spa/lib/fetch-json";
+import { isNotFoundError, type ClimbPageData } from "@/spa/lib/fetch-json";
 import { usePathname } from "@/spa/lib/navigation";
 import { usePublicEntryReady } from "@/spa/lib/public-entry";
 import { useRetainedPage } from "@/spa/lib/use-retained-page";
@@ -278,7 +279,7 @@ function MemberClimbView({ climbId, viewerId }: { climbId: number; viewerId: str
 
 export default function ClimbRoute({ viewerId }: { viewerId: string | null }) {
   const params = useParams<{ id?: string }>();
-  const climbId = parsePositiveId(params.id);
+  const climbId = parseId(params.id ?? null);
 
   if (climbId === null) {
     return <ClimbNotFoundView />;

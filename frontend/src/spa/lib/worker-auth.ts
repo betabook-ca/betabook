@@ -32,6 +32,11 @@ type Callbacks<P extends AuthEndpoint> = {
   onResponse?: () => void;
 };
 
+async function readAuthError(response: Response) {
+  const error = await response.json<AuthError>().catch(() => null);
+  return { code: error?.code, message: error?.message ?? error?.error };
+}
+
 const initial: Snapshot = { data: null, isPending: true };
 const SESSION_CHANGE_KEY = "betabook:session-change";
 
@@ -146,19 +151,15 @@ export function createWorkerAuthClient(transport: typeof fetch = (...args) => fe
           body: JSON.stringify({ ...body, ...options.body }),
         });
         if (!response.ok) {
-          const error = await response.json<AuthError>();
-          options.onError?.({ error: { code: error.code, message: error.message ?? error.error } });
+          const error = await readAuthError(response);
+          options.onError?.({ error });
 
           return;
         }
         const data = await response.json<AuthResult<P>>();
-        if (
-          path === "/api/auth/sign-in/email" ||
-          path === "/api/auth/sign-out" ||
-          path === "/api/auth/delete-user"
-        ) {
-          changed(path !== "/api/auth/sign-in/email");
-        }
+        if (path === "/api/auth/sign-out" || path === "/api/auth/delete-user") changed(true);
+        else if (path === "/api/auth/sign-in/email" || path === "/api/auth/reset-password")
+          changed(false);
         options.onSuccess?.({ data });
         if (
           path === "/api/auth/sign-in/social" &&

@@ -75,7 +75,7 @@ export function syncBootstrapPath(currentPath: string, currentQuery?: string): v
   if (
     activeEnvelope &&
     (activeEnvelope.path !== currentPath ||
-      (activeEnvelope.route === "search" &&
+      ((activeEnvelope.route === "search" || activeEnvelope.query !== undefined) &&
         currentQuery !== undefined &&
         (activeEnvelope.query ?? "") !== queryKey(currentQuery)))
   ) {

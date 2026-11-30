@@ -91,7 +91,11 @@ export function useRetainedPage<T>({
     startingSnapshot(scope, initial, remember),
   );
   const [failure, setFailure] = useState<Failure | null>(null);
-  if (snapshot && snapshot.scope !== scope) setSnapshot(rememberedSnapshot<T>(scope, remember));
+  const [previousScope, setPreviousScope] = useState(scope);
+  if (previousScope !== scope) {
+    setPreviousScope(scope);
+    setSnapshot(rememberedSnapshot<T>(scope, remember));
+  }
   if (
     failure &&
     (failure.scope !== scope || failure.query !== query || failure.revision !== revision)
@@ -101,7 +105,8 @@ export function useRetainedPage<T>({
   const request = useEffectEvent(async (signal: AbortSignal): Promise<Snapshot<T> | null> => {
     if (!scope) return null;
     if (current?.query === query && current.revision === revision && !current.cached) {
-      writePageCache(resource, current.scope, current.query, current.data, pageGeneration());
+      if (cache)
+        writePageCache(resource, current.scope, current.query, current.data, pageGeneration());
       return null;
     }
     // A cached result is only a placeholder: reload it whole rather than
@@ -122,7 +127,7 @@ export function useRetainedPage<T>({
         if (!next || controller.signal.aborted) return;
         setSnapshot(next);
         setFailure(null);
-        writePageCache(resource, next.scope, next.query, next.data, loadedAt);
+        if (cache) writePageCache(resource, next.scope, next.query, next.data, loadedAt);
       } catch (cause) {
         if (controller.signal.aborted) return;
         if (invalidatesAccess(cause)) {
@@ -134,7 +139,7 @@ export function useRetainedPage<T>({
     }
     void update(scope);
     return () => controller.abort();
-  }, [resource, scope, query, revision]);
+  }, [resource, scope, query, revision, cache]);
   const error =
     failure?.scope === scope && failure.query === query && failure.revision === revision
       ? failure.cause

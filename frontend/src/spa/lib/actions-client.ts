@@ -1,4 +1,5 @@
 import { SESSION_REFRESH_EVENT } from "@/lib/api-client";
+import { clearBootstrapData } from "@/spa/bootstrap";
 
 import type { ActionArgs, ActionName, ClientResult } from "./action-contracts";
 export type {
@@ -76,6 +77,7 @@ async function callAction<N extends ActionName>(
 
     if (!result || typeof result.ok !== "boolean") throw new Error("Invalid action result");
     if (result.ok && !NO_REFRESH_ACTIONS.has(name)) {
+      clearBootstrapData();
       window.dispatchEvent(new CustomEvent("betabook:router-refresh"));
       if (SESSION_REFRESH_ACTIONS.has(name)) {
         window.dispatchEvent(new Event(SESSION_REFRESH_EVENT));
