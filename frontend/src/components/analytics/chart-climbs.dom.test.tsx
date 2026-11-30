@@ -94,3 +94,25 @@ describe("chart climb details", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+it("keeps the progression chart to one tab stop as arrows move between months", async () => {
+  const user = userEvent.setup();
+  render(
+    <ProgressionChart
+      type="boulder"
+      sends={sends}
+      points={[
+        { month: "2026-08", hardest: 3, best: 3 },
+        { month: "2026-09", hardest: 3, best: 3 },
+      ]}
+    />,
+  );
+  const [first, second] = within(screen.getByRole("region")).getAllByRole("button");
+  await user.tab();
+  expect(first).toHaveFocus();
+  expect(second.tabIndex).toBe(-1);
+  await user.keyboard("{ArrowRight}");
+  expect(second).toHaveFocus();
+  expect(first.tabIndex).toBe(-1);
+  expect(second.tabIndex).toBe(0);
+});

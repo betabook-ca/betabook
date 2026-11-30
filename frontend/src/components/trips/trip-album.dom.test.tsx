@@ -92,7 +92,7 @@ it("plays a video in place, in a frame that sends no referrer", () => {
   // If the stream errors, the poster links to the album instead.
   expect(player).toContain(`<a hidden href="${ALBUM}" target="_blank" rel="noopener noreferrer"`);
   expect(player).toContain('v.addEventListener("error"');
-  expect(screen.getByRole("group", { name: "1 photo and 1 video" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "1 photo and 1 video" })).toBeInTheDocument();
   expect(screen.getByRole("img", { name: "Photo 1 of 2" })).toBeInTheDocument();
 });
 
@@ -114,7 +114,7 @@ it("escapes the album link inside the player", () => {
 it("can be scrolled with the keyboard", () => {
   render(<TripAlbumPhotos link={ALBUM} photos={[WIDE, SMALL]} />);
 
-  expect(screen.getByRole("group", { name: "2 photos" })).toHaveAttribute("tabindex", "0");
+  expect(screen.getByRole("region", { name: "2 photos" })).toHaveAttribute("tabindex", "0");
 });
 
 it("still links to an album that couldn't be read", () => {

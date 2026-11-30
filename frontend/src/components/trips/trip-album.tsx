@@ -40,46 +40,48 @@ export function TripAlbumPhotos({ link, photos }: { link: string; photos: AlbumP
       {/* The scroll region needs a tab stop so keyboard users can scroll the photos. */}
       {/* oxlint-disable jsx-a11y/no-noninteractive-tabindex */}
       {photos.length > 0 && (
-        <ul
-          role="group"
+        <div
+          role="region"
           aria-label={albumLabel(photos)}
           tabIndex={0}
-          className="flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain rounded-panel focus-visible:status-focused"
+          className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-panel focus-visible:status-focused"
         >
-          {photos.map((photo, index) => {
-            const name = `${photo.video ? "Video" : "Photo"} ${index + 1} of ${photos.length}`;
-            return (
-              <li key={photo.url} className="shrink-0 snap-start list-none">
-                {photo.video ? (
-                  <TripAlbumVideo
-                    photo={{ ...photo, video: photo.video }}
-                    name={name}
-                    link={link}
-                    posterWidth={SHOWN_WIDTH}
-                    className={TILE}
-                  />
-                ) : (
-                  <a
-                    href={albumPhotoSrc(photo, LARGE_WIDTH)}
-                    {...OUTSIDE}
-                    className="block rounded-panel focus-visible:status-focused"
-                  >
-                    <img
-                      src={albumPhotoSrc(photo, SHOWN_WIDTH)}
-                      alt={name}
-                      width={photo.width}
-                      height={photo.height}
-
-                      referrerPolicy="no-referrer"
-                      loading={index === 0 ? "eager" : "lazy"}
+          <ul role="list" className="flex gap-2">
+            {photos.map((photo, index) => {
+              const name = `${photo.video ? "Video" : "Photo"} ${index + 1} of ${photos.length}`;
+              return (
+                <li key={photo.url} className="shrink-0 snap-start list-none">
+                  {photo.video ? (
+                    <TripAlbumVideo
+                      photo={{ ...photo, video: photo.video }}
+                      name={name}
+                      link={link}
+                      posterWidth={SHOWN_WIDTH}
                       className={TILE}
                     />
-                  </a>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  ) : (
+                    <a
+                      href={albumPhotoSrc(photo, LARGE_WIDTH)}
+                      {...OUTSIDE}
+                      className="block rounded-panel focus-visible:status-focused"
+                    >
+                      <img
+                        src={albumPhotoSrc(photo, SHOWN_WIDTH)}
+                        alt={name}
+                        width={photo.width}
+                        height={photo.height}
+
+                        referrerPolicy="no-referrer"
+                        loading={index === 0 ? "eager" : "lazy"}
+                        className={TILE}
+                      />
+                    </a>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
       {/* oxlint-enable jsx-a11y/no-noninteractive-tabindex */}
     </section>

@@ -172,7 +172,7 @@ export function AppTabLinks({
   notificationCounts?: Partial<Record<PrimaryArea, number>>;
 }) {
   return (
-    <ul className="app-tab-links mx-auto grid h-14 max-w-md grid-cols-3">
+    <ul role="list" className="app-tab-links mx-auto grid h-14 max-w-md grid-cols-3">
       {destinations.map((item) => (
         <li key={item.id}>
           <PrimaryNavigationLink

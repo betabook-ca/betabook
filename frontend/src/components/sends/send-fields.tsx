@@ -171,8 +171,8 @@ export function SuggestedGradeField({
 
   return (
     <TextField>
-      <Label>Suggested grade</Label>
       <OptionSelect
+        showLabel
         ariaLabel="Suggested grade"
         className={FIELD_WIDTH_CLASS.short}
         value={gradeOptionValue(climbType, Number(value), prefs)}
@@ -192,8 +192,13 @@ export function GradeFeelField({
 }) {
   return (
     <TextField>
-      <Label>Grade feel</Label>
-      <SegmentedButtons value={value} onChange={onChange} options={GRADE_FEEL_OPTIONS} />
+      <Label elementType="span">Grade feel</Label>
+      <SegmentedButtons
+        ariaLabel="Grade feel"
+        value={value}
+        onChange={onChange}
+        options={GRADE_FEEL_OPTIONS}
+      />
     </TextField>
   );
 }

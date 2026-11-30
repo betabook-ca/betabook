@@ -30,12 +30,7 @@ function RatingPicker({
   });
 
   return (
-    <div
-      role="radiogroup"
-      {...label}
-      className="flex items-center"
-      onMouseLeave={() => setHovered(null)}
-    >
+    <div role="radiogroup" {...label} className="flex items-center">
       {RATING_VALUES.map((n, index) => (
         <button
           key={n}
@@ -48,6 +43,7 @@ function RatingPicker({
             setHovered(null);
             onChange(allowClear && value === n ? null : n);
           }}
+          onMouseLeave={() => setHovered(null)}
           onMouseEnter={() => setHovered(n)}
           onFocus={() => setHovered(n)}
           onBlur={() => setHovered(null)}

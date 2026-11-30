@@ -12,7 +12,7 @@ for (const form of ["area", "climb"]) {
       const name = page.getByRole("textbox", { name: /^Name/ });
       await expect(area).toBeVisible();
       await expect(
-        page.locator("label").filter({ hasText: /^(Parent area|Area)\*?$/ }),
+        page.locator('label, [data-slot="label"]').filter({ hasText: /^(Parent area|Area)\*?$/ }),
       ).toHaveCount(1);
       const areaBox = await area.boundingBox();
       const nameBox = await name.boundingBox();
@@ -28,14 +28,23 @@ for (const form of ["area", "climb"]) {
       const requiredLabels =
         form === "area" ? ["Parent area", "Name"] : ["Area", "Name", "Discipline", "Grade"];
       for (const label of requiredLabels) {
-        const fieldLabel = page.locator("label").filter({ hasText: new RegExp(`^${label}$`) });
+        const fieldLabel = page
+          .locator('label, [data-slot="label"]')
+          .filter({ hasText: new RegExp(`^${label}$`) });
         await expect(fieldLabel).toHaveCount(1);
         expect(
           await fieldLabel.evaluate((element) => getComputedStyle(element, "::after").content),
         ).toContain("*");
       }
       if (form === "climb") {
-        const grade = await page.getByRole("button", { name: /Grade$/ }).boundingBox();
+        const trigger = page.getByRole("button", { name: /Grade\*?$/ });
+        const labelId = await page
+          .locator('[data-slot="label"]')
+          .filter({ hasText: /^Grade$/ })
+          .getAttribute("id");
+        expect(labelId).toBeTruthy();
+        expect((await trigger.getAttribute("aria-labelledby"))?.split(" ")).toContain(labelId);
+        const grade = await trigger.boundingBox();
         if (!grade) throw new Error("Expected visible grade field");
         expect(grade.width).toBeLessThan(nameBox.width);
       }

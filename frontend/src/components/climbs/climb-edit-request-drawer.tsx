@@ -89,8 +89,8 @@ export function ClimbEditRequestDrawer({ climb, state }: ClimbEditRequestDrawerP
           />
 
           <div className="flex flex-col gap-2">
-            <Label>Grade</Label>
             <OptionSelect
+              showLabel
               ariaLabel="Grade"
               value={gradeOptionValue(type, Number(grade), prefs)}
               onChange={setGrade}

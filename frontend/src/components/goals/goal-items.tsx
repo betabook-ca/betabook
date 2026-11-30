@@ -93,7 +93,7 @@ export function GoalItems({
       ) : items === null ? (
         <p className="text-xs text-muted">Loading…</p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul role="list" className="flex flex-col gap-1">
           {items.map((item) => (
             <li key={`${item.type}-${item.id}`} className="text-xs">
               {item.type === "area" ? (

@@ -1,4 +1,6 @@
 "use client";
+import { useId, useState } from "react";
+
 import { CHART_TICK_FONT_SIZE } from "@/components/analytics/chart-axis";
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions -- Arrow keys move focus between the named chart's month points. */
 import { ChartClimbDetails } from "@/components/analytics/chart-climb-details";
@@ -31,6 +33,8 @@ export function ProgressionChart({
 }) {
   const { ref, width: W } = useChartWidth();
   const prefs = useGradePreferences();
+  const instructions = useId();
+  const [focusedMonth, setFocusedMonth] = useState<string | null>(null);
   if (points.length === 0) return null;
 
   const sendsByMonth = groupDatedRows(sends, (send) => send.dateSent, "month");
@@ -103,9 +107,15 @@ export function ProgressionChart({
   pathParts.push(`H ${MARGIN.left + PLOT_W}`);
 
   const latest = points[points.length - 1];
+  const activeMonth = points.some((point) => point.month === focusedMonth)
+    ? focusedMonth
+    : points[0].month;
 
   return (
     <div ref={ref}>
+      <span className="sr-only" id={instructions}>
+        Use the left and right arrow keys to explore months.
+      </span>
       <p className="sr-only">
         Personal best {scale[latest.best]}, from {formatMonth(points[0].month)} (
         {scale[points[0].hardest]}) to {formatMonth(latest.month)}.
@@ -113,7 +123,7 @@ export function ProgressionChart({
       <div
         role="region"
         aria-label={`${type} grade progression`}
-        tabIndex={0}
+        aria-describedby={instructions}
         onKeyDown={(event) => {
           if (
             !event.currentTarget.contains(event.target as Node) ||
@@ -203,6 +213,8 @@ export function ProgressionChart({
           {points.map((point, i) => (
             <ChartClimbDetails
               key={point.month}
+              excludeFromTabOrder={point.month !== activeMonth}
+              onFocus={() => setFocusedMonth(point.month)}
               hideSingleCount
               label={`${formatMonth(point.month)} · ${scale[point.hardest]}`}
               sends={(sendsByMonth.get(point.month) ?? []).filter(

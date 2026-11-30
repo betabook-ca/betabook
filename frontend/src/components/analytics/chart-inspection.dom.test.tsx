@@ -62,3 +62,16 @@ it("keeps complete previews and zero activity out of the table", async () => {
   await user.keyboard("{End}{Enter}");
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
+
+it("starts keyboard inspection at the first mark after Escape", async () => {
+  const user = userEvent.setup();
+  render(
+    <ChartInspection label="Visits">
+      <span data-chart-detail="January" />
+      <span data-chart-detail="February" />
+    </ChartInspection>,
+  );
+  await user.tab();
+  await user.keyboard("{ArrowRight}{Escape}{ArrowRight}");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("January");
+});
