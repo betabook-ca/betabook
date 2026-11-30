@@ -884,29 +884,8 @@ pub async fn create_undated_send<D: DbExecutor>(
     input: &ValidatedSendInput,
     now_ms: i64,
 ) -> Result<(), MutationError> {
-    let videos_param = match &input.videos {
-        Some(Some(v)) => DbParam::Text(serde_json::to_string(v).map_err(DbError::from)?),
-        _ => DbParam::Null,
-    };
-    db.execute(
-        "INSERT INTO sends (user_id, climb_id, ascent_style, date_sent, comment, rating, suggested_grade, grade_feel, videos, created_at, updated_at)
-         VALUES (?, (SELECT c.id FROM climbs c WHERE c.id = ? AND c.type = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        &[
-            DbParam::Text(user_id.to_string()),
-            DbParam::Int(climb_id),
-            DbParam::Text(climb_type.as_str().to_string()),
-            DbParam::Text(input.ascent_style.clone()),
-            opt_text(input.date_sent.as_deref()),
-            opt_text(input.comment.as_deref()),
-            DbParam::from(input.rating),
-            DbParam::Int(input.suggested_grade),
-            DbParam::Text(input.grade_feel.clone()),
-            videos_param,
-            DbParam::Int(now_ms),
-            DbParam::Int(now_ms),
-        ],
-    )
-    .await?;
+    let (sql, params) = build_send_insert_stmt(user_id, climb_id, climb_type, input, now_ms)?;
+    db.execute(&sql, &params).await?;
     Ok(())
 }
 
@@ -1041,46 +1020,56 @@ pub fn build_sent_journal_insert_stmt(
     ))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build_mirrored_send_update_stmt(
+pub(crate) enum SendUpdateKind<'a> {
+    Full(&'a ValidatedSendInput),
+    Journal {
+        date_sent: &'a str,
+        comment: Option<&'a str>,
+    },
+}
+
+pub(crate) fn build_mirrored_send_update_stmt(
     user_id: &str,
     climb_id: i64,
     send_id: i64,
-    date_sent: Option<&str>,
-    comment: Option<&str>,
-    full_input: Option<&ValidatedSendInput>,
+    update: SendUpdateKind<'_>,
     ascent_entry_id: Option<i64>,
     now_ms: i64,
 ) -> Result<(String, Vec<DbParam>), DbError> {
     let mut set_clauses = Vec::new();
     let mut params = Vec::new();
 
-    if let Some(input) = full_input {
-        set_clauses.push("ascent_style = ?");
-        params.push(DbParam::Text(input.ascent_style.clone()));
-        set_clauses.push("date_sent = ?");
-        params.push(opt_text(input.date_sent.as_deref()));
-        set_clauses.push("comment = ?");
-        params.push(opt_text(input.comment.as_deref()));
-        set_clauses.push("rating = ?");
-        params.push(DbParam::from(input.rating));
-        set_clauses.push("suggested_grade = ?");
-        params.push(DbParam::Int(input.suggested_grade));
-        set_clauses.push("grade_feel = ?");
-        params.push(DbParam::Text(input.grade_feel.clone()));
-        if let Some(ref vids) = input.videos {
-            set_clauses.push("videos = ?");
-            match vids {
-                Some(list) => params.push(DbParam::Text(serde_json::to_string(list)?)),
-                None => params.push(DbParam::Null),
+    let date_sent = match update {
+        SendUpdateKind::Full(input) => {
+            set_clauses.push("ascent_style = ?");
+            params.push(DbParam::Text(input.ascent_style.clone()));
+            set_clauses.push("date_sent = ?");
+            params.push(opt_text(input.date_sent.as_deref()));
+            set_clauses.push("comment = ?");
+            params.push(opt_text(input.comment.as_deref()));
+            set_clauses.push("rating = ?");
+            params.push(DbParam::from(input.rating));
+            set_clauses.push("suggested_grade = ?");
+            params.push(DbParam::Int(input.suggested_grade));
+            set_clauses.push("grade_feel = ?");
+            params.push(DbParam::Text(input.grade_feel.clone()));
+            if let Some(ref vids) = input.videos {
+                set_clauses.push("videos = ?");
+                match vids {
+                    Some(list) => params.push(DbParam::Text(serde_json::to_string(list)?)),
+                    None => params.push(DbParam::Null),
+                }
             }
+            input.date_sent.as_deref()
         }
-    } else {
-        set_clauses.push("date_sent = ?");
-        params.push(opt_text(date_sent));
-        set_clauses.push("comment = ?");
-        params.push(opt_text(comment));
-    }
+        SendUpdateKind::Journal { date_sent, comment } => {
+            set_clauses.push("date_sent = ?");
+            params.push(DbParam::from(date_sent));
+            set_clauses.push("comment = ?");
+            params.push(opt_text(comment));
+            Some(date_sent)
+        }
+    };
 
     set_clauses.push("updated_at = ?");
     params.push(DbParam::Int(now_ms));
@@ -1130,19 +1119,31 @@ pub fn build_mirrored_send_update_stmt(
     Ok((sql, params))
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct SendEdit<'a> {
+    pub input: &'a ValidatedSendInput,
+    pub companions: Option<&'a [String]>,
+    pub expected_journal_entry_id: Option<&'a str>,
+    pub tags_changed: bool,
+    pub normalized_tags: Option<&'a [String]>,
+    pub photos: Option<&'a [i64]>,
+    pub now_ms: i64,
+}
+
 pub async fn update_send_with_journal<D: DbExecutor>(
     db: &D,
     user_id: &str,
     send_id: i64,
-    input: &ValidatedSendInput,
-    companions: Option<&[String]>,
-    expected_journal_entry_id: Option<&str>,
-    tags_changed: bool,
-    normalized_tags: Option<&[String]>,
-    photos: Option<&[i64]>,
-    now_ms: i64,
+    write: SendEdit<'_>,
 ) -> Result<(), MutationError> {
+    let SendEdit {
+        input,
+        companions,
+        expected_journal_entry_id,
+        tags_changed,
+        normalized_tags,
+        photos,
+        now_ms,
+    } = write;
     use crate::journal_photos::{EntryRef, build_photo_attach_stmts, photo_batch_error};
 
     let existing = get_send_by_id(db, send_id)
@@ -1205,9 +1206,7 @@ pub async fn update_send_with_journal<D: DbExecutor>(
         user_id,
         existing.climb_id,
         send_id,
-        input.date_sent.as_deref(),
-        input.comment.as_deref(),
-        Some(input),
+        SendUpdateKind::Full(input),
         ascent.map(|a| a.id),
         now_ms,
     )?;
