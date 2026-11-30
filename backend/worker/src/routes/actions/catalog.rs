@@ -1,4 +1,6 @@
-use super::{FormFields, action_err, action_ok, action_value, parse_pos_i64_arg};
+use super::{
+    FormFields, action_err, action_ok, action_value, map_mutation_result, parse_pos_i64_arg,
+};
 use crate::state::{ApiError, AppState};
 use axum::response::Response;
 use betabook_db::member_catalog::{
@@ -25,9 +27,11 @@ pub(super) async fn create_area(state: &AppState, args: &[Value]) -> Result<Resp
         Err(msg) => return Ok(action_err(msg)),
     };
     let description = form.trim_or_none("description");
-    let id = member_catalog::create_area(state.db(), parent_id, &area_name, description.as_deref())
-        .await?;
-    Ok(action_value(id))
+    map_mutation_result(
+        member_catalog::create_area(state.db(), parent_id, &area_name, description.as_deref())
+            .await,
+        action_value,
+    )
 }
 
 pub(super) async fn update_area(state: &AppState, args: &[Value]) -> Result<Response, ApiError> {
@@ -43,8 +47,10 @@ pub(super) async fn update_area(state: &AppState, args: &[Value]) -> Result<Resp
         Err(msg) => return Ok(action_err(msg)),
     };
     let description = form.trim_or_none("description");
-    update_area_description(state.db(), area_id, description.as_deref()).await?;
-    Ok(action_ok())
+    map_mutation_result(
+        update_area_description(state.db(), area_id, description.as_deref()).await,
+        |()| action_ok(),
+    )
 }
 
 pub(super) async fn create_climb(state: &AppState, args: &[Value]) -> Result<Response, ApiError> {
@@ -82,16 +88,18 @@ pub(super) async fn create_climb(state: &AppState, args: &[Value]) -> Result<Res
     }
     let grade = parsed_f as i64;
     let description = form.trim_or_none("description");
-    let id = member_catalog::create_climb(
-        state.db(),
-        area_id,
-        &climb_name,
-        climb_type,
-        grade,
-        description.as_deref(),
+    map_mutation_result(
+        member_catalog::create_climb(
+            state.db(),
+            area_id,
+            &climb_name,
+            climb_type,
+            grade,
+            description.as_deref(),
+        )
+        .await,
+        action_value,
     )
-    .await?;
-    Ok(action_value(id))
 }
 
 pub(super) async fn update_climb(state: &AppState, args: &[Value]) -> Result<Response, ApiError> {
@@ -107,6 +115,8 @@ pub(super) async fn update_climb(state: &AppState, args: &[Value]) -> Result<Res
         Err(msg) => return Ok(action_err(msg)),
     };
     let description = form.trim_or_none("description");
-    update_climb_description(state.db(), climb_id, description.as_deref()).await?;
-    Ok(action_ok())
+    map_mutation_result(
+        update_climb_description(state.db(), climb_id, description.as_deref()).await,
+        |()| action_ok(),
+    )
 }
