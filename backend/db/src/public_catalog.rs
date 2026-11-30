@@ -96,17 +96,6 @@ fn area_name_condition(area_name: Option<&str>, params: &mut Vec<DbParam>) -> Op
     )
 }
 
-fn send_comment_visible_for_public_sql(author_expr: &str) -> String {
-    format!(
-        "EXISTS (
-    SELECT 1 FROM user content_owner
-    WHERE content_owner.id = {author_expr}
-      AND content_owner.is_private = 0
-      AND content_owner.send_comment_visibility = 'everyone'
-  )"
-    )
-}
-
 pub async fn get_public_area<D: DbExecutor>(
     db: &D,
     id: i64,
@@ -237,7 +226,7 @@ pub async fn get_public_sends_for_climb<D: DbExecutor>(
     db: &D,
     climb_id: i64,
 ) -> Result<Vec<PublicClimbSend>, DbError> {
-    let named = send_comment_visible_for_public_sql("sends.user_id");
+    let named = "user.is_private = 0 AND user.send_comment_visibility = 'everyone'";
     let sql = format!(
         "SELECT
       CASE WHEN {named} THEN user.name END AS userName,

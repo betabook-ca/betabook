@@ -7,7 +7,7 @@ use betabook_domain::sends::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::content_access::{opt_text, send_comment_visible_sql};
+use crate::content_access::{joined_audience, opt_text, reader_joins};
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::fts::{clamp_page_size, discipline_grade_conditions, to_fts_prefix_query};
 use crate::journal_photos::{JournalPhoto, visible_photos};
@@ -310,18 +310,9 @@ pub async fn get_sends_for_climb<D: DbExecutor>(
     viewer_id: Option<&str>,
 ) -> Result<ClimbSendsPage, DbError> {
     let limit = clamp_page_size(page_size, CLIMB_SENDS_PAGE_SIZE, CLIMB_SENDS_PAGE_SIZE);
-    let mut params = Vec::new();
-    let v = opt_text(viewer_id);
-
-    // Three anonymous checks: id, userId, userName, userImage, dateSent
-    params.push(v.clone());
-    params.push(v.clone());
-    params.push(v.clone());
-    params.push(v.clone());
-    params.push(v);
-
-    let comment_vis = send_comment_visible_sql(viewer_id, "sends.user_id", &mut params);
-    let video_vis = send_comment_visible_sql(viewer_id, "sends.user_id", &mut params);
+    let mut params = vec![DbParam::from(viewer_id)];
+    let joins = reader_joins("sends.user_id", "?1");
+    let visible = joined_audience("content_owner.send_comment_visibility", "?1");
 
     params.push(DbParam::Int(climb_id));
     params.push(DbParam::Int((limit + 1) as i64));
@@ -329,22 +320,22 @@ pub async fn get_sends_for_climb<D: DbExecutor>(
 
     let sql = format!(
         "SELECT
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?)
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1)
         THEN -(ROW_NUMBER() OVER (ORDER BY sends.date_sent DESC, sends.id ASC))
         ELSE sends.id END AS id,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?) THEN NULL ELSE sends.user_id END AS userId,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?) THEN NULL ELSE user.name END AS userName,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?) THEN NULL ELSE user.image END AS userImage,
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1) THEN NULL ELSE sends.user_id END AS userId,
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1) THEN NULL ELSE content_owner.name END AS userName,
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1) THEN NULL ELSE content_owner.image END AS userImage,
       sends.ascent_style AS ascentStyle,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?)
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1)
         THEN substr(sends.date_sent, 1, 7) ELSE sends.date_sent END AS dateSent,
-      CASE WHEN {comment_vis} THEN sends.comment ELSE NULL END AS comment,
-      CASE WHEN {video_vis} THEN sends.videos ELSE NULL END AS videos,
+      CASE WHEN {visible} THEN sends.comment ELSE NULL END AS comment,
+      CASE WHEN {visible} THEN sends.videos ELSE NULL END AS videos,
       sends.rating AS rating,
       sends.suggested_grade AS suggestedGrade,
       sends.grade_feel AS gradeFeel
     FROM sends
-    INNER JOIN user ON sends.user_id = user.id
+    {joins}
     WHERE sends.climb_id = ?
     ORDER BY sends.date_sent DESC, sends.id ASC
     LIMIT ? OFFSET ?"
@@ -495,9 +486,8 @@ pub(crate) fn send_hashtag_condition_for(
     ))
 }
 
-pub(crate) fn user_send_columns(viewer_id: Option<&str>, params: &mut Vec<DbParam>) -> String {
-    let c_vis = send_comment_visible_sql(viewer_id, "sends.user_id", params);
-    let v_vis = send_comment_visible_sql(viewer_id, "sends.user_id", params);
+pub(crate) fn user_send_columns() -> String {
+    let visible = joined_audience("content_owner.send_comment_visibility", "?1");
     format!(
         "sends.id AS id,
       sends.climb_id AS climbId,
@@ -511,8 +501,8 @@ pub(crate) fn user_send_columns(viewer_id: Option<&str>, params: &mut Vec<DbPara
       sends.rating AS rating,
       sends.suggested_grade AS suggestedGrade,
       sends.grade_feel AS gradeFeel,
-      CASE WHEN {c_vis} THEN sends.comment ELSE NULL END AS comment,
-      CASE WHEN {v_vis} THEN sends.videos ELSE NULL END AS videos"
+      CASE WHEN {visible} THEN sends.comment ELSE NULL END AS comment,
+      CASE WHEN {visible} THEN sends.videos ELSE NULL END AS videos"
     )
 }
 
@@ -548,8 +538,9 @@ pub async fn get_sends_for_user_page<D: DbExecutor>(
     viewer_id: Option<&str>,
 ) -> Result<UserSendsPage, DbError> {
     let limit = clamp_page_size(page_size, USER_SENDS_PAGE_SIZE, USER_SENDS_PAGE_SIZE);
-    let mut params = Vec::new();
-    let cols = user_send_columns(viewer_id, &mut params);
+    let mut params = vec![DbParam::from(viewer_id)];
+    let cols = user_send_columns();
+    let joins = reader_joins("sends.user_id", "?1");
 
     params.push(DbParam::Text(user_id.to_string()));
     let mut conditions = vec!["sends.user_id = ?".to_string()];
@@ -627,7 +618,7 @@ pub async fn get_sends_for_user_page<D: DbExecutor>(
 
     let sql = format!(
         "SELECT {cols}
-     FROM sends
+     FROM sends {joins}
      JOIN climbs ON climbs.id = sends.climb_id
      JOIN areas ON areas.id = climbs.area_id
      WHERE {}
@@ -663,14 +654,15 @@ async fn get_user_export_rows<D: DbExecutor>(
     range_params: Vec<DbParam>,
     limit: usize,
 ) -> Result<Vec<UserSendRow>, DbError> {
-    let mut params = Vec::new();
-    let cols = user_send_columns(Some(user_id), &mut params);
+    let mut params = vec![DbParam::from(user_id)];
+    let cols = user_send_columns();
+    let joins = reader_joins("sends.user_id", "?1");
     params.push(DbParam::Text(user_id.to_string()));
     params.extend(range_params);
     params.push(DbParam::Int(limit as i64));
     let sql = format!(
         "SELECT {cols}
-     FROM sends INDEXED BY sends_user_date_idx
+     FROM sends INDEXED BY sends_user_date_idx {joins}
      JOIN climbs ON climbs.id = sends.climb_id
      JOIN areas ON areas.id = climbs.area_id
      WHERE sends.user_id = ? AND ({range_sql})

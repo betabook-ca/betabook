@@ -39,6 +39,19 @@ pub fn content_visible_sql(
     )
 }
 
+/// For queries that already join the author and the viewer's current friendship.
+pub(crate) fn reader_joins(author: &str, viewer: &str) -> String {
+    format!("JOIN user content_owner ON content_owner.id={author}
+             LEFT JOIN friendships reader_friend ON reader_friend.user_id=min(content_owner.id,{viewer})
+                 AND reader_friend.friend_id=max(content_owner.id,{viewer}) AND reader_friend.status='accepted'")
+}
+
+pub(crate) fn joined_audience(audience: &str, viewer: &str) -> String {
+    format!("(content_owner.id={viewer} OR (content_owner.is_private=0 AND (
+        {audience}='everyone' OR ({viewer} IS NOT NULL AND
+          ({audience}='public' OR ({audience}='friends' AND reader_friend.user_id IS NOT NULL))))))")
+}
+
 pub fn journal_visible_sql(
     viewer_id: Option<&str>,
     author_expr: &str,

@@ -3,9 +3,7 @@ use betabook_domain::public_catalog::AreaBreadcrumbItem;
 use betabook_domain::sends::{format_goal_title, parse_video_list_json};
 use serde::{Deserialize, Serialize};
 
-use crate::content_access::{
-    accepted_friend_ids_sql, companions_json_sql, journal_visible_sql, send_comment_visible_sql,
-};
+use crate::content_access::{accepted_friend_ids_sql, companions_json_sql};
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::fts::clamp_page_size;
 use crate::journal_photos::{JournalPhoto, visible_photos};
@@ -122,8 +120,6 @@ pub async fn get_feed_page_with_anchor<D: DbExecutor>(
     let mut params = Vec::new();
 
     let friends_cte = accepted_friend_ids_sql(viewer_id, &mut params);
-    let j_vis = journal_visible_sql(Some(viewer_id), "u.id", &mut params);
-    let s_vis = send_comment_visible_sql(Some(viewer_id), "u.id", &mut params);
 
     let send_cursor = if let Some(c) = cursor {
         params.push(DbParam::Text(c.date.clone()));
@@ -169,7 +165,7 @@ pub async fn get_feed_page_with_anchor<D: DbExecutor>(
 
     let sql = format!(
         "WITH friends AS ({friends_cte}), authors AS (
-      SELECT u.id, u.name, u.image, {j_vis} AS journalVisible, {s_vis} AS sendCommentVisible
+      SELECT u.id, u.name, u.image, u.journal_visibility IN ('friends','public','everyone') AS journalVisible, u.send_comment_visibility IN ('friends','public','everyone') AS sendCommentVisible
       FROM friends f JOIN user u ON u.id = f.id
       WHERE u.is_private = 0
     ), activity AS (

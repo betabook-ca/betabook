@@ -31,6 +31,16 @@ impl SqliteDb {
         })
     }
 
+    /// Set SQLite's per-connection expression limit when checking D1 query headroom.
+    pub fn set_expression_depth_limit(&self, depth: i32) -> Result<(), DbError> {
+        self.conn
+            .lock()
+            .map_err(|_| DbError::Query("sqlite mutex poisoned".into()))?
+            .set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_EXPR_DEPTH, depth)
+            .map_err(|e| DbError::Query(e.to_string()))?;
+        Ok(())
+    }
+
     pub fn apply_migrations(&self, migrations_dir: &Path) -> Result<usize, DbError> {
         let mut entries: Vec<_> = fs::read_dir(migrations_dir)
             .map_err(|e| DbError::Query(format!("read migrations dir: {e}")))?
