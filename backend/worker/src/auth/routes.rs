@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -87,15 +88,6 @@ fn callback_error_location(callback: &str, error: &str) -> String {
         location.push_str(fragment);
     }
     location
-}
-
-fn no_store_json(status: StatusCode, body: Value) -> Response {
-    let mut resp = (status, Json(body)).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
 }
 
 fn redirect_response(location: &str, cookies: &[String]) -> Response {
@@ -1088,26 +1080,12 @@ pub async fn delete_user(
         .no_store());
     }
     let user_id = &auth_session.user.id;
-    if let Ok(bucket) = state.env().bucket("PROFILE_PHOTOS") {
-        let prefix = format!("{user_id}/");
-        let mut cursor: Option<String> = None;
-        loop {
-            let mut list = bucket.list().prefix(&prefix);
-            if let Some(c) = cursor.take() {
-                list = list.cursor(c);
-            }
-            let page = list.execute().await?;
-            let keys: Vec<String> = page.objects().into_iter().map(|obj| obj.key()).collect();
-            if !keys.is_empty() {
-                bucket.delete_multiple(keys).await?;
-            }
-            if !page.truncated() {
-                break;
-            }
-            cursor = page.cursor();
+    let prefix = format!("{user_id}/");
+    for binding in ["PROFILE_PHOTOS", "JOURNAL_PHOTOS"] {
+        if let Ok(bucket) = state.env().bucket(binding) {
+            crate::state::delete_r2_prefix(&bucket, &prefix).await?;
         }
     }
-    crate::routes::journal_photos::delete_account_photos(&state, user_id).await?;
     delete_account_and_cleanup(state.db(), user_id).await?;
     let mut resp = no_store_json(StatusCode::OK, json!({ "success": true }));
     clear_session_cookies(resp.headers_mut());
@@ -1156,25 +1134,41 @@ pub async fn accept_terms(
     let Some(session) = resolve_optional_session(&state, &headers).await? else {
         return Err(ApiError::unauthorized());
     };
-    if body.agreed != Some(true) {
+    accept_current_terms(
+        &state,
+        &session.user.id,
+        body.version.as_deref(),
+        body.agreed == Some(true),
+    )
+    .await?;
+    Ok(no_store_json(StatusCode::OK, json!({ "ok": true })))
+}
+
+pub(crate) async fn accept_current_terms(
+    state: &AppState,
+    user_id: &str,
+    version: Option<&str>,
+    agreed: bool,
+) -> Result<(), ApiError> {
+    if !agreed {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "Select the agreement checkbox to continue.",
         ));
     }
-    if body.version.as_deref() != Some(TERMS_VERSION) {
+    if version != Some(TERMS_VERSION) {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "The terms have changed. Reload this page to review the current version.",
         ));
     }
-    let acceptance = record_terms_acceptance(state.db(), &session.user.id, state.now_ms()).await?;
+    let acceptance = record_terms_acceptance(state.db(), user_id, state.now_ms()).await?;
     if !acceptance.is_some_and(|a| {
         has_accepted_current_terms(a.terms_version.as_deref(), a.terms_accepted_at)
     }) {
         return Err(ApiError::unauthorized());
     }
-    Ok(no_store_json(StatusCode::OK, json!({ "ok": true })))
+    Ok(())
 }
 
 #[cfg(test)]

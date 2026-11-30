@@ -2553,7 +2553,13 @@ export interface components {
         FeedKind: "send" | "repeat" | "session" | "training" | "goal";
         FeedPage: {
             days: components["schemas"]["FeedDay"][];
+            focusSend?: components["schemas"]["FeedSendAnchor"] | null;
             hasMore: boolean;
+        };
+        FeedSendAnchor: {
+            date: string;
+            /** Format: int64 */
+            id: number;
         };
         /** @enum {string} */
         FeedView: "all" | "sends";
@@ -3054,6 +3060,19 @@ export interface components {
             journal: boolean;
             lists: boolean;
             trips: boolean;
+        };
+        ProfileAnalyticsPage: {
+            header: components["schemas"]["ProfileHeaderData"];
+            highlightSessions: components["schemas"]["HighlightSession"][] | null;
+            layout: components["schemas"]["StoredAnalyticsLayout"] | null;
+            /** Format: int64 */
+            nowMs: number;
+            overview: components["schemas"]["ClimberOverview"];
+            rows: components["schemas"]["AnalyticsSend"][];
+            showAnnouncement: boolean;
+            tags: string[];
+            /** Format: int64 */
+            viewerCreatedAt: number;
         };
         ProfileHeaderData: {
             access: components["schemas"]["ProfileAccess"];
@@ -7751,17 +7770,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        highlightSessions: components["schemas"]["HighlightSession"][] | null;
-                        layout: components["schemas"]["StoredAnalyticsLayout"] | null;
-                        nowMs: number;
-                        overview: components["schemas"]["ClimberOverview"];
-                        rows: components["schemas"]["AnalyticsSend"][];
-                        showAnnouncement: boolean;
-                        tags: string[];
-                        viewerCreatedAt: number;
-                    };
+                    "application/json": components["schemas"]["ProfileAnalyticsPage"];
                 };
             };
             default: components["responses"]["Error"];

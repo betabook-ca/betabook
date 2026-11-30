@@ -47,6 +47,8 @@
     "dist-spa",
     "target",
     "storybook-static",
-    "test-results"
+    "test-results",
+    "tests/worker-bindings",
+    "worker-configuration.d.ts"
   ]
 }

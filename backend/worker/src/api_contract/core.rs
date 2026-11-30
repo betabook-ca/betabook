@@ -14,7 +14,7 @@ use betabook_db::{
     member_catalog::{AreaWithSubtreeSize, ClimbRecord, GradeHistogramRow},
     sends::{ClimbSendSummary, ClimbSendsPage, EditableSend},
     social::{
-        ClimbSendStats, ClimbVideos, ClimbersPage, CompanionOption, FriendsPage, ProductTourState,
+        ClimbSendStats, ClimbVideos, ClimbersPage, FriendsPage, ProductTourState,
         SuggestedClimberRow,
     },
 };
@@ -25,6 +25,8 @@ use serde_json::json;
 use super::ApiSpec;
 use crate::auth::routes::*;
 use crate::routes::import_sources::KayaAscent;
+use crate::routes::member_pages::FriendCompanions;
+use crate::routes::member_search::{AuthConfig, FriendSuggestions, PendingFriendCount};
 
 macro_rules! envelope {
     ($name:ident { $($field:ident : $ty:ty),* $(,)? })=>{
@@ -34,7 +36,6 @@ macro_rules! envelope {
     }
 }
 
-envelope!(AuthConfig { google_enabled:bool,turnstile_site_key:Option<String> });
 envelope!(TermsStatus {user_id:Option<String>,required:bool,version:String,version_label:String,previous_version:Option<String>});
 envelope!(AuthBasicUser {
     id: String,
@@ -81,12 +82,6 @@ envelope!(AreaChoice {
     ancestor_path: String
 });
 envelope!(NewClimbPage {selected_area:Option<AreaChoice>});
-envelope!(PendingFriendCount {
-    user_id: String,
-    count: i64
-});
-envelope!(FriendSuggestions {climbers:Vec<SuggestedClimberRow>});
-envelope!(FriendCompanions {friends:Vec<CompanionOption>});
 #[derive(JsonSchema)]
 #[schemars(rename_all = "lowercase")]
 enum FriendsView {
