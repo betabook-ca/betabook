@@ -138,7 +138,7 @@ pub async fn get_profile_share_token<D: DbExecutor>(
             &[DbParam::Text(user_id.to_string())],
         )
         .await?;
-    Ok(row.and_then(|r| r.get_opt_string("token").ok().flatten()))
+    row.map(|r| r.get_string("token")).transpose()
 }
 
 pub async fn reset_profile_share_link<D: DbExecutor>(db: &D, user_id: &str) -> Result<(), DbError> {

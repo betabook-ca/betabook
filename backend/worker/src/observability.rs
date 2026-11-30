@@ -14,8 +14,10 @@ static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"[^\s@"'<>(),;:]+@[^\s@"'<>(),;:]+\.[A-Za-z]{2,}"#).expect("static email regex")
 });
 #[expect(clippy::expect_used, reason = "compile-time constant pattern")]
-static RUN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"[A-Za-z0-9_-]{16,}").expect("static token regex"));
+static RUN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:[A-Za-z0-9_+/-]|%2[BbFf]){16,}(?:=|%3[Dd]){1,2}|[A-Za-z0-9_-]{16,}")
+        .expect("static token regex")
+});
 #[expect(clippy::expect_used, reason = "compile-time constant pattern")]
 static QUOTED_JSON: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r#"(?s)(?:\.\.\.)?".*"(?:\.\.\.)? is not valid JSON"#).expect("static JSON regex")
@@ -26,7 +28,9 @@ static DIGEST: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 fn credential(run: &str) -> bool {
-    (matches!(run.len(), 32 | 64) && run.bytes().all(|b| b.is_ascii_hexdigit()))
+    run.ends_with('=')
+        || run.contains('+')
+        || (matches!(run.len(), 32 | 64) && run.bytes().all(|b| b.is_ascii_hexdigit()))
         || run.bytes().any(|b| b.is_ascii_digit())
         || (run.bytes().filter(u8::is_ascii_uppercase).count() >= 4
             && run.bytes().filter(u8::is_ascii_lowercase).count() >= 4)
@@ -84,6 +88,18 @@ pub fn emit(value: Value) {
     }
 }
 
+pub fn info(value: Value) {
+    if let Ok(record) = worker::js_sys::JSON::parse(&value.to_string()) {
+        worker::web_sys::console::info_1(&record);
+    }
+}
+
+pub fn report_failure<T, E: std::fmt::Display>(operation: &str, result: Result<T, E>) {
+    if let Err(error) = result {
+        background_error(operation, error);
+    }
+}
+
 pub fn request_error(method: &str, path: &str, detail: Option<&ErrorDetail>) {
     let message = detail
         .map(|e| e.0.as_str())
@@ -136,6 +152,22 @@ pub fn client_report(body: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn redacts_complete_padded_base64_signatures_in_messages() {
+        assert_eq!(
+            clean_text("GET /api/areas/42/climbs"),
+            "GET /api/areas/42/climbs"
+        );
+        for signature in [
+            "abc12345+/abc12345+/abc12345+/abc12345+/abc=",
+            "abc12345%2B%2Fabc12345%2B%2Fabc12345%2B%2Fabc12345%2B%2Fabc%3D",
+        ] {
+            assert_eq!(
+                clean_text(&format!("signature {signature} rejected")),
+                "signature [token] rejected"
+            );
+        }
+    }
     #[test]
     fn redacts_before_logging_report() {
         let report=client_report(&json!({"boundary":"page","path":"/users/owner%40example.test/0123456789abcdef0123456789abcdef?token=secret",

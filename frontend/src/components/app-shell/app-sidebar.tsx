@@ -88,6 +88,7 @@ export function SidebarFrame({
   const [pinned, setPinned] = useState(false);
   const [preview, setPreview] = useState(false);
   const expanded = pinned || preview;
+  const suppressHover = useRef(false);
   const navId = useId();
   const sidebar = useRef<HTMLElement>(null);
   const toggleLabel = pinned
@@ -133,9 +134,10 @@ export function SidebarFrame({
         // Hydration can hit-test a stationary pointer over the new sidebar.
         // Wait for movement inside it before covering adjacent page controls.
         onMouseMove={() => {
-          if (!expanded) setPreview(true);
+          if (!expanded && !suppressHover.current) setPreview(true);
         }}
         onMouseLeave={(event) => {
+          suppressHover.current = false;
           if (!event.currentTarget.contains(document.activeElement)) setPreview(false);
         }}
         onFocus={() => setPreview(true)}
@@ -158,6 +160,7 @@ export function SidebarFrame({
                 aria-expanded={expanded}
                 aria-controls={navId}
                 onPress={() => {
+                  suppressHover.current = pinned;
                   setPinned(!pinned);
                   setPreview(false);
                 }}

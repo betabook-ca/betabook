@@ -174,7 +174,6 @@ impl PartBuffer {
 
 pub async fn stream_catalog_export_parts<D, F, Fut>(
     db: &D,
-    counts: CatalogCounts,
     generated_at: &str,
     page_size: usize,
     part_size: usize,
@@ -198,10 +197,13 @@ where
     );
     buffer.push(header.as_bytes(), &mut emit_part).await?;
 
+    let mut area_count = 0;
+    let mut climb_count = 0;
     let mut after_id = 0_i64;
     let mut first = true;
     loop {
         let batch = get_catalog_areas_after(db, after_id, page_size).await?;
+        area_count += batch.len() as i64;
         if !batch.is_empty() {
             let mut chunk = String::new();
             for row in &batch {
@@ -231,6 +233,7 @@ where
     first = true;
     loop {
         let batch = get_catalog_climbs_after(db, after_id, page_size).await?;
+        climb_count += batch.len() as i64;
         if !batch.is_empty() {
             let mut chunk = String::new();
             for row in &batch {
@@ -270,8 +273,8 @@ where
 
     Ok(CatalogExportSummary {
         generated_at: generated_at.to_string(),
-        area_count: counts.area_count,
-        climb_count: counts.climb_count,
+        area_count,
+        climb_count,
         size,
     })
 }

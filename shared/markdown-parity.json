@@ -1,0 +1,37 @@
+[
+  {
+    "name": "headings and aligned cells",
+    "source": "#### Crux\n\n##### Finish\n\n| Left | Center | Right |\n| :--- | :---: | ---: |\n| 1 | 2 | 3 |",
+    "contains": ["<h5", "<h6", "text-align:left", "text-align:center", "text-align:right"],
+    "anchors": 0
+  },
+  {
+    "name": "nested checklist and ordinary bullets",
+    "source": "- [x] Shoes\n- [ ] Rope\n  - Knot",
+    "contains": [
+      "role=\"list\"",
+      "list-none",
+      "list-disc",
+      "<svg",
+      "aria-label=\"Done\"",
+      "aria-label=\"Not done\""
+    ],
+    "anchors": 0
+  },
+  {
+    "name": "pasted links outside code",
+    "source": "Read https://example.org/topo, www.example.org or guide@example.org.\n\n`https://code.example.org`",
+    "contains": [
+      "href=\"https://example.org/topo\"",
+      "href=\"http://www.example.org\"",
+      "href=\"mailto:guide@example.org\""
+    ],
+    "anchors": 3
+  },
+  {
+    "name": "linked images keep a single destination",
+    "source": "[![Topo](https://example.org/photo.jpg)](https://example.org/guide)",
+    "contains": ["href=\"https://example.org/guide\"", "Topo</a>"],
+    "anchors": 1
+  }
+]

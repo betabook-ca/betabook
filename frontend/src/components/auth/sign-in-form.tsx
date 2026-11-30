@@ -46,6 +46,7 @@ export function SignInForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (pending || !captcha.ready) return;
     const attemptedEmail = email;
     setError(null);
     setUnverifiedEmail(null);

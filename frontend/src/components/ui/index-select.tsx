@@ -19,7 +19,9 @@ function IndexSelect({ label, options, index, onChange }: IndexSelectProps) {
     <Select
       aria-label={label}
       selectedKey={String(index)}
-      onSelectionChange={(key) => onChange(Number(key))}
+      onSelectionChange={(key) => {
+        if (key != null) onChange(Number(key));
+      }}
     >
       <Select.Trigger className={FIELD_WIDTH_CLASS.short}>
         <Select.Value />

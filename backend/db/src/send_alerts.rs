@@ -80,9 +80,7 @@ pub async fn unread_count<D: DbExecutor>(db: &D, recipient_id: &str) -> Result<i
             &params,
         )
         .await?;
-    Ok(row
-        .and_then(|r| r.get_opt_i64("count").ok().flatten())
-        .unwrap_or(0))
+    row.ok_or(DbError::Column("count"))?.get_i64("count")
 }
 
 pub async fn mark_read<D: DbExecutor>(

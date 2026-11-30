@@ -33,6 +33,7 @@ it("reveals labels on hover, can pin the sidebar, and collapses explicitly", asy
     "true",
   );
   await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  fireEvent.mouseMove(sidebar);
   expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute(
     "aria-expanded",
     "false",

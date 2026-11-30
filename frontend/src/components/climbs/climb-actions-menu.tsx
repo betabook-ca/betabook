@@ -10,6 +10,7 @@ import { ClimbMoveDialog } from "@/components/climbs/climb-move-dialog";
 import { SendFormDrawer } from "@/components/sends/send-form-drawer";
 import { ActionsMenu } from "@/components/ui/actions-menu";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
+import { useDeleteConfirmation } from "@/hooks/use-delete-confirmation";
 import { GENERIC_ERROR_MESSAGE } from "@/lib/action-result";
 import type { Climb } from "@/lib/catalog-types";
 import type { EditableSend } from "@/lib/logbook-types";
@@ -32,11 +33,13 @@ export function ClimbActionsMenu({ climb, send }: ClimbActionsMenuProps) {
   const breakState = useOverlayState();
   const deleteState = useOverlayState();
   const editSendState = useOverlayState();
-  const deleteSendState = useOverlayState();
+  const sendDeletion = useDeleteConfirmation(async () => {
+    if (!send) return { ok: true, value: undefined };
+    return deleteSend(send.id);
+  });
   const [pending, startTransition] = useTransition();
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deletePendingNotice, setDeletePendingNotice] = useState<string | null>(null);
-  const [deleteSendError, setDeleteSendError] = useState<string | null>(null);
   const hasSends = climb.sendCount > 0;
 
   function handleDelete() {
@@ -58,23 +61,6 @@ export function ClimbActionsMenu({ climb, send }: ClimbActionsMenuProps) {
         router.push(`/areas/${climb.areaId}`);
       } catch {
         setDeleteError(GENERIC_ERROR_MESSAGE);
-      }
-    });
-  }
-
-  function handleDeleteSend() {
-    if (!send) return;
-    setDeleteSendError(null);
-    startTransition(async () => {
-      try {
-        const result = await deleteSend(send.id);
-        if (!result.ok) {
-          setDeleteSendError(result.error);
-          return;
-        }
-        deleteSendState.close();
-      } catch {
-        setDeleteSendError(GENERIC_ERROR_MESSAGE);
       }
     });
   }
@@ -114,10 +100,7 @@ export function ClimbActionsMenu({ climb, send }: ClimbActionsMenuProps) {
         ariaLabel={send ? "Send and climb actions" : "Climb actions"}
         onAction={(key) => {
           if (key === "edit-send") editSendState.open();
-          if (key === "delete-send") {
-            setDeleteSendError(null);
-            deleteSendState.open();
-          }
+          if (key === "delete-send" && send) sendDeletion.open();
           if (key === "edit") editState.open();
           if (key === "move") moveState.open();
           if (key === "merge") mergeState.open();
@@ -150,13 +133,10 @@ export function ClimbActionsMenu({ climb, send }: ClimbActionsMenuProps) {
               ? "Its video links go with it; the videos stay wherever they were posted. This can't be undone."
               : undefined
           }
-          state={deleteSendState}
-          onConfirm={handleDeleteSend}
-          isPending={pending}
-          error={deleteSendError}
+          {...sendDeletion.dialog}
         />
       )}
-      <ClimbEditRequestDrawer climb={climb} state={editState} />
+      <ClimbEditRequestDrawer key={climb.id} climb={climb} state={editState} />
       <ClimbMoveDialog climbId={climb.id} state={moveState} />
       <ClimbMergeDrawer climbId={climb.id} state={mergeState} />
       <ClimbBreakDrawer climb={climb} state={breakState} />

@@ -1,3 +1,4 @@
+import { fireEvent } from "@testing-library/react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
@@ -26,6 +27,8 @@ it("locks every field while the save is in flight", async () => {
   await user.click(screen.getByRole("button", { name: "Add area" }));
   expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
   expect(screen.getByRole("textbox", { name: "Description" })).toBeDisabled();
+  fireEvent.submit(screen.getByRole("button", { name: "Add area" }).closest("form")!);
+  expect(createArea).toHaveBeenCalledOnce();
   finish({ ok: true, value: 7 });
   await waitFor(() => expect(onDone).toHaveBeenCalledWith(7, "North Woods"));
   expect(screen.getByRole("textbox", { name: "Name" })).toBeEnabled();

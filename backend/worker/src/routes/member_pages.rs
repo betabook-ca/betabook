@@ -650,6 +650,9 @@ pub async fn friends_page_loader(
     } else {
         get_climber_suggestions(state.db(), &session.user.id, 6)
             .await
+            .inspect_err(|error| {
+                crate::observability::background_error("climber_suggestions", error)
+            })
             .ok()
     };
     Ok(no_store_json(

@@ -120,3 +120,21 @@ it("keeps the Remove friend button on friend list rows", () => {
 
   expect(screen.getByRole("button", { name: "Remove friend: Alex Rivera" })).toBeVisible();
 });
+
+it("clears a failed friendship confirmation after cancelling the dialog", async () => {
+  vi.mocked(removeFriendship).mockResolvedValue({
+    ok: false,
+    error: "Could not remove this friend",
+  });
+  const user = userEvent.setup();
+  renderProfile("friends");
+  await user.click(screen.getByRole("button", { name: "Friendship options for Alex Rivera" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Remove friend" }));
+  const dialog = await screen.findByRole("alertdialog");
+  await user.click(within(dialog).getByRole("button", { name: "Remove friend" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    "Could not remove this friend",
+  );
+  await user.click(within(dialog).getByRole("button", { name: "Keep friend" }));
+  expect(screen.queryByText("Could not remove this friend")).not.toBeInTheDocument();
+});
