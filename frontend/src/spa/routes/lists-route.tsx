@@ -226,10 +226,15 @@ export default function ListsRoute({ viewerId }: { viewerId: string | null }) {
       if (token) return fetchApi("/api/pages/lists/{token}", { ...options, path: { token } });
       if (listId)
         return fetchApi("/api/pages/users/{id}/lists/{list_id}", {
+          sessionEvents: true,
           ...options,
           path: { id: id ?? "", list_id: listId },
         });
-      return fetchApi("/api/pages/users/{id}/lists", { path: { id: id ?? "" }, signal });
+      return fetchApi("/api/pages/users/{id}/lists", {
+        sessionEvents: true,
+        path: { id: id ?? "" },
+        signal,
+      });
     },
   });
   // Pair rows with the query that loaded them: editing always needs the complete circuit.

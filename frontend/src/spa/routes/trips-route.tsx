@@ -63,6 +63,7 @@ function Photos({
               signal: controller.signal,
             })
           : await fetchApi("/api/pages/users/{id}/trips/{trip}/photos", {
+              sessionEvents: true,
               path: { id: userId, trip: String(tripId) },
               signal: controller.signal,
             });
@@ -267,10 +268,18 @@ async function loadTrip(
   if (tripId) {
     const path = { id: owner, trip: tripId };
     return analytics
-      ? fetchApi("/api/pages/users/{id}/trips/{trip}/analytics", { path, signal })
-      : fetchApi("/api/pages/users/{id}/trips/{trip}", { path, signal });
+      ? fetchApi("/api/pages/users/{id}/trips/{trip}/analytics", {
+          sessionEvents: true,
+          path,
+          signal,
+        })
+      : fetchApi("/api/pages/users/{id}/trips/{trip}", { sessionEvents: true, path, signal });
   }
-  return fetchApi("/api/pages/users/{id}/trips", { path: { id: owner }, signal });
+  return fetchApi("/api/pages/users/{id}/trips", {
+    sessionEvents: true,
+    path: { id: owner },
+    signal,
+  });
 }
 
 function tripTitle(data: Payload | undefined) {

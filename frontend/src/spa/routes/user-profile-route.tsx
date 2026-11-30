@@ -45,7 +45,12 @@ export default function UserProfileRoute({ viewerId }: { viewerId: string | null
   const filter = journalFilter(rawQuery);
   const scope = userId ? JSON.stringify([userId, viewerId, searchParams.getAll("share")]) : null;
   const load = (signal: AbortSignal) =>
-    fetchApi("/api/pages/users/{id}", { path: { id: userId }, query: searchParams, signal });
+    fetchApi("/api/pages/users/{id}", {
+      sessionEvents: Boolean(viewerId),
+      path: { id: userId },
+      query: searchParams,
+      signal,
+    });
   const {
     data,
     query: committed,
