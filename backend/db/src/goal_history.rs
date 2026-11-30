@@ -1,69 +1,73 @@
 //! Presentation of live goal periods. History pages use calendar months as cursors.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use crate::goals::{GoalCadence, GoalRecord};
 use betabook_domain::goals::missed_archive_date;
-use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::DbError;
 
 pub const PAGE_SIZE: usize = 5;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Dates<'a> {
-    period_start: &'a str,
-    period_end: &'a str,
-    timezone: &'a str,
-    repeat: &'a str,
+pub(crate) struct Dates<'a> {
+    pub(crate) period_start: &'a str,
+    pub(crate) period_end: &'a str,
+    pub(crate) timezone: &'a str,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Counts<'a> {
-    id: i64,
-    target: i64,
-    progress: i64,
-    completed_date: Option<&'a str>,
-    #[serde(default)]
-    archived: bool,
+impl<'a> From<&'a GoalRecord> for Dates<'a> {
+    fn from(p: &'a GoalRecord) -> Self {
+        Self {
+            period_start: &p.period_start,
+            period_end: &p.period_end,
+            timezone: &p.timezone,
+        }
+    }
 }
 
 struct Period<'a> {
-    source: &'a Value,
-    dates: Dates<'a>,
-    counts: Counts<'a>,
+    source: &'a GoalRecord,
     today: &'a str,
 }
 
 impl Period<'_> {
     fn met(&self) -> bool {
-        self.counts.progress >= self.counts.target
+        self.source.progress >= self.source.target
     }
     fn missed(&self) -> bool {
-        self.dates.repeat == "none" && !self.met() && self.dates.period_end < self.today
+        self.source.repeat == GoalCadence::None
+            && !self.met()
+            && self.source.period_end.as_str() < self.today
     }
     fn actionable(&self) -> bool {
         self.missed()
-            && !self.counts.archived
-            && missed_archive_date(self.dates.period_end)
+            && !self.source.archived
+            && missed_archive_date(&self.source.period_end)
                 .is_some_and(|cutoff| self.today < cutoff.as_str())
     }
     fn current(&self) -> bool {
-        self.dates.period_start <= self.today && self.today <= self.dates.period_end
+        self.source.period_start.as_str() <= self.today
+            && self.today <= self.source.period_end.as_str()
     }
     fn recorded(&self) -> bool {
-        self.dates.repeat != "none"
-            && (self.dates.period_end < self.today
-                || (self.dates.period_start <= self.today
+        self.source.repeat != GoalCadence::None
+            && (self.source.period_end.as_str() < self.today
+                || (self.source.period_start.as_str() <= self.today
                     && self.met()
-                    && self.counts.completed_date.is_some_and(|d| d <= self.today)))
+                    && self
+                        .source
+                        .completed_date
+                        .as_deref()
+                        .is_some_and(|d| d <= self.today)))
     }
     fn result_date(&self) -> &str {
-        self.counts.completed_date.unwrap_or(self.dates.period_end)
+        self.source
+            .completed_date
+            .as_deref()
+            .unwrap_or(&self.source.period_end)
     }
     fn with_status(&self) -> Value {
-        let mut v = self.source.clone();
+        let mut v = json!(self.source);
         v["missed"] = json!(self.missed());
         v["needsAction"] = json!(self.actionable());
         v
@@ -95,20 +99,20 @@ fn month_name(index: i64) -> String {
     )
 }
 
-pub fn window<'a>(
-    periods: impl IntoIterator<Item = &'a Value>,
+pub(crate) fn window<'a>(
+    periods: impl IntoIterator<Item = Dates<'a>>,
     repeat: &str,
     offset: usize,
     anchor: Option<&str>,
     today: &impl Fn(&str) -> Result<String, DbError>,
 ) -> Result<HistoryWindow, DbError> {
+    if anchor.is_some_and(|month| !betabook_domain::sends::is_real_iso_date(&format!("{month}-01")))
+    {
+        return Err(DbError::Column("anchorMonth"));
+    }
     let mut candidates = Vec::new();
     let mut zones = HashMap::new();
-    for row in periods {
-        let d = Dates::deserialize(row)?;
-        if d.repeat == "none" {
-            continue;
-        }
+    for d in periods {
         if !zones.contains_key(d.timezone) {
             zones.insert(d.timezone, today(d.timezone)?);
         }
@@ -158,7 +162,8 @@ pub fn window<'a>(
         "year" => 60,
         _ => 12,
     };
-    let next_offset = offset + span.min(available.saturating_sub(offset));
+    let offset = offset.min(available);
+    let next_offset = offset + span.min(available - offset);
     Ok(HistoryWindow {
         from: format!("{}-01", month_name(top + 1 - next_offset as i64)),
         until: format!("{}-01", month_name(top + 1 - offset as i64)),
@@ -181,25 +186,31 @@ fn recurring_history(
 ) -> Result<Option<Value>, DbError> {
     let mut routine: Vec<_> = periods
         .iter()
-        .filter(|p| p.counts.id == id && p.dates.repeat != "none")
+        .filter(|p| p.source.id == id && p.source.repeat != GoalCadence::None)
         .collect();
     let recorded: Vec<_> = routine.iter().copied().filter(|p| p.recorded()).collect();
     if let Some(last) = recorded
         .iter()
-        .min_by_key(|p| std::cmp::Reverse(p.dates.period_end))
+        .min_by_key(|p| std::cmp::Reverse(&p.source.period_end))
     {
         let cadence = routine
             .iter()
             .find(|p| p.current())
-            .map_or(last.dates.repeat, |p| p.dates.repeat);
-        let w = window(routine.iter().map(|p| p.source), cadence, 0, None, today)?;
-        routine.sort_by_key(|p| std::cmp::Reverse(p.dates.period_start));
+            .map_or(last.source.repeat, |p| p.source.repeat);
+        let w = window(
+            routine.iter().map(|p| p.source.into()),
+            cadence.as_str(),
+            0,
+            None,
+            today,
+        )?;
+        routine.sort_by_key(|p| std::cmp::Reverse(&p.source.period_start));
         let recent: Vec<_> = routine
             .iter()
             .filter(|p| {
-                p.dates.period_start >= w.from.as_str()
-                    && p.dates.period_start < w.until.as_str()
-                    && p.dates.period_start <= p.today
+                p.source.period_start.as_str() >= w.from.as_str()
+                    && p.source.period_start.as_str() < w.until.as_str()
+                    && p.source.period_start.as_str() <= p.today
             })
             .map(|p| p.source)
             .collect();
@@ -216,7 +227,7 @@ fn recurring_history(
 }
 
 pub fn summarize(
-    rows: &[Value],
+    rows: &[GoalRecord],
     view: &str,
     offset: usize,
     selected_year: Option<i64>,
@@ -224,37 +235,32 @@ pub fn summarize(
 ) -> Result<Value, DbError> {
     let mut zones = HashMap::new();
     for row in rows {
-        let zone = row["timezone"]
-            .as_str()
-            .ok_or(DbError::Column("timezone"))?;
+        let zone = row.timezone.as_str();
         if !zones.contains_key(zone) {
             zones.insert(zone, today(zone)?);
         }
     }
     let mut periods = Vec::with_capacity(rows.len());
     for source in rows {
-        let dates = Dates::deserialize(source)?;
         periods.push(Period {
             source,
-            counts: Counts::deserialize(source)?,
-            today: &zones[dates.timezone],
-            dates,
+            today: &zones[source.timezone.as_str()],
         });
     }
     if view == "active" {
         let mut active: Vec<_> = periods
             .iter()
             .filter(|g| {
-                if g.dates.repeat == "none" {
-                    !g.counts.archived
-                        && g.counts.completed_date.is_none()
-                        && (g.dates.period_end >= g.today || g.actionable())
+                if g.source.repeat == GoalCadence::None {
+                    !g.source.archived
+                        && g.source.completed_date.is_none()
+                        && (g.source.period_end.as_str() >= g.today || g.actionable())
                 } else {
                     g.current()
                 }
             })
             .collect();
-        active.sort_by_key(|g| (g.dates.period_end, g.counts.id));
+        active.sort_by_key(|g| (&g.source.period_end, g.source.id));
         return Ok(
             json!({"goals":active.iter().map(|g| g.with_status()).collect::<Vec<_>>(),"total":active.len(),"hasMore":false}),
         );
@@ -267,11 +273,11 @@ pub fn summarize(
     let mut results = Vec::new();
     for p in &periods {
         let result_year = if p.recorded() {
-            year(p.dates.period_start)?
-        } else if p.dates.repeat == "none"
-            && (p.counts.completed_date.is_some()
-                || p.counts.archived
-                || (p.dates.period_end < p.today && !p.actionable()))
+            year(&p.source.period_start)?
+        } else if p.source.repeat == GoalCadence::None
+            && (p.source.completed_date.is_some()
+                || p.source.archived
+                || (p.source.period_end.as_str() < p.today && !p.actionable()))
         {
             year(p.result_date())?
         } else {
@@ -294,12 +300,13 @@ pub fn summarize(
     let mut achieved = BTreeSet::new();
     let mut groups = BTreeMap::<i64, &Period>::new();
     for (_, p) in results.iter().filter(|(y, _)| *y == year) {
-        let once = p.dates.repeat == "none";
-        if (once && p.counts.completed_date.is_some()) || (!once && p.met()) {
-            achieved.insert(p.counts.id);
+        let once = p.source.repeat == GoalCadence::None;
+        if (once && p.source.completed_date.is_some()) || (!once && p.met()) {
+            achieved.insert(p.source.id);
         }
-        let best = groups.entry(p.counts.id).or_insert(*p);
-        if once || (best.dates.repeat != "none" && p.result_date() > best.result_date()) {
+        let best = groups.entry(p.source.id).or_insert(*p);
+        if once || (best.source.repeat != GoalCadence::None && p.result_date() > best.result_date())
+        {
             *best = p;
         }
     }
@@ -307,18 +314,18 @@ pub fn summarize(
     ordered.sort_by(|a, b| {
         b.result_date()
             .cmp(a.result_date())
-            .then(b.counts.id.cmp(&a.counts.id))
+            .then(b.source.id.cmp(&a.source.id))
     });
     let mut goals = Vec::new();
     for g in ordered.iter().skip(offset).take(PAGE_SIZE) {
         let mut output = g.with_status();
-        if let Some(history) = recurring_history(&periods, g.counts.id, today)? {
+        if let Some(history) = recurring_history(&periods, g.source.id, today)? {
             output["recurring"] = history;
         }
         goals.push(output);
     }
     Ok(
-        json!({"goals":goals,"total":ordered.len(),"hasMore":ordered.len()>offset+PAGE_SIZE,"years":years,"summary":{"year":year,"achieved":achieved.len()}}),
+        json!({"goals":goals,"total":ordered.len(),"hasMore":ordered.len()>offset.saturating_add(PAGE_SIZE),"years":years,"summary":{"year":year,"achieved":achieved.len()}}),
     )
 }
 
@@ -330,8 +337,21 @@ mod tests {
         Ok("2026-09-11".into())
     }
 
-    fn period(id: i64, repeat: &str, start: &str, end: &str, completed: Option<&str>) -> Value {
-        json!({"id":id,"repeat":repeat,"periodStart":start,"periodEnd":end,"timezone":"UTC","target":1,"progress":i64::from(completed.is_some()),"completedDate":completed,"archived":false})
+    fn period(
+        id: i64,
+        repeat: &str,
+        start: &str,
+        end: &str,
+        completed: Option<&str>,
+    ) -> GoalRecord {
+        serde_json::from_value(json!({
+            "id": id, "userId": "member", "kind": "days", "target": 1, "repeat": repeat,
+            "timeframe": "custom", "gradeMatch": "exact", "tags": [], "archived": false,
+            "timezone": "UTC", "today": "2026-09-11", "startDate": start, "endDate": end,
+            "periodStart": start, "periodEnd": end, "progress": i64::from(completed.is_some()),
+            "completedDate": completed
+        }))
+        .expect("goal period fixture")
     }
 
     #[test]
@@ -356,19 +376,37 @@ mod tests {
     }
 
     #[test]
+    fn history_rejects_invalid_anchor_even_without_periods() {
+        assert!(window([], "week", 0, Some("2026x09"), &fixed_today).is_err());
+    }
+
+    #[test]
+    fn history_handles_large_offsets() -> Result<(), DbError> {
+        let page = summarize(&[], "completed", usize::MAX, None, &fixed_today)?;
+        assert_eq!(page["hasMore"], false);
+        Ok(())
+    }
+
+    #[test]
     fn yearly_history_paginates_five_calendar_years_with_stable_anchor() -> Result<(), DbError> {
         let periods = [
             period(1, "year", "2018-01-01", "2018-12-31", None),
             period(1, "year", "2026-01-01", "2026-12-31", None),
         ];
-        let first = window(&periods, "year", 0, None, &fixed_today)?;
+        let first = window(
+            periods.iter().map(Dates::from),
+            "year",
+            0,
+            None,
+            &fixed_today,
+        )?;
         assert_eq!(
             (&*first.from, &*first.until, &*first.anchor_month),
             ("2022-01-01", "2027-01-01", "2026-12")
         );
         assert!(first.has_more);
         let second = window(
-            &periods,
+            periods.iter().map(Dates::from),
             "year",
             first.next_offset,
             Some(&first.anchor_month),

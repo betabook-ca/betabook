@@ -63,26 +63,14 @@ pub async fn acknowledge<D: DbExecutor>(
     Ok(())
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Progress<'a> {
-    id: i64,
-    period_start: &'a str,
-    repeat: &'a str,
-    completed_date: Option<&'a str>,
-    progress: i64,
-    target: i64,
-    timezone: &'a str,
-}
-
 /// Match the owner's full live period set to still-unacknowledged, reconciled events.
 /// History pagination must not hide an otherwise unread notice.
-pub async fn unseen<D: DbExecutor>(
+pub(crate) async fn unseen<'a, D: DbExecutor>(
     db: &D,
     owner: &str,
-    periods: &[Value],
+    periods: &'a [crate::goals::GoalRecord],
     today: &impl Fn(&str) -> Result<String, DbError>,
-) -> Result<Vec<Value>, DbError> {
+) -> Result<Vec<&'a crate::goals::GoalRecord>, DbError> {
     if periods.is_empty() {
         return Ok(Vec::new());
     }
@@ -107,21 +95,24 @@ pub async fn unseen<D: DbExecutor>(
     }
     let mut notices = Vec::new();
     let mut dates = HashMap::new();
-    for value in periods {
-        let p = Progress::deserialize(value)?;
-        let Some(completed) = p.completed_date else {
+    for p in periods {
+        let Some(completed) = p.completed_date.as_deref() else {
             continue;
         };
-        let key = (p.id, p.period_start.to_owned(), p.repeat.to_owned());
+        let key = (
+            p.id,
+            p.period_start.to_owned(),
+            p.repeat.as_str().to_owned(),
+        );
         if p.progress < p.target || events.get(&key).map(String::as_str) != Some(completed) {
             continue;
         }
-        let zone_today = match dates.entry(p.timezone) {
+        let zone_today = match dates.entry(p.timezone.as_str()) {
             std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-            std::collections::hash_map::Entry::Vacant(e) => e.insert(today(p.timezone)?),
+            std::collections::hash_map::Entry::Vacant(e) => e.insert(today(&p.timezone)?),
         };
         if completed <= zone_today.as_str() {
-            notices.push(value.clone());
+            notices.push(p);
         }
     }
     Ok(notices)
