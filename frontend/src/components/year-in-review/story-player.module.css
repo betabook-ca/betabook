@@ -18,6 +18,22 @@
   background: var(--palette-night);
   color: var(--palette-paper);
 }
+/* The two playful cards. The coral is the logo's sun; text sits over the
+ * darker end of each gradient. */
+.project {
+  background:
+    radial-gradient(rgb(250 249 245 / 0.13) 2px, transparent 2.5px) 0 0 / 28px 28px,
+    linear-gradient(
+      160deg,
+      var(--palette-night) 35%,
+      color-mix(in oklab, var(--palette-support) 85%, var(--palette-night)) 100%
+    );
+  color: var(--palette-paper);
+}
+.pump {
+  background: linear-gradient(160deg, var(--palette-primary) 45%, #ef846c 115%);
+  color: var(--palette-paper);
+}
 .paper {
   background: var(--palette-paper);
   color: var(--palette-ink);

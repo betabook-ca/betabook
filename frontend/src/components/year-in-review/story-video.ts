@@ -31,7 +31,26 @@ const DISPLAY = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, seri
 const MONTH_INITIALS = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-type Palette = { fill: string; ink: string };
+/** A card's fill. The playful cards add a gradient end, a chalk-dot
+ * pattern and drifting glyphs, as on the web player. */
+type Palette = {
+  fill: string;
+  ink: string;
+  to?: string;
+  dots?: boolean;
+  glyph?: string;
+};
+type Fill = "rust" | "blue" | "ochre" | "night" | "project" | "pump";
+/** The logo's sun. */
+const SUN = "#ef846c";
+/** Where the glyphs drift: fractions of the frame, and their size in px. */
+const GLYPH_SPOTS = [
+  { x: 0.68, y: 0.12, size: 220, turn: 12 },
+  { x: 0.08, y: 0.3, size: 110, turn: -18 },
+  { x: 0.78, y: 0.62, size: 155, turn: 24 },
+  { x: 0.2, y: 0.8, size: 265, turn: -8 },
+  { x: 0.52, y: 0.48, size: 90, turn: 40 },
+];
 type Draw = { ctx: CanvasRenderingContext2D; t: number; ink: string };
 
 /** Whether this browser can make the MP4. Checked against the browser's own
@@ -63,7 +82,7 @@ function mix(a: string, b: string, share: number) {
 }
 
 /** The player's slide fills, read from the page's palette. */
-function palettes(): Record<"rust" | "blue" | "ochre" | "night", Palette> {
+function palettes(): Record<Fill, Palette> {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   const primary = read("--palette-primary", "#994b35");
@@ -77,20 +96,23 @@ function palettes(): Record<"rust" | "blue" | "ochre" | "night", Palette> {
     blue: { fill: mix(support, night, 0.78), ink: paper },
     ochre: { fill: mix(trad, ink, 0.82), ink: paper },
     night: { fill: night, ink: paper },
+    project: { fill: night, to: mix(support, night, 0.85), ink: paper, dots: true, glyph: "↻" },
+    pump: { fill: primary, to: SUN, ink: paper, glyph: "★" },
   };
 }
 
-const THEME: Record<StorySlide["kind"], "rust" | "blue" | "ochre" | "night"> = {
+const THEME: Record<StorySlide["kind"], Fill> = {
   title: "rust",
   days: "night",
   totals: "blue",
   rampage: "ochre",
   hardest: "rust",
+  "new-grades": "night",
   "new-ground": "blue",
   trip: "ochre",
   partner: "rust",
-  project: "night",
-  pump: "night",
+  project: "project",
+  pump: "pump",
   outro: "rust",
 };
 
@@ -444,10 +466,10 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
   eyebrow(draw, "Not worth the pump", 560);
   const next = heading(draw, slide.climbName, 740, 120, pose.up(draw.t, 200));
   line(draw, slide.label, next, 400, 66, 0.8);
-  for (let star = 1; star <= 5; star += 1) {
+  // Only the stars it earned: dimmed empty ones read as full.
+  for (let star = 1; star <= slide.rating; star += 1) {
     text(draw, "★", PAD + (star - 1) * 150, next + 230, {
       size: 140,
-      alpha: star > slide.rating ? 0.3 : 1,
       pose: pose.pop(draw.t, 700 + star * 150),
     });
   }
@@ -465,6 +487,79 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
   ctx.fillStyle = ink;
   ctx.fillRect(PAD, top - 48, 8, lines.length * 66 + 10);
   ctx.restore();
+}
+
+/** The highest new grade of each discipline with its steps up; one
+ * discipline gets a bigger grade. */
+function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grades" }>) {
+  const { ctx, t, ink } = draw;
+  shapes(draw);
+  const one = slide.disciplines.length === 1;
+  eyebrow(draw, "New grade unlocked", one ? 600 : 480);
+  const block = one ? 0 : 420;
+  for (const [index, discipline] of slide.disciplines.entries()) {
+    const top = discipline.steps.at(-1);
+    if (!top) continue;
+    const y = (one ? 700 : 580) + index * block;
+    const wait = index * 600;
+    const size = one ? 260 : 160;
+    text(draw, DISCIPLINE_LABELS[discipline.type].toUpperCase(), PAD, y + 40, {
+      size: 38,
+      weight: 600,
+      tracking: 8,
+      alpha: 0.8,
+      pose: pose.up(t, 200 + wait),
+    });
+    text(draw, top.label, PAD, y + 40 + size * 0.95, {
+      size,
+      font: "display",
+      weight: 600,
+      pose: pose.stamp(t, 300 + wait),
+    });
+    let baseline = y + 40 + size * 0.95 + (one ? 110 : 76);
+    ctx.font = `600 54px ${BODY}`;
+    text(draw, fit(ctx, `${top.climbName} · ${formatDate(top.date)}`, CONTENT), PAD, baseline, {
+      size: 54,
+      weight: 600,
+      pose: pose.up(t, 600 + wait),
+    });
+    if (discipline.steps.length > 1) {
+      baseline += 70;
+      let x = PAD;
+      for (const [position, step] of discipline.steps.entries()) {
+        ctx.font = `600 40px ${BODY}`;
+        const width = ctx.measureText(step.label).width + 44;
+        const p = pose.pop(t, 800 + wait + position * 150);
+        if (p.alpha > 0) {
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.translate(x + width / 2, baseline - 14);
+          ctx.scale(p.scale, p.scale);
+          ctx.fillStyle = ink;
+          ctx.globalAlpha = p.alpha * 0.15;
+          ctx.beginPath();
+          ctx.roundRect(-width / 2, -32, width, 64, 32);
+          ctx.fill();
+          ctx.globalAlpha = p.alpha;
+          ctx.textAlign = "center";
+          ctx.fillText(step.label, 0, 14);
+          ctx.restore();
+        }
+        x += width + 14;
+      }
+    }
+    if (discipline.firstYear) {
+      baseline += 66;
+      line(
+        draw,
+        `First year: ${discipline.firstYear.from} to ${discipline.firstYear.to}`,
+        baseline,
+        900 + wait,
+        42,
+        0.8,
+      );
+    }
+  }
 }
 
 /** The closing frame, the one card with the Betabook mark. */
@@ -507,6 +602,44 @@ function drawOutro(draw: Draw, year: number, logo: HTMLImageElement | null) {
   });
 }
 
+/** Paints a card's background: a flat fill, or a gradient with chalk dots
+ * and drifting glyphs on the playful cards. */
+function fill(ctx: CanvasRenderingContext2D, palette: Palette, t: number) {
+  ctx.save();
+  if (palette.to) {
+    // CSS's 160deg: from the top, leaning right as it falls.
+    const gradient = ctx.createLinearGradient(0, 0, VIDEO_WIDTH * 0.36, VIDEO_HEIGHT);
+    gradient.addColorStop(0.4, palette.fill);
+    gradient.addColorStop(1, palette.to);
+    ctx.fillStyle = gradient;
+  } else ctx.fillStyle = palette.fill;
+  ctx.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
+  ctx.fillStyle = palette.ink;
+  if (palette.dots) {
+    ctx.globalAlpha = 0.13;
+    for (let y = 39; y < VIDEO_HEIGHT; y += 78)
+      for (let x = 39; x < VIDEO_WIDTH; x += 78) {
+        ctx.beginPath();
+        ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+  }
+  if (palette.glyph) {
+    ctx.globalAlpha = 0.15;
+    ctx.textBaseline = "top";
+    for (const [index, spot] of GLYPH_SPOTS.entries()) {
+      const drift = Math.sin(((t + index * 1300) / 6000) * Math.PI);
+      ctx.save();
+      ctx.translate(spot.x * VIDEO_WIDTH + drift * 40, spot.y * VIDEO_HEIGHT - drift * 28);
+      ctx.rotate(((spot.turn + drift * 12) * Math.PI) / 180);
+      ctx.font = `400 ${spot.size}px ${BODY}`;
+      ctx.fillText(palette.glyph, 0, 0);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 /** Draws `slide` as it looks `t` ms after it appears. */
 function drawCard(
   ctx: CanvasRenderingContext2D,
@@ -517,10 +650,7 @@ function drawCard(
   colours = palettes(),
 ) {
   const palette = colours[THEME[slide.kind]];
-  ctx.save();
-  ctx.fillStyle = palette.fill;
-  ctx.fillRect(0, 0, VIDEO_WIDTH, VIDEO_HEIGHT);
-  ctx.restore();
+  fill(ctx, palette, t);
   drawMark(ctx, brand);
   const draw: Draw = { ctx, t, ink: palette.ink };
   switch (slide.kind) {
@@ -534,6 +664,8 @@ function drawCard(
       return drawRampage(draw, slide);
     case "hardest":
       return drawHardest(draw, slide);
+    case "new-grades":
+      return drawNewGrades(draw, slide);
     case "new-ground":
       return drawNewGround(draw, slide);
     case "trip":

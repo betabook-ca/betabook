@@ -120,6 +120,37 @@ function Shapes() {
   );
 }
 
+/** Glyphs drifting across a playful card: loops for a project gone back to
+ * again and again, stars for the pump card. */
+const GLYPH_SPOTS = [
+  { top: "12%", left: "68%", size: "5rem", turn: 12 },
+  { top: "30%", left: "8%", size: "2.5rem", turn: -18 },
+  { top: "62%", left: "78%", size: "3.5rem", turn: 24 },
+  { top: "80%", left: "20%", size: "6rem", turn: -8 },
+  { top: "48%", left: "52%", size: "2rem", turn: 40 },
+];
+function Glyphs({ glyph }: { glyph: string }) {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      {GLYPH_SPOTS.map((spot, index) => (
+        <span
+          key={`${spot.top}-${spot.left}`}
+          className={clsx(styles.drift, "absolute leading-none opacity-15")}
+          style={{
+            top: spot.top,
+            left: spot.left,
+            fontSize: spot.size,
+            rotate: `${spot.turn}deg`,
+            ...delay(-index * 1300),
+          }}
+        >
+          {glyph}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** The slide's fill: each kind has its own colour, so the story changes
  * colour as it plays. */
 const THEME: Record<StorySlide["kind"], string> = {
@@ -128,11 +159,12 @@ const THEME: Record<StorySlide["kind"], string> = {
   totals: styles.blue,
   rampage: styles.ochre,
   hardest: styles.rust,
+  "new-grades": styles.night,
   "new-ground": styles.blue,
   trip: styles.ochre,
   partner: styles.rust,
-  project: styles.night,
-  pump: styles.night,
+  project: styles.project,
+  pump: styles.pump,
   outro: styles.rust,
 };
 
@@ -276,6 +308,7 @@ function PumpSlide({
 }) {
   return (
     <>
+      <Glyphs glyph="★" />
       <Eyebrow>Not worth the pump</Eyebrow>
       <p
         className={clsx(styles.up, "font-display text-5xl leading-tight font-semibold")}
@@ -287,12 +320,14 @@ function PumpSlide({
         {label}
       </Line>
       <p className="text-5xl" aria-label={`${rating} of 5 stars`}>
-        {[1, 2, 3, 4, 5].map((star) => (
-          // Dimmed on the wrapper: the pop animation ends at full opacity.
-          <span key={star} className={clsx("inline-block", star > rating && "opacity-30")}>
-            <span className={clsx(styles.pop, "inline-block")} style={delay(700 + star * 150)}>
-              ★
-            </span>
+        {/* Only the stars it earned: dimmed empty ones read as full on a phone. */}
+        {Array.from({ length: rating }, (_, index) => index + 1).map((star) => (
+          <span
+            key={star}
+            className={clsx(styles.pop, "inline-block")}
+            style={delay(700 + star * 150)}
+          >
+            ★
           </span>
         ))}
       </p>
@@ -400,6 +435,77 @@ function RampageSlide({ day }: { day: DayHighlight }) {
   );
 }
 
+/** The highest new grade of each discipline, stamped in, with the steps
+ * that led to it. One discipline gets the whole card. */
+function NewGradesSlide({
+  disciplines,
+}: {
+  disciplines: Extract<StorySlide, { kind: "new-grades" }>["disciplines"];
+}) {
+  const one = disciplines.length === 1;
+  return (
+    <>
+      <Shapes />
+      <Eyebrow>New grade unlocked</Eyebrow>
+      <ul className="flex flex-col gap-6">
+        {disciplines.map((discipline, index) => {
+          const wait = index * 600;
+          const top = discipline.steps.at(-1);
+          if (!top) return null;
+          return (
+            <li key={discipline.type} className="flex flex-col gap-1.5">
+              <span
+                className={clsx(
+                  styles.up,
+                  "text-sm font-semibold tracking-widest uppercase opacity-80",
+                )}
+                style={delay(200 + wait)}
+              >
+                {DISCIPLINE_LABELS[discipline.type]}
+              </span>
+              <span
+                className={clsx(
+                  styles.stamp,
+                  "w-fit font-display leading-none font-semibold",
+                  one ? "text-[6.5rem]" : "text-6xl",
+                )}
+                style={delay(300 + wait)}
+              >
+                {top.label}
+              </span>
+              <span className={clsx(styles.up, "text-lg font-semibold")} style={delay(600 + wait)}>
+                {top.climbName}
+                <span className="font-normal opacity-80"> · {formatDate(top.date)}</span>
+              </span>
+              {discipline.steps.length > 1 && (
+                <span className="flex flex-wrap items-center gap-1.5 text-sm" aria-label="Steps up">
+                  {discipline.steps.map((step, position) => (
+                    <span
+                      key={`${step.label}-${step.date}`}
+                      className={clsx(
+                        styles.pop,
+                        "rounded-full bg-current/15 px-2.5 py-0.5 font-semibold",
+                      )}
+                      style={delay(800 + wait + position * 150)}
+                    >
+                      {step.label}
+                    </span>
+                  ))}
+                </span>
+              )}
+              {discipline.firstYear && (
+                <span className={clsx(styles.up, "text-sm opacity-80")} style={delay(900 + wait)}>
+                  First year: {discipline.firstYear.from} to {discipline.firstYear.to}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 /** One card's content. `whose` is "Your" on the owner's page and the
  * owner's name on a link. */
 export function SlideContent({
@@ -449,6 +555,8 @@ export function SlideContent({
       return <RampageSlide day={slide.day} />;
     case "hardest":
       return <HardestSlide sends={slide.sends} />;
+    case "new-grades":
+      return <NewGradesSlide disciplines={slide.disciplines} />;
     case "new-ground":
       return (
         <>
@@ -525,6 +633,7 @@ export function SlideContent({
     case "project":
       return (
         <>
+          <Glyphs glyph="↻" />
           <Eyebrow>Still working on it</Eyebrow>
           <p
             className={clsx(styles.up, "font-display text-5xl leading-tight font-semibold")}

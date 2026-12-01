@@ -460,6 +460,23 @@ describe("story slides", () => {
     ]);
   });
 
+  it("unlocks each discipline's new grades, highest last", () => {
+    const sends = [
+      send("2025-05-01", 3),
+      send("2026-04-01", 4, { climbName: "Step one" }),
+      send("2026-06-01", 6, { climbName: "Step two" }),
+    ];
+    const slides = storySlides(build({ sends }));
+    const unlocked = slides.find((slide) => slide.kind === "new-grades");
+    expect(
+      unlocked?.kind === "new-grades" &&
+        unlocked.disciplines.map((entry) => [entry.type, entry.steps.map((step) => step.label)]),
+    ).toEqual([["boulder", [V(4), V(6)]]]);
+    expect(slides.map((slide) => slide.kind).indexOf("new-grades")).toBe(
+      slides.map((slide) => slide.kind).indexOf("hardest") + 1,
+    );
+  });
+
   it("plays a big day only for bouldering", () => {
     const routes = [10, 11, 12, 13].map((grade) =>
       send("2026-05-02", grade, { climbType: "sport" }),

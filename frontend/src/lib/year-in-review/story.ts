@@ -21,6 +21,16 @@ export type StorySlide =
       sends: { type: ClimbType; label: string; climbName: string; dateSent: string }[];
     }
   | {
+      kind: "new-grades";
+      /** Each discipline with a new grade this year, boulder, sport then
+       * trad: its steps up, oldest first, the last the highest. */
+      disciplines: {
+        type: ClimbType;
+        steps: { label: string; climbName: string; date: string }[];
+        firstYear: { from: string; to: string } | null;
+      }[];
+    }
+  | {
       kind: "new-ground";
       areas: number;
       firstVisits: { name: string; days: number }[];
@@ -39,6 +49,55 @@ export type StorySlide =
   | { kind: "outro"; year: number };
 
 const FIRST_VISITS = 3;
+/** The trail under a new grade keeps its last few steps. */
+const NEW_GRADE_STEPS = 4;
+
+type Chapters = YearReview["chapters"];
+
+/** The hardest send of each discipline, boulder, sport then trad. */
+function hardestSlide(c: Chapters): StorySlide | null {
+  const sends = CLIMB_TYPES.flatMap((type) => {
+    const top = c.hardest.disciplines.find((ranking) => ranking.type === type)?.rows[0];
+    return top
+      ? [{ type, label: top.label, climbName: top.climbName, dateSent: top.dateSent }]
+      : [];
+  });
+  return sends.length ? { kind: "hardest", sends } : null;
+}
+
+/** Each discipline's steps up to a new grade, its last few kept. */
+function newGradesSlide(c: Chapters): StorySlide | null {
+  const disciplines = CLIMB_TYPES.flatMap((type) => {
+    const entry = c.newGrades?.disciplines.find((discipline) => discipline.type === type);
+    return entry?.steps.length
+      ? [
+          {
+            type,
+            steps: entry.steps
+              .slice(-NEW_GRADE_STEPS)
+              .map(({ label, climbName, date }) => ({ label, climbName, date })),
+            firstYear: entry.firstYear,
+          },
+        ]
+      : [];
+  });
+  return disciplines.length ? { kind: "new-grades", disciplines } : null;
+}
+
+/** Lowest rated first; one the climber wrote about makes a better card. */
+function pumpSlide(c: Chapters): StorySlide | null {
+  const pumps = c.notWorthThePump?.climbs ?? [];
+  const pump = pumps.find((climb) => climb.comment?.trim()) ?? pumps[0];
+  return pump
+    ? {
+        kind: "pump",
+        climbName: pump.climbName,
+        label: pump.label,
+        rating: pump.rating,
+        comment: pump.comment?.trim() || null,
+      }
+    : null;
+}
 
 /** The cards for a year, in playing order. A year with nothing logged has
  * none, so the player doesn't show. */
@@ -65,13 +124,10 @@ export function storySlides(review: YearReview): StorySlide[] {
   // The story's big day is bouldering's: a session of problems, not routes.
   if (c.boulderRampage) slides.push({ kind: "rampage", day: c.boulderRampage });
 
-  const hardest = CLIMB_TYPES.flatMap((type) => {
-    const top = c.hardest.disciplines.find((ranking) => ranking.type === type)?.rows[0];
-    return top
-      ? [{ type, label: top.label, climbName: top.climbName, dateSent: top.dateSent }]
-      : [];
-  });
-  if (hardest.length) slides.push({ kind: "hardest", sends: hardest });
+  const hardest = hardestSlide(c);
+  if (hardest) slides.push(hardest);
+  const unlocked = newGradesSlide(c);
+  if (unlocked) slides.push(unlocked);
 
   if (c.newGround)
     slides.push({
@@ -102,17 +158,8 @@ export function storySlides(review: YearReview): StorySlide[] {
       sessions: project.sessions,
     });
 
-  // Lowest rated first; one the climber wrote about makes a better card.
-  const pumps = c.notWorthThePump?.climbs ?? [];
-  const pump = pumps.find((climb) => climb.comment?.trim()) ?? pumps[0];
-  if (pump)
-    slides.push({
-      kind: "pump",
-      climbName: pump.climbName,
-      label: pump.label,
-      rating: pump.rating,
-      comment: pump.comment?.trim() || null,
-    });
+  const pump = pumpSlide(c);
+  if (pump) slides.push(pump);
 
   slides.push({ kind: "outro", year });
   return slides;
