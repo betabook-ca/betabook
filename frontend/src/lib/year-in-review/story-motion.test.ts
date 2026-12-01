@@ -19,7 +19,7 @@ describe("story motion", () => {
     expect(pose.up(300 + MOTION_MS.up, 300)).toEqual({ alpha: 1, dy: 0, scale: 1, rotate: 0 });
     expect(pose.pop(0, 0).scale).toBeCloseTo(0.5);
     expect(pose.pop(MOTION_MS.pop, 0).scale).toBeCloseTo(1);
-    expect(pose.stamp(MOTION_MS.stamp, 0).rotate).toBeCloseTo(-3);
+    expect(pose.stamp(MOTION_MS.stamp, 0).rotate).toBeCloseTo(0);
   });
 
   it("raises a bar with a slight overshoot before it settles", () => {

@@ -718,13 +718,6 @@ export function YearReviewStory({ review, ownerId, ownerName, mode }: StoryProps
                         {step.climbName}
                       </AppLink>
                     </span>
-                    {step.waitDays != null && (
-                      <span className="text-xs text-muted">
-                        {step.waitDays < 45
-                          ? `${plural(step.waitDays, "day")} after the previous new grade`
-                          : `${plural(Math.round(step.waitDays / 30.4), "month")} after the previous new grade`}
-                      </span>
-                    )}
                   </li>
                 ))}
               </ol>

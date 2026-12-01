@@ -47,7 +47,7 @@ export const pose = {
   stamp(t: number, delay: number): Pose {
     const raw = progressAt(t, delay, MOTION_MS.stamp);
     const p = backOut(raw, 1.2);
-    return { alpha: easeOut(raw), dy: 0, scale: 1.6 - 0.6 * p, rotate: -8 + 5 * p };
+    return { alpha: easeOut(raw), dy: 0, scale: 1.6 - 0.6 * p, rotate: -8 + 8 * p };
   },
 };
 

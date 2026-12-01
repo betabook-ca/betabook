@@ -186,7 +186,8 @@ export type GradeStep = {
   climbId: number;
   climbName: string;
   place: YearPlace | null;
-  waitDays: number | null;
+  /** The climber's note on the send, if they wrote one. */
+  comment: string | null;
 };
 
 export type NewGradesChapter = {

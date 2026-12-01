@@ -477,6 +477,18 @@ function NewGradesSlide({
                 {top.climbName}
                 <span className="font-normal opacity-80"> · {formatDate(top.date)}</span>
               </span>
+              {top.comment && (
+                <blockquote
+                  className={clsx(
+                    styles.up,
+                    "border-l-4 border-current/40 pl-3 italic",
+                    one ? "line-clamp-3 text-lg" : "line-clamp-2 text-base",
+                  )}
+                  style={delay(700 + wait)}
+                >
+                  “{top.comment}”
+                </blockquote>
+              )}
               {discipline.steps.length > 1 && (
                 <span className="flex flex-wrap items-center gap-1.5 text-sm" aria-label="Steps up">
                   {discipline.steps.map((step, position) => (

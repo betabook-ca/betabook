@@ -26,7 +26,7 @@ export type StorySlide =
        * trad: its steps up, oldest first, the last the highest. */
       disciplines: {
         type: ClimbType;
-        steps: { label: string; climbName: string; date: string }[];
+        steps: { label: string; climbName: string; date: string; comment: string | null }[];
         firstYear: { from: string; to: string } | null;
       }[];
     }
@@ -75,7 +75,7 @@ function newGradesSlide(c: Chapters): StorySlide | null {
             type,
             steps: entry.steps
               .slice(-NEW_GRADE_STEPS)
-              .map(({ label, climbName, date }) => ({ label, climbName, date })),
+              .map(({ label, climbName, date, comment }) => ({ label, climbName, date, comment })),
             firstYear: entry.firstYear,
           },
         ]

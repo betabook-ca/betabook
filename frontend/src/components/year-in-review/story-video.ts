@@ -473,20 +473,26 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
       pose: pose.pop(draw.t, 700 + star * 150),
     });
   }
-  if (!slide.comment) return;
   // The climber's own words, quoted under the stars.
-  const { ctx, ink } = draw;
-  const motion = pose.up(draw.t, 1600);
-  const top = next + 330;
-  ctx.font = `italic 400 52px ${BODY}`;
-  const lines = wrap(ctx, `“${slide.comment}”`, CONTENT - 40, 5);
+  if (slide.comment) quote(draw, slide.comment, next + 330, 52, 5, 1600);
+}
+
+/** A climber's own words, italic beside a bar, from baseline `top`.
+ * Returns the last line's baseline. */
+function quote(draw: Draw, words: string, top: number, size: number, max: number, wait: number) {
+  const { ctx, ink, t } = draw;
+  const motion = pose.up(t, wait);
+  ctx.font = `italic 400 ${size}px ${BODY}`;
+  const lines = wrap(ctx, `“${words}”`, CONTENT - 40, max);
+  const leading = size * 1.27;
   for (const [index, part] of lines.entries())
-    text(draw, part, PAD + 40, top + index * 66, { size: 52, italic: true, pose: motion });
+    text(draw, part, PAD + 40, top + index * leading, { size, italic: true, pose: motion });
   ctx.save();
   ctx.globalAlpha = 0.4 * motion.alpha;
   ctx.fillStyle = ink;
-  ctx.fillRect(PAD, top - 48, 8, lines.length * 66 + 10);
+  ctx.fillRect(PAD, top - size * 0.92, 8, lines.length * leading + 10);
   ctx.restore();
+  return top + (lines.length - 1) * leading;
 }
 
 /** The highest new grade of each discipline with its steps up; one
@@ -496,11 +502,11 @@ function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grade
   shapes(draw);
   const one = slide.disciplines.length === 1;
   eyebrow(draw, "New grade unlocked", one ? 600 : 480);
-  const block = one ? 0 : 420;
+  let cursor = one ? 700 : 580;
   for (const [index, discipline] of slide.disciplines.entries()) {
     const top = discipline.steps.at(-1);
     if (!top) continue;
-    const y = (one ? 700 : 580) + index * block;
+    const y = cursor;
     const wait = index * 600;
     const size = one ? 260 : 160;
     text(draw, DISCIPLINE_LABELS[discipline.type].toUpperCase(), PAD, y + 40, {
@@ -523,6 +529,8 @@ function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grade
       weight: 600,
       pose: pose.up(t, 600 + wait),
     });
+    if (top.comment)
+      baseline = quote(draw, top.comment, baseline + 70, one ? 48 : 40, one ? 3 : 2, 700 + wait);
     if (discipline.steps.length > 1) {
       baseline += 70;
       let x = PAD;
@@ -559,6 +567,7 @@ function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grade
         0.8,
       );
     }
+    cursor = baseline + 100;
   }
 }
 

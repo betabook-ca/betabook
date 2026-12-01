@@ -333,7 +333,7 @@ function gradeSteps(
     .toSorted((a, b) => byDate(a.dateSent, b.dateSent) || a.grade - b.grade);
   const undated = ofType.filter((send) => send.dateSent == null);
   let ceiling = undated.length ? Math.max(...undated.map((send) => send.grade)) : -1;
-  let previousDate: string | null = null;
+  let ceilingDate: string | null = null;
   let firstYear: { from: string; to: string } | null = null;
   const first = dated[0];
   if (first && ceiling < 0 && first.dateSent.startsWith(`${year}-`)) {
@@ -343,12 +343,11 @@ function gradeSteps(
     const early = dated.filter((send) => send.dateSent <= until);
     const baseline = early.toSorted((a, b) => b.grade - a.grade)[0];
     ceiling = baseline.grade;
-    previousDate = baseline.dateSent;
+    ceilingDate = baseline.dateSent;
     firstYear = { from: label(type, ceiling), to: label(type, ceiling) };
   }
   const scale = (grade: number) => label(type, grade);
   const steps: GradeStep[] = [];
-  let ceilingDate: string | null = previousDate;
   for (const send of dated) {
     if (send.grade <= ceiling) continue;
     if (ceiling >= 0 && scale(send.grade) === scale(ceiling)) {
@@ -362,11 +361,10 @@ function gradeSteps(
         climbId: send.climbId,
         climbName: send.climbName,
         place: placeOf(areas, send.areaId),
-        waitDays: previousDate == null ? null : daysBetween(previousDate, send.dateSent),
+        comment: send.comment?.trim() || null,
       });
     }
     ceiling = send.grade;
-    previousDate = send.dateSent;
     ceilingDate = send.dateSent;
   }
   if (firstYear) firstYear = { from: firstYear.from, to: scale(ceiling) };

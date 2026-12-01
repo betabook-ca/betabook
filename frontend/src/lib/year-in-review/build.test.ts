@@ -464,7 +464,7 @@ describe("story slides", () => {
     const sends = [
       send("2025-05-01", 3),
       send("2026-04-01", 4, { climbName: "Step one" }),
-      send("2026-06-01", 6, { climbName: "Step two" }),
+      send("2026-06-01", 6, { climbName: "Step two", comment: " Finally! " }),
     ];
     const slides = storySlides(build({ sends }));
     const unlocked = slides.find((slide) => slide.kind === "new-grades");
@@ -472,6 +472,9 @@ describe("story slides", () => {
       unlocked?.kind === "new-grades" &&
         unlocked.disciplines.map((entry) => [entry.type, entry.steps.map((step) => step.label)]),
     ).toEqual([["boulder", [V(4), V(6)]]]);
+    expect(unlocked?.kind === "new-grades" && unlocked.disciplines[0].steps.at(-1)?.comment).toBe(
+      "Finally!",
+    );
     expect(slides.map((slide) => slide.kind).indexOf("new-grades")).toBe(
       slides.map((slide) => slide.kind).indexOf("hardest") + 1,
     );
