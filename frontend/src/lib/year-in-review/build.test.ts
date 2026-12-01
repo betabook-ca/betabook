@@ -425,7 +425,6 @@ describe("story slides", () => {
       "totals",
       "rampage",
       "hardest",
-      "pyramid",
       "new-ground",
       "outro",
     ]);
@@ -442,6 +441,22 @@ describe("story slides", () => {
     ).toEqual([
       ["boulder", sends[4].climbName],
       ["sport", sends[8].climbName],
+    ]);
+  });
+
+  it("quotes a low-rated send the climber wrote about, beside an unfinished project", () => {
+    const sends = [
+      send("2026-06-01", 3, { rating: 1 }),
+      send("2026-06-02", 3, { rating: 2, comment: "  Sandbagged and wet.  " }),
+      ...[3, 4, 5, 6, 7].map((day) => send(`2026-06-0${day}`, 3)),
+    ];
+    const project = [8, 9].map((day) => session(`2026-07-0${day}`, { climbId: 900 }));
+    const slides = storySlides(build({ sends, sessions: project }));
+    expect(slides.map((slide) => slide.kind)).toEqual(expect.arrayContaining(["project", "pump"]));
+    const pump = slides.find((slide) => slide.kind === "pump");
+    expect(pump?.kind === "pump" && [pump.rating, pump.comment]).toEqual([
+      2,
+      "Sandbagged and wet.",
     ]);
   });
 

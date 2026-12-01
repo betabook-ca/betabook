@@ -86,7 +86,6 @@ const THEME: Record<StorySlide["kind"], "rust" | "blue" | "ochre" | "night"> = {
   totals: "blue",
   rampage: "ochre",
   hardest: "rust",
-  pyramid: "night",
   "new-ground": "blue",
   trip: "ochre",
   partner: "rust",
@@ -127,6 +126,7 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
 
 type TextOptions = {
   size: number;
+  italic?: boolean;
   font?: "body" | "display";
   weight?: number;
   align?: CanvasTextAlign;
@@ -142,7 +142,7 @@ function text(draw: Draw, value: string, x: number, y: number, options: TextOpti
   const p = options.pose ?? { alpha: 1, dy: 0, scale: 1, rotate: 0 };
   if (p.alpha <= 0) return;
   ctx.save();
-  ctx.font = `${options.weight ?? 400} ${options.size}px ${options.font === "display" ? DISPLAY : BODY}`;
+  ctx.font = `${options.italic ? "italic " : ""}${options.weight ?? 400} ${options.size}px ${options.font === "display" ? DISPLAY : BODY}`;
   ctx.letterSpacing = `${options.tracking ?? 0}px`;
   ctx.textAlign = options.align ?? "left";
   ctx.fillStyle = ink;
@@ -270,12 +270,24 @@ function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>
   const { ctx, t, ink } = draw;
   eyebrow(draw, "Boulder rampage", 520);
   big(draw, tickAt(slide.day.sends, t), 820);
+  line(draw, slide.day.sends === 1 ? "send" : "sends", 910, 200);
+  // vPoints: the day's summed V-grades, beside the send count.
+  if (slide.day.vPoints !== null) {
+    const right = PAD + CONTENT / 2;
+    text(draw, tickAt(slide.day.vPoints, t, 400).toLocaleString(), right, 820, {
+      size: 300,
+      font: "display",
+      weight: 600,
+      pose: pose.pop(t, 400),
+    });
+    text(draw, "vPoints", right, 910, { size: 60, pose: pose.up(t, 600) });
+  }
   const where = slide.day.place ? ` at ${slide.day.place.name}` : "";
-  ctx.font = `400 56px ${BODY}`;
-  const lines = wrap(ctx, `sends on ${formatDate(slide.day.date)}${where}`, CONTENT, 2);
-  for (const [index, part] of lines.entries()) line(draw, part, 910 + index * 68, 200, 56);
+  ctx.font = `400 46px ${BODY}`;
+  const lines = wrap(ctx, `${formatDate(slide.day.date)}${where}`, CONTENT, 2);
+  for (const [index, part] of lines.entries()) line(draw, part, 1000 + index * 58, 800, 46, 0.8);
   let x = PAD;
-  let y = 990 + lines.length * 68;
+  let y = 1060 + lines.length * 58;
   for (const [index, climb] of slide.day.list.slice(0, 10).entries()) {
     ctx.font = `500 40px ${BODY}`;
     const label = fit(ctx, `${climb.climbName} ${climb.label}`, CONTENT - 48);
@@ -341,32 +353,6 @@ function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>
     const name = fit(ctx, top.climbName, CONTENT);
     text(draw, name, PAD, y + 285, { size: 54, weight: 600, pose: pose.up(t, 600 + wait) });
     line(draw, formatDate(top.dateSent), y + 340, 700 + wait, 40, 0.8);
-  }
-}
-
-function drawPyramid(draw: Draw, slide: Extract<StorySlide, { kind: "pyramid" }>) {
-  const { ctx, t, ink } = draw;
-  eyebrow(draw, `Grade pyramid · ${DISCIPLINE_LABELS[slide.type]}`, 520);
-  const max = Math.max(1, ...slide.rows.map((row) => row.count));
-  const left = PAD + 150;
-  const right = VIDEO_WIDTH - PAD - 110;
-  const span = right - left;
-  for (const [index, row] of slide.rows.entries()) {
-    const y = 640 + index * 100;
-    text(draw, row.label, PAD + 120, y + 52, { size: 46, weight: 600, align: "right" });
-    const grow = riseAt(t, 300 + (slide.rows.length - 1 - index) * 160, 650);
-    const width = Math.max(20, (row.count / max) * span) * grow;
-    ctx.save();
-    ctx.fillStyle = ink;
-    ctx.beginPath();
-    ctx.roundRect(left + (span - width) / 2, y + 10, width, 64, 8);
-    ctx.fill();
-    ctx.restore();
-    text(draw, String(row.count), VIDEO_WIDTH - PAD, y + 52, {
-      size: 40,
-      align: "right",
-      alpha: 0.8,
-    });
   }
 }
 
@@ -465,6 +451,20 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
       pose: pose.pop(draw.t, 700 + star * 150),
     });
   }
+  if (!slide.comment) return;
+  // The climber's own words, quoted under the stars.
+  const { ctx, ink } = draw;
+  const motion = pose.up(draw.t, 1600);
+  const top = next + 330;
+  ctx.font = `italic 400 52px ${BODY}`;
+  const lines = wrap(ctx, `“${slide.comment}”`, CONTENT - 40, 5);
+  for (const [index, part] of lines.entries())
+    text(draw, part, PAD + 40, top + index * 66, { size: 52, italic: true, pose: motion });
+  ctx.save();
+  ctx.globalAlpha = 0.4 * motion.alpha;
+  ctx.fillStyle = ink;
+  ctx.fillRect(PAD, top - 48, 8, lines.length * 66 + 10);
+  ctx.restore();
 }
 
 /** The closing frame, the one card with the Betabook mark. */
@@ -534,8 +534,6 @@ function drawCard(
       return drawRampage(draw, slide);
     case "hardest":
       return drawHardest(draw, slide);
-    case "pyramid":
-      return drawPyramid(draw, slide);
     case "new-ground":
       return drawNewGround(draw, slide);
     case "trip":

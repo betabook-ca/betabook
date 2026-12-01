@@ -5,9 +5,13 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDate } from "@/lib/format-date";
-import type { ClimbType } from "@/lib/grades";
-import type { PyramidRow } from "@/lib/user-analytics";
-import { disciplineBreakdown, monthName, tripLines, type StorySlide } from "@/lib/year-in-review";
+import {
+  disciplineBreakdown,
+  monthName,
+  tripLines,
+  type DayHighlight,
+  type StorySlide,
+} from "@/lib/year-in-review";
 
 import styles from "./story-player.module.css";
 
@@ -124,7 +128,6 @@ const THEME: Record<StorySlide["kind"], string> = {
   totals: styles.blue,
   rampage: styles.ochre,
   hardest: styles.rust,
-  pyramid: styles.night,
   "new-ground": styles.blue,
   trip: styles.ochre,
   partner: styles.rust,
@@ -187,33 +190,6 @@ function TitleSlide({ year, whose }: { year: number; whose: string }) {
       <Line wait={900} className="text-2xl">
         {whose} year in climbing
       </Line>
-    </>
-  );
-}
-
-function PyramidSlide({ type, rows }: { type: ClimbType; rows: PyramidRow[] }) {
-  const max = Math.max(1, ...rows.map((row) => row.count));
-  // Hardest on top; the base fills first, then each grade above it.
-  return (
-    <>
-      <Eyebrow>Grade pyramid · {DISCIPLINE_LABELS[type]}</Eyebrow>
-      <ol className="flex flex-col gap-1.5" aria-label="Sends by grade">
-        {rows.map((row, index) => (
-          <li key={row.label} className="flex items-center gap-3">
-            <span className="w-12 shrink-0 text-right text-sm font-semibold">{row.label}</span>
-            <span className="flex flex-1 justify-center">
-              <span
-                className={clsx(styles.grow, "block h-6 rounded-sm bg-current")}
-                style={{
-                  width: `${Math.max(3, (row.count / max) * 100)}%`,
-                  ...delay(300 + (rows.length - 1 - index) * 160),
-                }}
-              />
-            </span>
-            <span className="w-8 shrink-0 text-sm tabular-nums opacity-80">{row.count}</span>
-          </li>
-        ))}
-      </ol>
     </>
   );
 }
@@ -291,10 +267,12 @@ function PumpSlide({
   climbName,
   label,
   rating,
+  comment,
 }: {
   climbName: string;
   label: string;
   rating: number;
+  comment: string | null;
 }) {
   return (
     <>
@@ -310,15 +288,25 @@ function PumpSlide({
       </Line>
       <p className="text-5xl" aria-label={`${rating} of 5 stars`}>
         {[1, 2, 3, 4, 5].map((star) => (
-          <span
-            key={star}
-            className={clsx(styles.pop, "inline-block", star > rating && "opacity-30")}
-            style={delay(700 + star * 150)}
-          >
-            ★
+          // Dimmed on the wrapper: the pop animation ends at full opacity.
+          <span key={star} className={clsx("inline-block", star > rating && "opacity-30")}>
+            <span className={clsx(styles.pop, "inline-block")} style={delay(700 + star * 150)}>
+              ★
+            </span>
           </span>
         ))}
       </p>
+      {comment && (
+        <blockquote
+          className={clsx(
+            styles.up,
+            "line-clamp-4 border-l-4 border-current/40 pl-4 text-lg italic",
+          )}
+          style={delay(1600)}
+        >
+          “{comment}”
+        </blockquote>
+      )}
     </>
   );
 }
@@ -364,6 +352,47 @@ function HardestSlide({ sends }: { sends: Extract<StorySlide, { kind: "hardest" 
               {top.climbName}
               <span className="font-normal opacity-80"> · {formatDate(top.dateSent)}</span>
             </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/** The biggest bouldering day: sends and vPoints side by side, then the
+ * problems sent. */
+function RampageSlide({ day }: { day: DayHighlight }) {
+  return (
+    <>
+      <Eyebrow>Boulder rampage</Eyebrow>
+      <div className="flex flex-wrap gap-x-10 gap-y-4">
+        <div>
+          <Big>
+            <Ticker value={day.sends} />
+          </Big>
+          <Line wait={200}>{day.sends === 1 ? "send" : "sends"}</Line>
+        </div>
+        {day.vPoints !== null && (
+          <div>
+            <Big wait={400}>
+              <Ticker value={day.vPoints} wait={400} />
+            </Big>
+            <Line wait={600}>vPoints</Line>
+          </div>
+        )}
+      </div>
+      <Line wait={800} className="text-base opacity-80">
+        {formatDate(day.date)}
+        {day.place ? ` at ${day.place.name}` : ""}
+      </Line>
+      <ul className="flex flex-wrap gap-1.5 text-sm">
+        {day.list.slice(0, 10).map((climb, index) => (
+          <li
+            key={climb.climbId}
+            className={clsx(styles.pop, "rounded-full bg-black/20 px-2.5 py-1 font-medium")}
+            style={delay(700 + index * 120)}
+          >
+            {climb.climbName} {climb.label}
           </li>
         ))}
       </ul>
@@ -417,33 +446,9 @@ export function SlideContent({
         </>
       );
     case "rampage":
-      return (
-        <>
-          <Eyebrow>Boulder rampage</Eyebrow>
-          <Big>
-            <Ticker value={slide.day.sends} />
-          </Big>
-          <Line wait={200}>
-            sends on {formatDate(slide.day.date)}
-            {slide.day.place ? ` at ${slide.day.place.name}` : ""}
-          </Line>
-          <ul className="flex flex-wrap gap-1.5 text-sm">
-            {slide.day.list.slice(0, 10).map((climb, index) => (
-              <li
-                key={climb.climbId}
-                className={clsx(styles.pop, "rounded-full bg-black/20 px-2.5 py-1 font-medium")}
-                style={delay(700 + index * 120)}
-              >
-                {climb.climbName} {climb.label}
-              </li>
-            ))}
-          </ul>
-        </>
-      );
+      return <RampageSlide day={slide.day} />;
     case "hardest":
       return <HardestSlide sends={slide.sends} />;
-    case "pyramid":
-      return <PyramidSlide type={slide.type} rows={slide.rows} />;
     case "new-ground":
       return (
         <>
@@ -539,7 +544,14 @@ export function SlideContent({
         </>
       );
     case "pump":
-      return <PumpSlide climbName={slide.climbName} label={slide.label} rating={slide.rating} />;
+      return (
+        <PumpSlide
+          climbName={slide.climbName}
+          label={slide.label}
+          rating={slide.rating}
+          comment={slide.comment}
+        />
+      );
     case "outro":
       return <OutroSlide year={slide.year} onReplay={onReplay} onClose={onClose} extra={extra} />;
     default:

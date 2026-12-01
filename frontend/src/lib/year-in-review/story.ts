@@ -1,6 +1,5 @@
 import { CLIMB_TYPES, type ClimbType } from "@/lib/grades";
 import { formatTripDates } from "@/lib/trips";
-import type { PyramidRow } from "@/lib/user-analytics";
 
 import type { DayHighlight, TripCard, YearReview } from "./types";
 
@@ -21,7 +20,6 @@ export type StorySlide =
       /** The hardest send of each discipline, boulder, sport then trad. */
       sends: { type: ClimbType; label: string; climbName: string; dateSent: string }[];
     }
-  | { kind: "pyramid"; type: ClimbType; rows: PyramidRow[] }
   | {
       kind: "new-ground";
       areas: number;
@@ -30,12 +28,16 @@ export type StorySlide =
   | { kind: "trip"; trip: TripCard }
   | { kind: "partner"; name: string; image: string | null; days: number }
   | { kind: "project"; climbName: string; label: string; sessions: number }
-  | { kind: "pump"; climbName: string; label: string; rating: number }
+  | {
+      kind: "pump";
+      climbName: string;
+      label: string;
+      rating: number;
+      /** The climber's own words about it, when a low-rated send has some. */
+      comment: string | null;
+    }
   | { kind: "outro"; year: number };
 
-/** The pyramid card keeps its hardest grades: a long tail of easy grades
- * would shrink every bar to a sliver. */
-const PYRAMID_ROWS = 8;
 const FIRST_VISITS = 3;
 
 /** The cards for a year, in playing order. A year with nothing logged has
@@ -71,10 +73,6 @@ export function storySlides(review: YearReview): StorySlide[] {
   });
   if (hardest.length) slides.push({ kind: "hardest", sends: hardest });
 
-  const pyramid = c.pyramids.disciplines[0];
-  if (pyramid)
-    slides.push({ kind: "pyramid", type: pyramid.type, rows: pyramid.rows.slice(0, PYRAMID_ROWS) });
-
   if (c.newGround)
     slides.push({
       kind: "new-ground",
@@ -96,7 +94,6 @@ export function storySlides(review: YearReview): StorySlide[] {
     });
 
   const project = c.gotAway?.climbs[0];
-  const pump = c.notWorthThePump?.climbs[0];
   if (project)
     slides.push({
       kind: "project",
@@ -104,12 +101,17 @@ export function storySlides(review: YearReview): StorySlide[] {
       label: project.label,
       sessions: project.sessions,
     });
-  else if (pump)
+
+  // Lowest rated first; one the climber wrote about makes a better card.
+  const pumps = c.notWorthThePump?.climbs ?? [];
+  const pump = pumps.find((climb) => climb.comment?.trim()) ?? pumps[0];
+  if (pump)
     slides.push({
       kind: "pump",
       climbName: pump.climbName,
       label: pump.label,
       rating: pump.rating,
+      comment: pump.comment?.trim() || null,
     });
 
   slides.push({ kind: "outro", year });
