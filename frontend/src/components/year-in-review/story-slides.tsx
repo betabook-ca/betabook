@@ -7,7 +7,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDate } from "@/lib/format-date";
 import type { ClimbType } from "@/lib/grades";
 import type { PyramidRow } from "@/lib/user-analytics";
-import { monthName, type StorySlide } from "@/lib/year-in-review";
+import { disciplineBreakdown, monthName, tripLines, type StorySlide } from "@/lib/year-in-review";
 
 import styles from "./story-player.module.css";
 
@@ -323,6 +323,54 @@ function PumpSlide({
   );
 }
 
+/** The hardest send of each discipline climbed, one under another. A
+ * single discipline gets the whole card. */
+function HardestSlide({ sends }: { sends: Extract<StorySlide, { kind: "hardest" }>["sends"] }) {
+  const one = sends.length === 1;
+  return (
+    <>
+      <Shapes />
+      <Eyebrow>
+        {one ? `Hardest send · ${DISCIPLINE_LABELS[sends[0].type]}` : "Hardest sends"}
+      </Eyebrow>
+      <ul className="flex flex-col gap-5">
+        {sends.map((top, index) => (
+          <li key={top.type} className="flex flex-col gap-1">
+            {!one && (
+              <span
+                className={clsx(
+                  styles.up,
+                  "text-sm font-semibold tracking-widest uppercase opacity-80",
+                )}
+                style={delay(200 + index * 450)}
+              >
+                {DISCIPLINE_LABELS[top.type]}
+              </span>
+            )}
+            <span
+              className={clsx(
+                styles.stamp,
+                "w-fit font-display leading-none font-semibold",
+                one ? "text-[6.5rem]" : "text-6xl",
+              )}
+              style={delay(300 + index * 450)}
+            >
+              {top.label}
+            </span>
+            <span
+              className={clsx(styles.up, one ? "text-2xl font-semibold" : "text-lg font-semibold")}
+              style={delay(600 + index * 450)}
+            >
+              {top.climbName}
+              <span className="font-normal opacity-80"> · {formatDate(top.dateSent)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
 /** One card's content. `whose` is "Your" on the owner's page and the
  * owner's name on a link. */
 export function SlideContent({
@@ -355,6 +403,9 @@ export function SlideContent({
                 <Ticker value={slide.sends} />
               </Big>
               <Line wait={200}>{slide.sends === 1 ? "send" : "sends"}</Line>
+              <Line wait={400} className="text-base opacity-80">
+                {disciplineBreakdown(slide.byDiscipline)}
+              </Line>
             </div>
             <div>
               <Big wait={500}>
@@ -368,7 +419,7 @@ export function SlideContent({
     case "rampage":
       return (
         <>
-          <Eyebrow>Biggest day · {DISCIPLINE_LABELS[slide.type]}</Eyebrow>
+          <Eyebrow>Boulder rampage</Eyebrow>
           <Big>
             <Ticker value={slide.day.sends} />
           </Big>
@@ -390,24 +441,7 @@ export function SlideContent({
         </>
       );
     case "hardest":
-      return (
-        <>
-          <Shapes />
-          <Eyebrow>Hardest send · {DISCIPLINE_LABELS[slide.type]}</Eyebrow>
-          <p
-            className={clsx(styles.stamp, "font-display text-[6.5rem] leading-none font-semibold")}
-            style={delay(300)}
-          >
-            {slide.label}
-          </p>
-          <Line wait={900} className="text-2xl font-semibold">
-            {slide.climbName}
-          </Line>
-          <Line wait={1100} className="text-base opacity-80">
-            {formatDate(slide.dateSent)}
-          </Line>
-        </>
-      );
+      return <HardestSlide sends={slide.sends} />;
     case "pyramid":
       return <PyramidSlide type={slide.type} rows={slide.rows} />;
     case "new-ground":
@@ -454,10 +488,11 @@ export function SlideContent({
               {slide.trip.climbingDays === 1 ? "day climbing" : "days climbing"}
             </Line>
           </div>
-          <Line wait={1200} className="text-base opacity-80">
-            {plural(slide.trip.sends, "send")} · {plural(slide.trips, "trip")} and{" "}
-            {plural(slide.totalDays, "day")} on the road this year
-          </Line>
+          {tripLines(slide.trip).map((text, index) => (
+            <Line key={text} wait={1200 + index * 200} className="text-base opacity-80">
+              {text}
+            </Line>
+          ))}
         </>
       );
     case "partner":

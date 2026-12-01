@@ -8,7 +8,7 @@ import { SLIDE_MS, StoryStage, YearReviewStoryPlayer } from "./story-player";
 
 const SLIDES: StorySlide[] = [
   { kind: "title", year: 2026 },
-  { kind: "totals", sends: 12, areas: 3 },
+  { kind: "totals", sends: 12, areas: 3, byDiscipline: [{ type: "boulder", sends: 12 }] },
   { kind: "outro", year: 2026 },
 ];
 

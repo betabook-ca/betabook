@@ -1,4 +1,5 @@
-import type { ClimbType } from "@/lib/grades";
+import { CLIMB_TYPES, type ClimbType } from "@/lib/grades";
+import { formatTripDates } from "@/lib/trips";
 import type { PyramidRow } from "@/lib/user-analytics";
 
 import type { DayHighlight, TripCard, YearReview } from "./types";
@@ -8,16 +9,25 @@ import type { DayHighlight, TripCard, YearReview } from "./types";
 export type StorySlide =
   | { kind: "title"; year: number }
   | { kind: "days"; daysOut: number; byMonth: number[]; peakMonth: number | null }
-  | { kind: "totals"; sends: number; areas: number }
-  | { kind: "rampage"; type: ClimbType; day: DayHighlight }
-  | { kind: "hardest"; type: ClimbType; label: string; climbName: string; dateSent: string }
+  | {
+      kind: "totals";
+      sends: number;
+      areas: number;
+      byDiscipline: { type: ClimbType; sends: number }[];
+    }
+  | { kind: "rampage"; day: DayHighlight }
+  | {
+      kind: "hardest";
+      /** The hardest send of each discipline, boulder, sport then trad. */
+      sends: { type: ClimbType; label: string; climbName: string; dateSent: string }[];
+    }
   | { kind: "pyramid"; type: ClimbType; rows: PyramidRow[] }
   | {
       kind: "new-ground";
       areas: number;
       firstVisits: { name: string; days: number }[];
     }
-  | { kind: "trip"; trip: TripCard; trips: number; totalDays: number }
+  | { kind: "trip"; trip: TripCard }
   | { kind: "partner"; name: string; image: string | null; days: number }
   | { kind: "project"; climbName: string; label: string; sessions: number }
   | { kind: "pump"; climbName: string; label: string; rating: number }
@@ -43,28 +53,23 @@ export function storySlides(review: YearReview): StorySlide[] {
     peakMonth: peak === null ? null : peak - 1,
   });
   if (c.intro.sends > 0)
-    slides.push({ kind: "totals", sends: c.intro.sends, areas: c.intro.areasVisited });
-
-  const rampages = (
-    [
-      ["boulder", c.boulderRampage],
-      ["sport", c.sportRampage],
-      ["trad", c.tradRampage],
-    ] as const
-  ).flatMap(([type, day]) => (day ? [{ type, day }] : []));
-  const biggest = rampages.toSorted((a, b) => b.day.sends - a.day.sends)[0];
-  if (biggest) slides.push({ kind: "rampage", ...biggest });
-
-  const hardest = c.hardest.disciplines[0];
-  const top = hardest?.rows[0];
-  if (hardest && top)
     slides.push({
-      kind: "hardest",
-      type: hardest.type,
-      label: top.label,
-      climbName: top.climbName,
-      dateSent: top.dateSent,
+      kind: "totals",
+      sends: c.intro.sends,
+      areas: c.intro.areasVisited,
+      byDiscipline: c.intro.sendsByDiscipline,
     });
+
+  // The story's big day is bouldering's: a session of problems, not routes.
+  if (c.boulderRampage) slides.push({ kind: "rampage", day: c.boulderRampage });
+
+  const hardest = CLIMB_TYPES.flatMap((type) => {
+    const top = c.hardest.disciplines.find((ranking) => ranking.type === type)?.rows[0];
+    return top
+      ? [{ type, label: top.label, climbName: top.climbName, dateSent: top.dateSent }]
+      : [];
+  });
+  if (hardest.length) slides.push({ kind: "hardest", sends: hardest });
 
   const pyramid = c.pyramids.disciplines[0];
   if (pyramid)
@@ -80,13 +85,7 @@ export function storySlides(review: YearReview): StorySlide[] {
     });
 
   const trip = c.trips?.biggest;
-  if (c.trips && trip)
-    slides.push({
-      kind: "trip",
-      trip,
-      trips: c.trips.trips.length,
-      totalDays: c.trips.totalDays,
-    });
+  if (trip) slides.push({ kind: "trip", trip });
 
   if (c.partner)
     slides.push({
@@ -115,4 +114,27 @@ export function storySlides(review: YearReview): StorySlide[] {
 
   slides.push({ kind: "outro", year });
   return slides;
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const DISCIPLINE: Record<ClimbType, string> = { boulder: "Boulder", sport: "Sport", trad: "Trad" };
+
+/** "Boulder 120 · Sport 70 · Trad 16", under the year's send count. */
+export function disciplineBreakdown(byDiscipline: { type: ClimbType; sends: number }[]): string {
+  return byDiscipline.map(({ type, sends }) => `${DISCIPLINE[type]} ${sends}`).join(" · ");
+}
+
+/** The two lines under the biggest trip, about that trip alone: what was
+ * sent on it, then when and where. */
+export function tripLines(trip: TripCard): [string, string] {
+  const sent = [
+    plural(trip.sends, "send"),
+    trip.hardest.length ? `hardest ${trip.hardest.map((top) => top.label).join(", ")}` : "",
+    trip.newGrades ? plural(trip.newGrades, "new grade") : "",
+  ].filter(Boolean);
+  const where = trip.location?.name ?? trip.roots.join(" + ");
+  return [
+    sent.join(" · "),
+    [formatTripDates(trip.startDate, trip.endDate), where].filter(Boolean).join(" · "),
+  ];
 }

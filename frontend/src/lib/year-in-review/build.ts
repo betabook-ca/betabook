@@ -798,6 +798,10 @@ export function buildYearInReview(input: YearReviewInput, prefs: GradePreference
       sends: yearSends.length,
       areasVisited: new Set(dayList.flatMap((entry) => [...entry.areas])).size,
       disciplines: types,
+      sendsByDiscipline: types.map((type) => ({
+        type,
+        sends: yearSends.filter((send) => send.climbType === type).length,
+      })),
     },
     days: { daysOut, byMonth },
     hardest: { disciplines: hardest, undated },

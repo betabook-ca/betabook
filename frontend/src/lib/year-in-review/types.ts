@@ -95,6 +95,8 @@ type IntroChapter = {
   /** Distinct areas holding a climb logged this year (each climb's own area). */
   areasVisited: number;
   disciplines: ClimbType[];
+  /** The year's sends per discipline, most first, disciplines with none left out. */
+  sendsByDiscipline: { type: ClimbType; sends: number }[];
 };
 
 type DaysChapter = {

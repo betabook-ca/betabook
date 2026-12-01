@@ -430,9 +430,27 @@ describe("story slides", () => {
       "outro",
     ]);
     const rampage = slides.find((slide) => slide.kind === "rampage");
-    expect(rampage?.kind === "rampage" && [rampage.type, rampage.day.sends]).toEqual([
-      "boulder",
-      5,
+    expect(rampage?.kind === "rampage" && rampage.day.sends).toBe(5);
+    const totals = slides.find((slide) => slide.kind === "totals");
+    expect(totals?.kind === "totals" && totals.byDiscipline).toEqual([
+      { type: "boulder", sends: 5 },
+      { type: "sport", sends: 4 },
     ]);
+    const hardest = slides.find((slide) => slide.kind === "hardest");
+    expect(
+      hardest?.kind === "hardest" && hardest.sends.map((top) => [top.type, top.climbName]),
+    ).toEqual([
+      ["boulder", sends[4].climbName],
+      ["sport", sends[8].climbName],
+    ]);
+  });
+
+  it("plays a big day only for bouldering", () => {
+    const routes = [10, 11, 12, 13].map((grade) =>
+      send("2026-05-02", grade, { climbType: "sport" }),
+    );
+    const review = build({ sends: routes });
+    expect(review.chapters.sportRampage).not.toBeNull();
+    expect(storySlides(review).map((slide) => slide.kind)).not.toContain("rampage");
   });
 });

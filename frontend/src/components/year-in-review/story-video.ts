@@ -1,6 +1,6 @@
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
 import { formatDate } from "@/lib/format-date";
-import { monthName, type StorySlide } from "@/lib/year-in-review";
+import { disciplineBreakdown, monthName, tripLines, type StorySlide } from "@/lib/year-in-review";
 import { CARD_MS, pose, riseAt, tickAt, type Pose } from "@/lib/year-in-review/story-motion";
 
 /** The downloadable story: every card drawn frame by frame on a canvas from
@@ -261,13 +261,14 @@ function drawTotals(draw: Draw, slide: Extract<StorySlide, { kind: "totals" }>) 
   eyebrow(draw, "The year at a glance", 560);
   big(draw, tickAt(slide.sends, draw.t), 860);
   line(draw, slide.sends === 1 ? "send" : "sends", 950, 200);
-  big(draw, tickAt(slide.areas, draw.t, 500), 1290, 500);
-  line(draw, slide.areas === 1 ? "area visited" : "areas visited", 1380, 700);
+  line(draw, disciplineBreakdown(slide.byDiscipline), 1030, 400, 46, 0.8);
+  big(draw, tickAt(slide.areas, draw.t, 500), 1360, 500);
+  line(draw, slide.areas === 1 ? "area visited" : "areas visited", 1450, 700);
 }
 
 function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>) {
   const { ctx, t, ink } = draw;
-  eyebrow(draw, `Biggest day · ${DISCIPLINE_LABELS[slide.type]}`, 520);
+  eyebrow(draw, "Boulder rampage", 520);
   big(draw, tickAt(slide.day.sends, t), 820);
   const where = slide.day.place ? ` at ${slide.day.place.name}` : "";
   ctx.font = `400 56px ${BODY}`;
@@ -302,17 +303,45 @@ function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>
   }
 }
 
+/** One discipline gets the whole card; two or three stack, boulder first. */
 function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>) {
+  const { ctx, t } = draw;
   shapes(draw);
-  eyebrow(draw, `Hardest send · ${DISCIPLINE_LABELS[slide.type]}`, 640);
-  text(draw, slide.label, PAD, 980, {
-    size: 280,
-    font: "display",
-    weight: 600,
-    pose: pose.stamp(draw.t, 300),
-  });
-  const next = heading(draw, slide.climbName, 1120, 76, pose.up(draw.t, 900));
-  line(draw, formatDate(slide.dateSent), next + 10, 1100, 48, 0.8);
+  const [first] = slide.sends;
+  if (slide.sends.length === 1 && first) {
+    eyebrow(draw, `Hardest send · ${DISCIPLINE_LABELS[first.type]}`, 640);
+    text(draw, first.label, PAD, 980, {
+      size: 280,
+      font: "display",
+      weight: 600,
+      pose: pose.stamp(t, 300),
+    });
+    const next = heading(draw, first.climbName, 1120, 76, pose.up(t, 900));
+    line(draw, formatDate(first.dateSent), next + 10, 1100, 48, 0.8);
+    return;
+  }
+  eyebrow(draw, "Hardest sends", 480);
+  for (const [index, top] of slide.sends.entries()) {
+    const y = 580 + index * 380;
+    const wait = index * 450;
+    text(draw, DISCIPLINE_LABELS[top.type].toUpperCase(), PAD, y + 40, {
+      size: 38,
+      weight: 600,
+      tracking: 8,
+      alpha: 0.8,
+      pose: pose.up(t, 200 + wait),
+    });
+    text(draw, top.label, PAD, y + 210, {
+      size: 170,
+      font: "display",
+      weight: 600,
+      pose: pose.stamp(t, 300 + wait),
+    });
+    ctx.font = `600 54px ${BODY}`;
+    const name = fit(ctx, top.climbName, CONTENT);
+    text(draw, name, PAD, y + 285, { size: 54, weight: 600, pose: pose.up(t, 600 + wait) });
+    line(draw, formatDate(top.dateSent), y + 340, 700 + wait, 40, 0.8);
+  }
 }
 
 function drawPyramid(draw: Draw, slide: Extract<StorySlide, { kind: "pyramid" }>) {
@@ -372,9 +401,8 @@ function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
   line(draw, slide.trip.climbingDays === 1 ? "day climbing" : "days climbing", 1290, 800);
   const { ctx } = draw;
   ctx.font = `400 46px ${BODY}`;
-  const summary = `${plural(slide.trip.sends, "send")} · ${plural(slide.trips, "trip")} and ${plural(slide.totalDays, "day")} on the road this year`;
-  for (const [index, part] of wrap(ctx, summary, CONTENT, 2).entries())
-    line(draw, part, 1400 + index * 58, 1200, 46, 0.8);
+  for (const [index, part] of tripLines(slide.trip).entries())
+    line(draw, fit(ctx, part, CONTENT), 1400 + index * 62, 1200 + index * 200, 46, 0.8);
 }
 
 function initials(name: string) {
