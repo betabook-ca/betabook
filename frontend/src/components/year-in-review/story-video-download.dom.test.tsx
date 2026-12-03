@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -18,6 +18,8 @@ import { StoryVideoDownload, type StoryVideo } from "./story-video-download";
 
 vi.mock("@/hooks/use-native-share", () => ({
   openShareSheet: vi.fn<typeof NativeShare.openShareSheet>(),
+  // For the card image export in the open story.
+  useNativeShare: vi.fn<typeof NativeShare.useNativeShare>(() => false),
 }));
 vi.mock("./story-video", () => ({
   canMakeStoryVideo: vi.fn<typeof Video.canMakeStoryVideo>(),
@@ -78,10 +80,10 @@ it("makes the video on the first tap, greyed out until it's saved", async () => 
 
   await user.click(download);
   expect(renderStoryVideo).toHaveBeenCalledTimes(1);
-  expect(download).toHaveAccessibleDescription("Preparing download");
+  expect(download).toHaveAccessibleDescription("Preparing video");
   // Greyed out, but never aria-disabled: HeroUI then ignores the tap.
   expect(download).not.toHaveAttribute("aria-disabled");
-  expect(await screen.findByRole("tooltip")).toHaveTextContent("Preparing download… 40%");
+  expect(await screen.findByRole("tooltip")).toHaveTextContent("Preparing video… 40%");
 
   // Another tap while it's made changes nothing.
   await user.click(download);
@@ -121,8 +123,12 @@ it("on a phone, offers Share only, and shares the one video from every later tap
   // Safari allows the sheet only during a tap, and the render outlasts the
   // first, so that tap makes the video and nothing else.
   await user.click(share);
-  // Once made, the tooltip still up from that tap asks for the next one.
-  await waitFor(() => expect(share).toHaveAccessibleDescription("Share"));
+  // Once made, the icon asks for the next tap, in its tooltip and for
+  // screen readers.
+  await waitFor(() =>
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Your video is ready. Tap to share it."),
+  );
+  expect(share).toHaveAccessibleDescription(/Your video is ready\. Tap to share it\./);
   expect(openShareSheet).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Download video" })).not.toBeInTheDocument();
 
@@ -134,6 +140,33 @@ it("on a phone, offers Share only, and shares the one video from every later tap
   expect(calls[1][0].files?.[0]).toBe(calls[0][0].files?.[0]);
   expect(renderStoryVideo).toHaveBeenCalledTimes(1);
   expect(saveStoryVideo).not.toHaveBeenCalled();
+  // Shared once, the icon goes back to its plain name.
+  expect(share).not.toHaveAccessibleDescription(/ready/);
+});
+
+it("on a phone's closing card, says the video is ready until it's shared", async () => {
+  vi.mocked(canShareStoryVideo).mockReturnValue(true);
+  const held = holdRender();
+  const user = userEvent.setup();
+  render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
+  await screen.findByRole("button", { name: "Share video" });
+  await user.click(screen.getByRole("button", { name: "Play" }));
+  await user.click(await screen.findByRole("button", { name: "Next card" }));
+  const dialog = await screen.findByRole("dialog");
+  const share = within(dialog).getByRole("button", { name: "Share video" });
+
+  await user.click(share);
+  const status = within(dialog).getByRole("status");
+  expect(status).toHaveTextContent("Preparing video… 40%");
+
+  await act(async () => held.finish(BLOB));
+  // The progress gives way to what to do next, in the same place.
+  await waitFor(() => expect(status).toHaveTextContent("Your video is ready. Tap Share video."));
+  expect(openShareSheet).not.toHaveBeenCalled();
+
+  await user.click(share);
+  expect(openShareSheet).toHaveBeenCalledTimes(1);
+  expect(status).toBeEmptyDOMElement();
 });
 
 it("makes the video again from a tap after it fails", async () => {
@@ -161,10 +194,11 @@ it("keeps the closing card's download to the button and its progress", () => {
     status: "preparing",
     progress: 0.25,
     shares: false,
+    waiting: false,
     press: vi.fn<() => void>(),
   };
   render(<StoryVideoDownload video={video} />);
   expect(screen.getByRole("button", { name: "Download video" })).toBeDisabled();
-  expect(screen.getByRole("status")).toHaveTextContent("Preparing download… 25%");
+  expect(screen.getByRole("status")).toHaveTextContent("Preparing video… 25%");
   expect(screen.queryByText(/can keep it/)).not.toBeInTheDocument();
 });
