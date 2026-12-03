@@ -395,11 +395,12 @@ export const SCENES: Record<ArtScene, Placement[]> = {
     { piece: "duffel", x: 0.15, y: 0.92, size: 0.16, turn: -6, motion: "float", opacity: 0.1 },
     { piece: "van", x: 0.68, y: 0.94, size: 0.38, turn: 0, motion: "float", opacity: 0.1 },
   ]),
-  // The fists bump together below the card's text, a spark where they meet.
+  // The partner card's fists bump in a 3:1 strip under its text, so the
+  // whole card centres as one block; a spark where they meet.
   partner: place([
-    { piece: "fist-right", x: 0.32, y: 0.87, size: 0.3, turn: 0, motion: "bump-right", phase: 0 },
-    { piece: "fist-left", x: 0.68, y: 0.87, size: 0.3, turn: 0, motion: "bump-left", phase: 0 },
-    { piece: "spark", x: 0.5, y: 0.87, size: 0.12, turn: 0, motion: "burst", phase: 0 },
+    { piece: "fist-right", x: 0.32, y: 0.5, size: 0.3, turn: 0, motion: "bump-right", phase: 0 },
+    { piece: "fist-left", x: 0.68, y: 0.5, size: 0.3, turn: 0, motion: "bump-left", phase: 0 },
+    { piece: "spark", x: 0.5, y: 0.5, size: 0.12, turn: 0, motion: "burst", phase: 0 },
   ]),
 };
 

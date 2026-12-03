@@ -234,22 +234,26 @@ function heading(draw: Draw, value: string, y: number, size: number, motion: Pos
   return baseline;
 }
 
-/** The art behind a card, posed for this frame; see story-art. */
-function shapes(draw: Draw, art: Placement[] = SCENES.gear) {
+type Box = { x: number; y: number; width: number; height: number };
+const CARD: Box = { x: 0, y: 0, width: VIDEO_WIDTH, height: VIDEO_HEIGHT };
+
+/** The art behind a card, posed for this frame; see story-art. Placements
+ * are fractions of `box`, the whole card unless given, and `fade` dims it. */
+function shapes(draw: Draw, art: Placement[] = SCENES.gear, box = CARD, fade = 1) {
   const { ctx, t, ink } = draw;
   ctx.save();
   ctx.fillStyle = ink;
   for (const spot of art) {
     const piece = PIECES[spot.piece];
     const { rotate, lift, shift, alpha, scale: grow } = artPose(spot.motion, t, spot.phase);
-    const scale = ((spot.size * VIDEO_WIDTH) / piece.width) * grow;
+    const scale = ((spot.size * box.width) / piece.width) * grow;
     const width = piece.width * scale;
     const height = piece.height * scale;
     // A quickdraw turns about its top; the rest turn about their centre.
     const swing = spot.motion === "swing";
     ctx.save();
-    ctx.globalAlpha = Math.min(1, spot.opacity * alpha);
-    ctx.translate(spot.x * VIDEO_WIDTH, spot.y * VIDEO_HEIGHT);
+    ctx.globalAlpha = Math.min(1, spot.opacity * alpha) * fade;
+    ctx.translate(box.x + spot.x * box.width, box.y + spot.y * box.height);
     ctx.rotate((spot.turn * Math.PI) / 180);
     ctx.translate(shift * width, (swing ? -height / 2 : 0) - lift * height);
     ctx.rotate((rotate * Math.PI) / 180);
@@ -481,14 +485,13 @@ function initials(name: string) {
 
 function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>) {
   const { ctx, t, ink } = draw;
-  shapes(draw, SCENES.partner);
-  eyebrow(draw, "Favourite partner", 560);
+  eyebrow(draw, "Favourite partner", 420);
   // Initials only: the file can travel anywhere, so no one's photo goes in it.
   const p = pose.pop(t, 200);
   if (p.alpha > 0) {
     ctx.save();
     ctx.globalAlpha = p.alpha;
-    ctx.translate(PAD + 150, 790);
+    ctx.translate(PAD + 150, 650);
     ctx.scale(p.scale, p.scale);
     ctx.fillStyle = ink;
     ctx.globalAlpha = p.alpha * 0.2;
@@ -496,7 +499,7 @@ function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>
     ctx.arc(0, 0, 150, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    text(draw, initials(slide.name), PAD + 150, 830, {
+    text(draw, initials(slide.name), PAD + 150, 690, {
       size: 110,
       font: "display",
       weight: 600,
@@ -504,14 +507,22 @@ function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>
       pose: p,
     });
   }
-  const next = heading(draw, slide.name, 1100, 110, pose.up(t, 500));
+  const next = heading(draw, slide.name, 960, 110, pose.up(t, 500));
   line(
     draw,
     `${tickAt(slide.days, t, 700)} ${slide.days === 1 ? "day" : "days"} out together`,
     next + 20,
     700,
   );
-  tagline(draw, "Every good send starts with a solid catch (or a good spot).", next + 150, 1200);
+  const end = tagline(
+    draw,
+    "Every good send starts with a solid catch (or a good spot).",
+    next + 150,
+    1200,
+  );
+  // The fists bump in a strip under the text, as on the web card.
+  const strip = { x: PAD, y: end, width: CONTENT, height: CONTENT / 3 };
+  shapes(draw, SCENES.partner, strip, pose.up(t, 1400).alpha);
 }
 
 function drawProject(draw: Draw, slide: Extract<StorySlide, { kind: "project" }>) {

@@ -118,8 +118,8 @@ const ART_MOTION: Record<ArtMotion, string | undefined> = {
   punch: styles.punch,
 };
 
-/** The art moving behind a card: climbing gear on most, travel pieces on the
- * exploring and trip cards, fists bumping on the partner card. */
+/** The art moving behind a card, filling its nearest positioned box: climbing
+ * gear on most cards, travel pieces on the exploring and trip cards. */
 export function StoryArt({ art }: { art: Placement[] }) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -691,7 +691,6 @@ export function SlideContent({
     case "partner":
       return (
         <>
-          <StoryArt art={SCENES.partner} />
           <Eyebrow>Favourite partner</Eyebrow>
           <span className={clsx(styles.pop, "block w-fit")} style={delay(200)}>
             <UserAvatar
@@ -709,6 +708,12 @@ export function SlideContent({
             {slide.days === 1 ? "day" : "days"} out together
           </Line>
           <Tagline wait={1200}>Every good send starts with a solid catch (or a good spot).</Tagline>
+          <div
+            className={clsx(styles.up, "relative aspect-[3/1] w-full max-w-md")}
+            style={delay(1400)}
+          >
+            <StoryArt art={SCENES.partner} />
+          </div>
         </>
       );
     case "project":
