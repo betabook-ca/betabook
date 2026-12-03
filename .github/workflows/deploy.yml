@@ -275,10 +275,13 @@ jobs:
             test "$RUST_RESULT" = success
           fi
 
+  # Without a status function, `if` implies success(), which also fails when a
+  # job further up the chain was skipped, such as Validate infrastructure on an
+  # app-only push. Check the direct gates instead.
   deploy:
     name: Deploy
     needs: [changes, quality, ui]
-    if: needs.changes.outputs.app != 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'betabook-ca/betabook'
+    if: ${{ !cancelled() && needs.quality.result == 'success' && needs.ui.result == 'success' && needs.changes.outputs.app != 'false' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'betabook-ca/betabook' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
