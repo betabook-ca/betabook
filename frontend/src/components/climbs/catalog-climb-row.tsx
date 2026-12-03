@@ -6,12 +6,18 @@ import { DisciplineChip } from "@/components/climbing/discipline-chip";
 import { Grade } from "@/components/climbing/grade";
 import { GradeWithTrend } from "@/components/climbing/grade-with-trend";
 import { RatingStars } from "@/components/climbing/rating-stars";
-import { ListRow } from "@/components/ui/list-row";
+import { JournalEntryLayout } from "@/components/journal/journal-entry-layout";
 import type { ClimbWithAreaName } from "@/lib/catalog-types";
 import { formatCount } from "@/lib/format";
 import { climbHref } from "@/lib/slug";
 
-/** Catalog navigation row for area listings and full-page climb search results. */
+/** Catalog navigation row for area listings and full-page climb search
+ * results. Same shape as a journal row, so a climb reads the same wherever
+ * it's listed:
+ *
+ *     [✓]  Climb name                         V4 (V5↑) · 3.9★
+ *          [Boulder] · Crag / Wall / Boulder       16 ascents
+ */
 export function CatalogClimbRow({
   climb,
   ancestors,
@@ -28,38 +34,43 @@ export function CatalogClimbRow({
   linkLabel?: string;
 }) {
   return (
-    <ListRow
-      as="li"
-      leading={
-        <div className="flex items-center gap-2">
-          {leading}
-          <div className="w-20 border-r border-separator pr-2">
-            <Grade size="md">
+    <li>
+      <JournalEntryLayout
+        // A search row's action is `false` when it has none; without a
+        // leading slot the row starts at the title.
+        leading={leading || undefined}
+        title={climb.name}
+        href={href ?? climbHref(climb.id, climb.name)}
+        linkLabel={linkLabel}
+        grade={
+          <span className="inline-flex items-center gap-2">
+            <Grade>
               <GradeWithTrend
-                stackSuggestion
                 type={climb.type}
                 grade={climb.grade}
                 avgSuggestedGrade={stats?.avgSuggestedGrade ?? null}
               />
             </Grade>
-          </div>
-        </div>
-      }
-      wrapTitle
-      title={<strong>{climb.name}</strong>}
-      href={href ?? climbHref(climb.id, climb.name)}
-      linkLabel={linkLabel}
-      subtitle={
-        <AreaBreadcrumb areaId={climb.areaId} areaName={climb.areaName} ancestors={ancestors} />
-      }
-      tags={
-        <>
-          <DisciplineChip type={climb.type} />
-          {climb.brokenOn && <BrokenChip brokenOn={climb.brokenOn} />}
-          <RatingStars rating={stats?.avgRating ?? null} precision="decimal" />
-          <span className="text-xs text-muted">{formatCount(stats?.sendCount ?? 0, "ascent")}</span>
-        </>
-      }
-    />
+            <span aria-hidden className="text-muted">
+              ·
+            </span>
+            <RatingStars rating={stats?.avgRating ?? null} precision="decimal" />
+          </span>
+        }
+        status={
+          <span className="inline-flex items-center gap-1">
+            <DisciplineChip type={climb.type} />
+            {climb.brokenOn && <BrokenChip brokenOn={climb.brokenOn} />}
+          </span>
+        }
+        location={
+          <AreaBreadcrumb areaId={climb.areaId} areaName={climb.areaName} ancestors={ancestors} />
+        }
+        aside={formatCount(stats?.sendCount ?? 0, "ascent")}
+        date={null}
+        dateDisplay="grouped"
+        className="px-4"
+      />
+    </li>
   );
 }
