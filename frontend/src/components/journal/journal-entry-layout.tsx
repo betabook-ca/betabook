@@ -180,7 +180,10 @@ export function JournalEntryLayout({
       )}
     >
       {dateDisplay !== "grouped" && <DateColumn date={date} dateDisplay={dateDisplay} />}
-      <div className="relative min-w-0">
+      {/* Beside a date column, the title link's overlay stops at the text
+       * column. Without one, the article bounds it, so a padded row's sides
+       * open the entry too. */}
+      <div className={clsx("min-w-0", dateDisplay !== "grouped" && "relative")}>
         {header}
         {body}
       </div>

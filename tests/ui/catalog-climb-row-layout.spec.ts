@@ -73,6 +73,18 @@ test("a catalog row's Broken chip sits above the row's link @layout", async ({ p
   expect(hit).toBe(true);
 });
 
+// A row with no leading control (a signed-out area list) is still one
+// target: its side padding opens the climb, like the rest of the row.
+test("a catalog row's padding opens the climb @layout", async ({ page }, info) => {
+  await openStory(page, info, "components-climbs-public-names--names-only");
+  const row = await box(page.locator("main li article").first());
+  const link = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest("a")?.getAttribute("href") ?? null,
+    { x: row.x + 4, y: row.y + row.height / 2 },
+  );
+  expect(link).toBe("/climbs/-1/cedar-arete");
+});
+
 // Like the area and climber rows beside it in Find climbs, a climb row
 // highlights on hover and stays inside its list.
 test("a catalog row highlights on hover without painting past the list @layout", async ({
