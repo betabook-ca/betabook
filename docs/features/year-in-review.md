@@ -26,4 +26,8 @@ The link shows the recap as the owner sees it, without the owner's actions, logg
 
 ## Sample data
 
-`pnpm seed:year-review` gives the development account (or `--email`) a full current year with every chapter. It runs once per account.
+`pnpm seed:year-review` gives the development account (or `--email`) a full 2026 with every chapter. It runs once per account, so check three things first:
+
+- **The year is fixed at 2026** (`YEAR` in `scripts/seed-year-review.ts`). From March 1, 2027 the recap shows 2027, so change `YEAR` before seeding a later recap.
+- **Favourite partner needs accepted friends.** Partners are tagged from the account's friends, and an account with none gets no partner card. Adding a friend later doesn't help, because the script won't run twice.
+- **It needs regions the account hasn't climbed in.** After a full `pnpm seed`, the development account has sends everywhere, and the script stops with "Not enough untouched regions". Pass `--email` for a seeded climber with few sends instead (`climber35@example.com` works).

@@ -32,6 +32,9 @@ export function YearReviewBanner() {
   const { pathname } = useLocation();
   const [hidden, setHidden] = useState<string | null>(null);
   const featureId = status?.featureId ?? null;
+  // The year's id is the same for every account, so what this tab hid
+  // carries the viewer too: another account signing in starts afresh.
+  const hideKey = status ? `${status.userId}:${status.featureId}` : null;
   const onRecap = status ? pathname.startsWith(`/users/${status.userId}/year`) : false;
   const pending = status?.active === true && !status.dismissed;
 
@@ -41,14 +44,14 @@ export function YearReviewBanner() {
     // the banner may show again on a later visit.
     void dismissFeatureAnnouncement(featureId).catch(() => null);
   }, [featureId, onRecap, pending]);
-  if (onRecap && featureId && hidden !== featureId) setHidden(featureId);
+  if (onRecap && hideKey && hidden !== hideKey) setHidden(hideKey);
 
-  if (!status || !featureId || !pending || hidden === featureId) return null;
+  if (!status || !featureId || !pending || hidden === hideKey) return null;
   if (excluded(pathname, status.userId)) return null;
 
   function dismiss() {
     if (!featureId) return;
-    setHidden(featureId);
+    setHidden(hideKey);
     void dismissFeatureAnnouncement(featureId).catch(() => null);
   }
 

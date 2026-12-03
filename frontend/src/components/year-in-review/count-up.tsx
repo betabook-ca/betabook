@@ -24,13 +24,16 @@ export function CountUp({ value, className }: { value: number; className?: strin
   useEffect(() => {
     const node = ref.current;
     if (!node || value <= 1) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reduced.matches) return;
     const rect = node.getBoundingClientRect();
     if (rect.top < window.innerHeight && rect.bottom > 0) return;
     let frame = 0;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;
       observer.disconnect();
+      // The setting can change after the page loads.
+      if (reduced.matches) return;
       const start = performance.now();
       const tick = (now: number) => {
         const progress = Math.min(1, (now - start) / DURATION_MS);
