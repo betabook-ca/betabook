@@ -51,8 +51,6 @@ export type StorySlide =
       days: number;
       totalDays: number;
       sends: number;
-      /** No one crag stood out: the card names the region the days shared. */
-      spread: boolean;
       breakdown: { name: string; days: number }[];
     }
   | { kind: "trip"; trip: TripCard }
@@ -175,8 +173,9 @@ export function storySlides(review: YearReview): StorySlide[] {
         .map(({ place, days }) => ({ name: place.name, days })),
     });
 
+  // Only a real home crag: a year spread across a region gets no card.
   const home = c.homeTurf;
-  if (home)
+  if (home && !home.spread)
     slides.push({
       kind: "home",
       name: home.place.name,
@@ -184,7 +183,6 @@ export function storySlides(review: YearReview): StorySlide[] {
       days: home.days,
       totalDays: home.totalDays,
       sends: home.sends,
-      spread: home.spread,
       breakdown: home.breakdown.slice(0, HOME_BREAKDOWN),
     });
 

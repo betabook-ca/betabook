@@ -502,7 +502,7 @@ function HomeSlide({ slide }: { slide: Extract<StorySlide, { kind: "home" }> }) 
   return (
     <>
       <StoryArt art={SCENES.home} />
-      <Eyebrow>{slide.spread ? "All over the map" : "Home crag"}</Eyebrow>
+      <Eyebrow>Home crag</Eyebrow>
       <div className="flex flex-col gap-1">
         <p
           className={clsx(styles.stamp, "font-display text-5xl leading-tight font-semibold")}
@@ -521,9 +521,7 @@ function HomeSlide({ slide }: { slide: Extract<StorySlide, { kind: "home" }> }) 
           <Ticker value={slide.days} wait={600} />
         </Big>
         <Line wait={800}>
-          {slide.spread
-            ? `days out around ${slide.name}`
-            : `of ${slide.totalDays} days out, with ${plural(slide.sends, "send")}`}
+          of {slide.totalDays} days out, with {plural(slide.sends, "send")}
         </Line>
       </div>
       {slide.breakdown.length > 0 && (
@@ -543,9 +541,7 @@ function HomeSlide({ slide }: { slide: Extract<StorySlide, { kind: "home" }> }) 
           ))}
         </ul>
       )}
-      <Tagline wait={1800}>
-        {slide.spread ? "No home crag, just a lot of good ones." : "Home is where the heart is."}
-      </Tagline>
+      <Tagline wait={1800}>Home is where the heart is.</Tagline>
     </>
   );
 }

@@ -539,6 +539,17 @@ it("names the home crag right after the new areas", () => {
     days: 3,
     totalDays: 3,
     sends: 3,
-    spread: false,
   });
+});
+
+it("leaves the home crag out of the story when the days spread across a region", () => {
+  const sends = [
+    send("2026-05-01", 3, { areaId: 4 }),
+    send("2026-05-02", 3, { areaId: 4 }),
+    send("2026-05-03", 3, { areaId: 6 }),
+    send("2026-05-04", 3, { areaId: 6 }),
+  ];
+  const review = build({ sends });
+  expect(review.chapters.homeTurf?.spread).toBe(true);
+  expect(storySlides(review).map((slide) => slide.kind)).not.toContain("home");
 });

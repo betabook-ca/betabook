@@ -467,7 +467,7 @@ function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-groun
 function drawHome(draw: Draw, slide: Extract<StorySlide, { kind: "home" }>) {
   const { ctx, t, ink } = draw;
   shapes(draw, SCENES.home);
-  eyebrow(draw, slide.spread ? "All over the map" : "Home crag", 400);
+  eyebrow(draw, "Home crag", 400);
   let next = heading(draw, slide.name, 560, 110, pose.stamp(t, 200));
   if (slide.above) {
     ctx.font = `400 46px ${BODY}`;
@@ -477,9 +477,7 @@ function drawHome(draw: Draw, slide: Extract<StorySlide, { kind: "home" }>) {
   big(draw, tickAt(slide.days, t, 600), next + 230, 600);
   line(
     draw,
-    slide.spread
-      ? `days out around ${slide.name}`
-      : `of ${slide.totalDays} days out, with ${plural(slide.sends, "send")}`,
+    `of ${slide.totalDays} days out, with ${plural(slide.sends, "send")}`,
     next + 320,
     800,
     54,
@@ -504,12 +502,7 @@ function drawHome(draw: Draw, slide: Extract<StorySlide, { kind: "home" }>) {
     ctx.restore();
     y += 110;
   }
-  tagline(
-    draw,
-    slide.spread ? "No home crag, just a lot of good ones." : "Home is where the heart is.",
-    y + 50,
-    1800,
-  );
+  tagline(draw, "Home is where the heart is.", y + 50, 1800);
 }
 
 function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
