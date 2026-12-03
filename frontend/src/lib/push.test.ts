@@ -142,7 +142,12 @@ it("restores this account's choices on a replacement endpoint after disabling pu
       toJSON: () => ({ endpoint, keys: { p256dh: "key", auth: "auth" } }),
     }),
   };
-  vi.stubGlobal("navigator", { serviceWorker: { register: async () => ({ pushManager }) } });
+  vi.stubGlobal("navigator", {
+    serviceWorker: {
+      register: async () => ({ active: null }),
+      ready: Promise.resolve({ pushManager }),
+    },
+  });
   vi.stubGlobal("Notification", { requestPermission: async () => "granted" });
   expect(await enablePush("climber", KEY)).toEqual({ ok: true, choices });
   expect(savePushSubscription).toHaveBeenLastCalledWith({
@@ -181,4 +186,51 @@ it("reports an error when the server cannot confirm an existing subscription", a
   localStorage.setItem("betabook.push-owner", "climber");
   vi.mocked(savePushSubscription).mockResolvedValue({ ok: false, error: "Offline" });
   await expect(claimPushSubscription("climber", KEY)).rejects.toThrow("Offline");
+});
+
+it("unsubscribes an unidentified device even when storage is unavailable", async () => {
+  const unsubscribe = browserWith({ key: [4, 1, 2] });
+  vi.stubGlobal("localStorage", {
+    getItem() {
+      throw new Error("Storage denied");
+    },
+    removeItem() {
+      throw new Error("Storage denied");
+    },
+  });
+  await releaseForeignPush("climber");
+  expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+it("declines opt-in when the browser cannot retain subscription ownership", async () => {
+  const unsubscribe = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+  const pushManager = {
+    getSubscription: async () => null,
+    subscribe: async () => ({
+      unsubscribe,
+      toJSON: () => ({
+        endpoint: "https://example.test/push",
+        keys: { p256dh: "key", auth: "auth" },
+      }),
+    }),
+  };
+  vi.stubGlobal("Notification", { requestPermission: async () => "granted" });
+  vi.stubGlobal("navigator", {
+    serviceWorker: {
+      register: async () => ({ pushManager }),
+      ready: Promise.resolve({ pushManager }),
+    },
+  });
+  vi.stubGlobal("localStorage", {
+    ...localStorage,
+    setItem() {
+      throw new Error("Storage full");
+    },
+  });
+  expect(await enablePush("climber", KEY)).toEqual({
+    ok: false,
+    error: "Allow site storage to turn on notifications on this device.",
+  });
+  expect(unsubscribe).toHaveBeenCalledOnce();
+  expect(savePushSubscription).not.toHaveBeenCalled();
 });

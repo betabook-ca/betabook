@@ -332,6 +332,8 @@ pub struct SharedSession {
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum SharedAccess {
+    // Hidden links return HTTP 404; only the HTML bootstrap uses this variant.
+    #[cfg_attr(feature = "api-spec", schemars(skip))]
     Hidden,
     Expired,
     Visible {

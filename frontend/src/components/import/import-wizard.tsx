@@ -9,17 +9,10 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageTitle } from "@/components/ui/typography";
 import { useViewGuard } from "@/hooks/use-view-guard";
 import { downloadCsv } from "@/lib/download";
-import type { ImportGradePreference } from "@/lib/grades";
 import { findImportDateClusters } from "@/lib/import-date-review";
 import { runImportBatches, type ImportProgress } from "@/lib/import-execution";
 import {
-  areaLookupsNeeded,
-  distinctClimbNames,
   matchRows,
-  buildLooseIndex,
-  looseLookupNames,
-  looseLookupsNeeded,
-  mergeCandidates,
   resolveRows,
   brokenClimbImportReason,
   summarizeResolved,
@@ -29,7 +22,7 @@ import {
   type PreferredArea,
   type ResolvedRow,
 } from "@/lib/import-matching";
-import { RESOLVE_BATCH_SIZE, type ImportSendRow } from "@/lib/sends";
+import type { ImportSendRow } from "@/lib/sends";
 import {
   buildFailedRowsCsv,
   deriveSourceColumns,
@@ -54,32 +47,22 @@ import {
   type FailedImportRow,
   type ImportSource,
   type InvalidImportRow,
-  type NormalizedImportRow,
   type ParsedCsv,
   preferredImportGradeScale,
 } from "@/lib/sends-import";
 import type { ClimbCandidate } from "@/spa/lib/action-contracts";
-import {
-  importSends,
-  resolveImportClimbs,
-  resolveImportClimbsInAreas,
-  type ImportResult,
-} from "@/spa/lib/actions-client";
+import { importSends, type ImportResult } from "@/spa/lib/actions-client";
 
 import { CsvWarnings } from "./csv-warnings";
 import { ImportColumnsStep, columnLabel } from "./import-columns-step";
 import { ImportDateWarning } from "./import-date-warning";
-import {
-  ImportMatchStep,
-  defaultFilter,
-  type Filter,
-  type LookupStatus,
-} from "./import-match-step";
+import { ImportMatchStep } from "./import-match-step";
 import { ImportResultStep } from "./import-result-step";
 import { ImportReviewStep, type ConflictMode } from "./import-review-step";
 import { ImportSourceStep, type DirectSource } from "./import-source-step";
 import { ImportValuesStep, type ValueSettings } from "./import-values-step";
 import { TEXT_BUTTON_CLASS } from "./text-button";
+import { useImportLookup } from "./use-import-lookup";
 import { WizardSteps, type Step } from "./wizard-steps";
 
 const DIRECT_SOURCE_LABELS: Record<DirectSource, string> = {
@@ -212,7 +195,20 @@ export function ImportWizard({ profileHref, viewerId }: ImportWizardProps) {
   );
 }
 
-// oxlint-disable-next-line complexity -- multi-step wizard state machine; each step adds a branch
+function resolveImportReview(
+  normalized: ReturnType<typeof useImportMatching>["normalized"],
+  matches: ReturnType<typeof useImportMatching>["matches"],
+  manual: ReadonlyMap<number, ManualChoice>,
+  importResult: WizardResult | null,
+  baseNormalized: ReturnType<typeof normalizeImportRows> | null,
+) {
+  const resolved = normalized && matches ? resolveRows(normalized.valid, matches, manual) : null;
+  const summary = resolved ? summarizeResolved(resolved) : null;
+  const failures = failedRowsForResult(importResult, baseNormalized?.invalid ?? [], resolved);
+
+  return { resolved, summary, failures };
+}
+
 function ImportWizardRun({
   profileHref,
   viewerId,
@@ -249,13 +245,17 @@ function ImportWizardRun({
     null,
   );
 
-  const [candidateIndex, setCandidateIndex] = useState<CandidateIndex | null>(null);
-  const [looseIndex, setLooseIndex] = useState<CandidateIndex>(new Map());
-  const [lookup, setLookup] = useState<LookupStatus>({ phase: "done" });
-  const lookupRunRef = useRef(0);
   const [preferredAreas, setPreferredAreas] = useState<PreferredArea[]>([]);
   const [manual, setManual] = useState<ReadonlyMap<number, ManualChoice>>(new Map());
-  const [matchFilter, setMatchFilter] = useState<Filter | null>(null);
+  const {
+    candidateIndex,
+    looseIndex,
+    lookup,
+    matchFilter,
+    setMatchFilter,
+    runLookup,
+    cancelLookup,
+  } = useImportLookup(captureView, preferredAreas, prefs);
 
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [importResult, setImportResult] = useState<WizardResult | null>(null);
@@ -281,9 +281,13 @@ function ImportWizardRun({
     candidateIndex,
     { gradeScale, preferredAreas, looseIndex, prefs },
   );
-  const resolved = normalized && matches ? resolveRows(normalized.valid, matches, manual) : null;
-  const summary = resolved ? summarizeResolved(resolved) : null;
-  const failures = failedRowsForResult(importResult, baseNormalized?.invalid ?? [], resolved);
+  const { resolved, summary, failures } = resolveImportReview(
+    normalized,
+    matches,
+    manual,
+    importResult,
+    baseNormalized,
+  );
 
   function guessValueSettings(parsed: ParsedCsv, mapping: ColumnMapping): ValueSettings {
     const dateSample = distinctValues(parsed.rows, mapping.date).slice(0, DATE_SAMPLE_SIZE);
@@ -317,86 +321,6 @@ function ImportWizardRun({
     setError(null);
     setValueSettings(guessValueSettings(parsedCsv, columnMapping));
     setStep("values");
-  }
-
-  /** Batch name lookups, then recover capped matches through name-and-area lookups.
-   * Superseded runs cannot update state; scale is explicit for same-tick uploads. */
-  async function runLookup(valid: NormalizedImportRow[], scale: ImportGradePreference) {
-    lookupRunRef.current += 1;
-    const run = lookupRunRef.current;
-    const isCurrent = captureView();
-    const chunk = <T,>(items: T[]): T[][] =>
-      Array.from({ length: Math.ceil(items.length / RESOLVE_BATCH_SIZE) }, (_, i) =>
-        items.slice(i * RESOLVE_BATCH_SIZE, (i + 1) * RESOLVE_BATCH_SIZE),
-      );
-    setCandidateIndex(null);
-    setLooseIndex(new Map());
-    setMatchFilter(null);
-
-    const nameChunks = chunk(distinctClimbNames(valid));
-    let done = 0;
-    let total = nameChunks.length;
-    setLookup({ phase: "loading", done, total });
-
-    let index: CandidateIndex = new Map();
-    const request = async (
-      call: () => Promise<{ ok: true; value: ClimbCandidate[] } | { ok: false; error: string }>,
-      collect?: (found: ClimbCandidate[]) => void,
-    ): Promise<boolean> => {
-      const result = await call().catch(
-        () => ({ ok: false, error: "The lookup request failed" }) as const,
-      );
-      if (!isCurrent() || lookupRunRef.current !== run) return false;
-      if (!result.ok) {
-        setLookup({ phase: "failed", error: result.error });
-        return false;
-      }
-      if (collect) collect(result.value);
-      else index = mergeCandidates(index, result.value);
-      done += 1;
-      setLookup({ phase: "loading", done, total });
-      return true;
-    };
-
-    for (const names of nameChunks) {
-      if (!(await request(() => resolveImportClimbs(names)))) return;
-    }
-
-    const pairChunks = chunk(areaLookupsNeeded(valid, index));
-    total += pairChunks.length;
-    for (const pairs of pairChunks) {
-      if (!(await request(() => resolveImportClimbsInAreas(pairs)))) return;
-    }
-
-    // The lookup stays the indexed name query; matching decides what to trust.
-    const lookups = looseLookupsNeeded(valid, index);
-    const variantChunks = chunk(looseLookupNames(lookups));
-    total += variantChunks.length;
-    const recovered: ClimbCandidate[] = [];
-    for (const variants of variantChunks) {
-      if (
-        !(await request(
-          () => resolveImportClimbs(variants),
-          (found) => {
-            for (const candidate of found) recovered.push(candidate);
-          },
-        ))
-      )
-        return;
-    }
-    const loose = buildLooseIndex(lookups, recovered);
-
-    setCandidateIndex(index);
-    setLooseIndex(loose);
-    const summary = summarizeResolved(
-      resolveRows(
-        valid,
-        matchRows(valid, index, { gradeScale: scale, preferredAreas, looseIndex: loose, prefs }),
-        new Map(),
-      ),
-    );
-    setMatchFilter(defaultFilter(summary));
-    setLookup({ phase: "done" });
   }
 
   /** Accept explicit inputs because upload can start matching before state updates render. */
@@ -489,6 +413,7 @@ function ImportWizardRun({
 
   function goBack(target: Step) {
     if (pending) return;
+    cancelLookup();
     setError(null);
     if (target === "columns" || target === "values") setAutoMapped(false);
     setStep(target);
@@ -563,6 +488,37 @@ function ImportWizardRun({
     downloadCsv(buildFailedRowsCsv(parsedCsv.headers, failures), "failed-sends-import.csv");
   }
 
+  function mappingStep() {
+    return (
+      <>
+        {step === "columns" && columnMapping && parsedCsv && (
+          <ImportColumnsStep
+            parsedCsv={parsedCsv}
+            source={source}
+            directSource={directSource}
+            columnMapping={columnMapping}
+            onChange={setColumnMapping}
+            onBack={() => goBack("upload")}
+            onNext={handleColumnsNext}
+          />
+        )}
+
+        {step === "values" && (
+          <ImportValuesStep
+            rows={parsedCsv?.rows ?? []}
+            source={source}
+            columnMapping={columnMapping}
+            values={valueSettings}
+            onChange={setValueSettings}
+            dropPlaceholderDates={dropPlaceholderDates}
+            onDropPlaceholderDatesChange={setDropPlaceholderDates}
+            onBack={() => goBack("columns")}
+            onNext={handleValuesNext}
+          />
+        )}
+      </>
+    );
+  }
   return (
     <div className={`flex flex-col gap-6 ${cardClass("md")}`}>
       <div className="flex flex-col gap-3">
@@ -587,32 +543,7 @@ function ImportWizardRun({
         />
       )}
 
-      {step === "columns" && columnMapping && parsedCsv && (
-        <ImportColumnsStep
-          parsedCsv={parsedCsv}
-          source={source}
-          directSource={directSource}
-          columnMapping={columnMapping}
-          onChange={setColumnMapping}
-          onBack={() => goBack("upload")}
-          onNext={handleColumnsNext}
-        />
-      )}
-
-      {step === "values" && (
-        <ImportValuesStep
-          rows={parsedCsv?.rows ?? []}
-          source={source}
-          columnMapping={columnMapping}
-          values={valueSettings}
-          onChange={setValueSettings}
-          dropPlaceholderDates={dropPlaceholderDates}
-          onDropPlaceholderDatesChange={setDropPlaceholderDates}
-          onBack={() => goBack("columns")}
-          onNext={handleValuesNext}
-        />
-      )}
-
+      {mappingStep()}
       {(step === "match" || step === "review") && (
         <ImportDateWarning
           clusters={dateClusters}

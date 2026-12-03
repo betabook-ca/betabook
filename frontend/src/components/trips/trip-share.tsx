@@ -25,6 +25,7 @@ export function TripShare({
 }) {
   return (
     <ShareLinkButton
+      key={tripId}
       isPrivate={isPrivate}
       name={tripName}
       sentence={TRIP_SHARE_SENTENCE}

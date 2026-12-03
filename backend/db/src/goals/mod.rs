@@ -70,3 +70,8 @@ pub use reads::{contributions, history, next_grades, overview, page};
 
 mod record;
 pub use record::GoalRecord;
+
+pub(crate) use record::{GoalCadence, GoalKind};
+
+mod payloads;
+pub use payloads::*;

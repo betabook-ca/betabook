@@ -1,113 +1,25 @@
 //! Goals, projects, lists, trips and the profile analytics page.
-//! The named schemas below describe the JSON projections of live D1 queries.
-#![allow(
-    dead_code,
-    reason = "these native-only types name fields in the generated API document"
-)]
 
 use super::ApiSpec;
+use crate::routes::progress_payloads::{
+    ClimbListChoices, DailyTripView, ExpiredTrip, GoalContributions, MemberListDetail,
+    MemberListIndex, MemberTripPage, SharedListPage, SharedTripPage, TripAnalyticsView, TripIndex,
+    TripRedirect,
+};
 use betabook_db::{
-    analytics::{AnalyticsSend, AnalyticsSession, ClimberOverview, HighlightSession},
-    goals::GoalRecord,
+    goals::{GoalHistoryPage, GoalOverview, GoalPage},
+    projects,
 };
-use betabook_db::{climb_lists, member_catalog::ClimbListChoice, projects, trips};
-use betabook_domain::{
-    analytics_layout::Layout, grades::ClimbType, public_catalog::AreaBreadcrumbItem,
-    trips::AlbumPhoto,
-};
-use schemars::JsonSchema;
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use betabook_domain::{grades::ClimbType, trips::AlbumPhoto};
+use serde_json::json;
 
-#[derive(JsonSchema)]
-#[schemars(rename_all = "camelCase")]
-struct RecurringGoalSummary {
-    met: u32,
-    total: u32,
-    recent: Vec<GoalRecord>,
-    has_more: bool,
-    next_offset: usize,
-    anchor_month: String,
-}
-
-#[derive(JsonSchema)]
-#[schemars(rename_all = "camelCase")]
-struct SummarizedGoal {
-    #[schemars(flatten)]
-    record: GoalRecord,
-    missed: bool,
-    needs_action: bool,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "RecurringGoalSummary")]
-    recurring: Option<RecurringGoalSummary>,
-}
-#[derive(JsonSchema)]
-struct GoalYearSummary {
-    year: i64,
-    achieved: usize,
-}
-#[derive(JsonSchema)]
-#[schemars(rename_all = "camelCase")]
-struct GoalPage {
-    goals: Vec<SummarizedGoal>,
-    has_more: bool,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "usize")]
-    total: Option<usize>,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "Vec<i64>")]
-    years: Option<Vec<i64>>,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "GoalYearSummary")]
-    summary: Option<GoalYearSummary>,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "Vec<GoalRecord>")]
-    celebrations: Option<Vec<GoalRecord>>,
-}
-#[derive(JsonSchema)]
-#[schemars(rename_all = "camelCase")]
-struct GoalOverview {
-    initial_active: GoalPage,
-    initial_completed: GoalPage,
-    timezone: String,
-    today: String,
-    next_grades: BTreeMap<String, i64>,
-    available_tags: Vec<String>,
-}
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-enum ContributionKind {
-    Climb,
-    Area,
-}
-#[derive(JsonSchema)]
-struct GoalItem {
-    id: i64,
-    name: String,
-    #[schemars(rename = "type")]
-    kind: ContributionKind,
-}
-#[derive(JsonSchema)]
-#[schemars(rename_all = "camelCase")]
-struct GoalHistoryPage {
-    periods: Vec<GoalRecord>,
-    has_more: bool,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "usize")]
-    next_offset: Option<usize>,
-    #[schemars(skip_serializing_if = "Option::is_none", with = "String")]
-    anchor_month: Option<String>,
-}
-fn object(properties: Value) -> Value {
-    let required: Vec<_> = properties
-        .as_object()
-        .expect("object properties")
-        .keys()
-        .cloned()
-        .collect();
-    json!({"type":"object","properties":properties,"required":required})
-}
 fn goals(api: &mut ApiSpec) {
     let overview = api.schema::<GoalOverview>();
     api.get("/api/pages/users/{id}/goals", "getGoalOverview", overview);
     let path = "/api/users/{id}/goals";
     let page = api.schema::<GoalPage>();
     let history = api.schema::<GoalHistoryPage>();
-    let items = object(json!({"items":api.schema::<Vec<GoalItem>>() }));
+    let items = api.schema::<GoalContributions>();
     api.get(path,"getGoals",json!({"oneOf":[page,history,items],"description":"historyId selects calendar-period history. goalId and periodStart select contributions. Otherwise returns a goals page."}));
     for (key, schema) in [
         (
@@ -129,34 +41,17 @@ fn goals(api: &mut ApiSpec) {
     }
 }
 
-fn lists(api: &mut ApiSpec, header: &Value, owner: &Value) {
-    let choices = object(json!({"lists":api.schema::<Vec<ClimbListChoice>>() }));
+fn lists(api: &mut ApiSpec) {
+    let choices = api.schema::<ClimbListChoices>();
     api.get("/api/climbs/{id}/lists", "getClimbListChoices", choices);
-    let index = object(
-        json!({"mode":{"const":"index"},"header":header,"lists":api.schema::<Vec<climb_lists::ListSummary>>(),"audience":{"enum":["private","friends","public",null]}}),
-    );
+    let index = api.schema::<MemberListIndex>();
     api.get("/api/pages/users/{id}/lists", "getClimbLists", index);
-    let items = object(
-        json!({"items":api.schema::<Vec<climb_lists::ListItem>>(),"areaBreadcrumbs":api.schema::<BTreeMap<String,Vec<AreaBreadcrumbItem>>>()}),
-    );
-    let detail = object(
-        json!({"mode":{"const":"detail"},"header":header,"list":api.schema::<climb_lists::ListSummary>(),"share":api.schema::<Option<climb_lists::ShareLink>>(),"shareOrigin":{"type":"string"},"page":items}),
-    );
     let member = "/api/pages/users/{id}/lists/{list_id}";
+    let detail = api.schema::<MemberListDetail>();
     api.get(member, "getClimbList", detail);
     let link = "/api/pages/lists/{token}";
-    let shared = object(
-        json!({"mode":{"const":"shared"},"viewerId":{"type":["string","null"]},"owner":owner,"list":object(json!({"title":{"type":"string"},"description":{"type":["string","null"]},"climbCount":{"type":"integer"}})),"page":items}),
-    );
-    let expired = object(json!({"mode":{"const":"expired"}}));
-    let redirect = object(
-        json!({"mode":{"const":"owner"},"ownerId":{"type":"string"},"listId":{"type":"integer"}}),
-    );
-    api.get(
-        link,
-        "getSharedClimbList",
-        json!({"oneOf":[shared,expired,redirect]}),
-    );
+    let shared = api.schema::<SharedListPage>();
+    api.get(link, "getSharedClimbList", shared);
     let sorts: Vec<_> = ["position", "grade", "area", "name", "added"]
         .into_iter()
         .flat_map(|k| ["asc", "desc"].map(|dir| format!("{k}_{dir}")))
@@ -198,55 +93,32 @@ fn lists(api: &mut ApiSpec, header: &Value, owner: &Value) {
     }
 }
 
-fn trips(api: &mut ApiSpec, header: &Value, owner: &Value) {
-    let member_trip = api.schema::<trips::MemberTripSummary>();
-    let public_trip = api.schema::<trips::TripSummary>();
-    let index = object(
-        json!({"header":header,"trips":{"type":"array","items":member_trip},"timezone":{"type":["string","null"]}}),
-    );
+fn trips(api: &mut ApiSpec) {
+    let index = api.schema::<TripIndex>();
     api.get("/api/pages/users/{id}/trips", "getTrips", index);
-    let daily = object(
-        json!({"rows":api.schema::<trips::DayRows>(),"breadcrumbs":api.schema::<BTreeMap<String,Vec<AreaBreadcrumbItem>>>()}),
+    let daily = api.schema::<MemberTripPage<DailyTripView>>();
+    api.get("/api/pages/users/{id}/trips/{trip}", "getTrip", daily);
+    let chart = api.schema::<MemberTripPage<TripAnalyticsView>>();
+    api.get(
+        "/api/pages/users/{id}/trips/{trip}/analytics",
+        "getTripAnalytics",
+        chart,
     );
-    let sends = api.schema::<Vec<AnalyticsSend>>();
-    let sessions = api.schema::<Vec<AnalyticsSession>>();
-    let chart = object(
-        json!({"analytics":{"type":"object","required":["sends"],"properties":{"sends":sends,"sessions":sessions}}}),
-    );
-    let share = api.schema::<Option<trips::ShareLink>>();
-    for (path, id, view, is_member) in [
+    let expired = api.schema::<ExpiredTrip>();
+    let redirect = api.schema::<TripRedirect>();
+    for (path, id, page) in [
         (
-            "/api/pages/users/{id}/trips/{trip}",
-            "getTrip",
-            &daily,
-            true,
+            "/api/pages/trips/{token}",
+            "getSharedTrip",
+            api.schema::<SharedTripPage<DailyTripView>>(),
         ),
-        (
-            "/api/pages/users/{id}/trips/{trip}/analytics",
-            "getTripAnalytics",
-            &chart,
-            true,
-        ),
-        ("/api/pages/trips/{token}", "getSharedTrip", &daily, false),
         (
             "/api/pages/trips/{token}/analytics",
             "getSharedTripAnalytics",
-            &chart,
-            false,
+            api.schema::<SharedTripPage<TripAnalyticsView>>(),
         ),
     ] {
-        let mut properties = json!({"notes":{"type":["string","null"]},"notesHtml":{"type":["string","null"]},"timezone":{"type":["string","null"]},"view":view});
-        let response = if is_member {
-            properties["trip"] = member_trip.clone();
-            properties["header"] = header.clone();
-            properties["share"] = share.clone();
-            object(properties)
-        } else {
-            properties["trip"] = public_trip.clone();
-            properties["owner"] = owner.clone();
-            json!({"oneOf":[object(properties),object(json!({"expired":{"const":true}})),object(json!({"redirectTo":{"type":"string"}}))]})
-        };
-        api.get(path, id, response);
+        api.get(path, id, json!({"oneOf":[page,expired,redirect]}));
     }
     let photos = api.schema::<Vec<AlbumPhoto>>();
     api.get(
@@ -262,13 +134,9 @@ fn trips(api: &mut ApiSpec, header: &Value, owner: &Value) {
 }
 
 pub fn register(api: &mut ApiSpec) {
-    let header = api.schema::<crate::routes::member_pages::ProfileHeaderData>();
-    let owner = object(
-        json!({"id":{"type":"string"},"name":{"type":"string"},"image":{"type":["string","null"]}}),
-    );
     goals(api);
-    lists(api, &header, &owner);
-    trips(api, &header, &owner);
+    lists(api);
+    trips(api);
     let board = api.schema::<projects::ProjectBoard>();
     let path = "/api/pages/users/{id}/projects";
     api.get(path, "getProjectBoard", board);
@@ -279,17 +147,13 @@ pub fn register(api: &mut ApiSpec) {
         json!({"type":"boolean","default":false}),
         false,
     );
-    let public = object(
-        json!({"status":{"const":"visible"},"project":api.schema::<projects::SharedProject>(),"sessions":api.schema::<Vec<projects::SharedSession>>() }),
-    );
+    let shared_project = api.schema::<projects::SharedAccess>();
     api.get(
         "/api/pages/projects/{token}",
         "getSharedProject",
-        json!({"oneOf":[public,object(json!({"status":{"const":"expired"}}))]}),
+        shared_project,
     );
-    let analytics = object(
-        json!({"header":header,"rows":api.schema::<Vec<AnalyticsSend>>(),"highlightSessions":api.schema::<Option<Vec<HighlightSession>>>(),"overview":api.schema::<ClimberOverview>(),"tags":{"type":"array","items":{"type":"string"}},"layout":api.schema::<Option<Layout>>(),"showAnnouncement":{"type":"boolean"},"viewerCreatedAt":{"type":"integer"},"nowMs":{"type":"integer"}}),
-    );
+    let analytics = api.schema::<crate::routes::profile_analytics::ProfileAnalyticsPage>();
     let path = "/api/pages/users/{id}/analytics";
     api.get(path, "getProfileAnalytics", analytics);
     api.query(

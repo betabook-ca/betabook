@@ -1,3 +1,5 @@
+use betabook_db::journal::JournalEntryWrite;
+use betabook_db::sends::SendEdit;
 use std::path::Path;
 
 use betabook_db::auth::{
@@ -40,6 +42,9 @@ fn migrated_db() -> SqliteDb {
     let migrations = Path::new(env!("CARGO_MANIFEST_DIR")).join("../migrations");
     let count = db.apply_migrations(&migrations).expect("apply migrations");
     assert!(count >= 60, "expected at least 60 migrations, got {count}");
+    // Leave room for new filters and scope checks beneath the production D1 limit of 100.
+    db.set_expression_depth_limit(60)
+        .expect("query depth limit");
     db
 }
 
@@ -291,7 +296,6 @@ fn applies_all_migrations_and_enforces_triggers() {
         let mut part_count = 0_usize;
         let summary = stream_catalog_export_parts(
             &db,
-            counts,
             "2026-11-26T00:00:00.000Z",
             1,
             64,
@@ -305,6 +309,8 @@ fn applies_all_migrations_and_enforces_triggers() {
         .expect("stream export");
         assert!(part_count > 1);
         assert_eq!(summary.size, assembled.len());
+        assert_eq!(summary.area_count, 2);
+        assert_eq!(summary.climb_count, 1);
         let parsed: serde_json::Value = serde_json::from_slice(&assembled).expect("valid json");
         assert_eq!(parsed["climbs"][0]["gradeLabel"], "V9");
     });
@@ -839,13 +845,15 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
         .expect("valid send");
         create_journal_entry_with_sync(
             &db,
-            "u1",
-            &j_in,
             Some(&s_in),
-            true,
-            Some(&["u2".to_string()]),
-            None,
-            now,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &j_in,
+                carries_send_fields: true,
+                companions: Some(&["u2".to_string()]),
+                photos: None,
+                now_ms: now,
+            },
         )
         .await
         .expect("create ascent journal entry");
@@ -891,9 +899,20 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("valid repeat");
-        create_journal_entry_with_sync(&db, "u1", &repeat_in, None, false, None, None, now + 100)
-            .await
-            .expect("create repeat");
+        create_journal_entry_with_sync(
+            &db,
+            None,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &repeat_in,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: now + 100,
+            },
+        )
+        .await
+        .expect("create repeat");
 
         let train_in = validate_journal_input(
             Some("training"),
@@ -905,9 +924,20 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             "2026-11-26",
         )
         .expect("valid training");
-        create_journal_entry_with_sync(&db, "u1", &train_in, None, false, None, None, now + 200)
-            .await
-            .expect("create training");
+        create_journal_entry_with_sync(
+            &db,
+            None,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &train_in,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: now + 200,
+            },
+        )
+        .await
+        .expect("create training");
 
         let j_page = get_journal_page(
             &db,
@@ -940,13 +970,15 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
         .expect("upd");
         update_journal_entry_with_sync(
             &db,
-            "u1",
             train_id,
-            &train_upd,
-            false,
-            None,
-            None,
-            now + 300,
+            JournalEntryWrite {
+                user_id: "u1",
+                input: &train_upd,
+                carries_send_fields: false,
+                companions: None,
+                photos: None,
+                now_ms: now + 300,
+            },
         )
         .await
         .expect("update journal");
@@ -987,13 +1019,15 @@ fn exercises_layer6_feed_journal_sends_friendships_and_catalog() {
             &db,
             "u1",
             send_c1.id,
-            &dated_in,
-            None,
-            Some(""),
-            false,
-            None,
-            None,
-            now + 400,
+            SendEdit {
+                input: &dated_in,
+                companions: None,
+                expected_journal_entry_id: Some(""),
+                tags_changed: false,
+                normalized_tags: None,
+                photos: None,
+                now_ms: now + 400,
+            },
         )
         .await
         .expect("convert undated to dated");
@@ -1082,3 +1116,90 @@ mod journal_races;
 
 #[path = "features/year_review.rs"]
 mod year_review;
+#[test]
+fn member_trip_rows_recheck_journal_and_trip_visibility_at_the_query_limit() {
+    use betabook_db::trips::{TripReader, day_rows, member_trips};
+    run_async(async {
+        let db = migrated_db();
+        db.execute("INSERT INTO user(id,name,email,journal_visibility,trip_visibility) VALUES ('owner','Owner','owner@example.test','friends','public'),('reader','Reader','reader@example.test','private','private')",&[]).await.expect("members");
+        db.execute("INSERT INTO trips(id,user_id,name,start_date,end_date) VALUES(1,'owner','Weekend','2026-11-29','2026-11-30')",&[]).await.expect("trip");
+        db.execute("INSERT INTO journal_entries(user_id,kind,entry_date) VALUES('owner','training','2026-11-29')",&[]).await.expect("entry");
+        let reader = TripReader::Member {
+            viewer: "reader",
+            trip_id: 1,
+        };
+        assert!(
+            day_rows(&db, "owner", &reader)
+                .await
+                .expect("member trip days")
+                .entries
+                .is_empty()
+        );
+        db.execute("INSERT INTO friendships(user_id,friend_id,status,requested_by) VALUES('owner','reader','accepted','owner')",&[]).await.expect("accept friendship");
+        let summary = member_trips(&db, "owner", "reader", Some(1))
+            .await
+            .expect("trip summary")
+            .remove(0)
+            .summary;
+        assert_eq!((summary.entry_count, summary.day_count), (Some(1), Some(1)));
+        assert_eq!(
+            day_rows(&db, "owner", &reader)
+                .await
+                .expect("friend trip days")
+                .entries
+                .len(),
+            1
+        );
+        db.execute("UPDATE user SET is_private=1 WHERE id='owner'", &[])
+            .await
+            .expect("private profile");
+        assert!(
+            member_trips(&db, "owner", "reader", Some(1))
+                .await
+                .expect("private trip summary")
+                .is_empty()
+        );
+        assert!(
+            day_rows(&db, "owner", &reader)
+                .await
+                .expect("private trip days")
+                .entries
+                .is_empty()
+        );
+    });
+}
+
+#[test]
+fn suggested_display_names_fit_utf16_even_with_a_suffix() {
+    let db = migrated_db();
+    run_async(async {
+        let emoji = "🧗".repeat(55);
+        let first = unique_display_name(&db, &emoji).await.expect("available");
+        assert_eq!(first.encode_utf16().count(), 100);
+        db.execute(
+            "INSERT INTO user(id,name,email) VALUES('one',?,'one@example.test')",
+            &[first.into()],
+        )
+        .await
+        .expect("claim");
+        let second = unique_display_name(&db, &emoji).await.expect("next name");
+        assert!(second.ends_with(" 2") && second.encode_utf16().count() <= 100);
+    });
+}
+
+#[test]
+fn climb_sends_use_the_date_index_without_sorting() {
+    let db = migrated_db();
+    run_async(async {
+        let plan = db.query_all("EXPLAIN QUERY PLAN SELECT id FROM sends WHERE climb_id=? ORDER BY date_sent DESC,id ASC", &[1_i64.into()]).await.expect("plan");
+        let detail = plan
+            .iter()
+            .map(|row| row.get_string("detail").expect("detail"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            detail.contains("sends_climb_date_idx") && !detail.contains("TEMP B-TREE"),
+            "{detail}"
+        );
+    });
+}

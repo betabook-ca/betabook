@@ -23,28 +23,3 @@ pub const LANDING_PAGE_PATHS: [&str; 5] = [
     "/mountain-project-import",
     "/costs",
 ];
-
-pub fn is_terms_exempt_path(pathname: &str) -> bool {
-    let static_exempt = [
-        "/",
-        "/about",
-        "/contact",
-        "/terms",
-        "/accept-terms",
-        "/sign-in",
-        "/sign-up",
-        "/forgot-password",
-        "/reset-password",
-        "/search",
-    ];
-    if static_exempt.contains(&pathname) || LANDING_PAGE_PATHS.contains(&pathname) {
-        return true;
-    }
-    pathname.starts_with("/terms/")
-        || pathname.starts_with("/areas/")
-        || pathname.starts_with("/climbs/")
-        || pathname.starts_with("/projects/")
-        || pathname.starts_with("/trips/")
-        || pathname.starts_with("/lists/")
-        || pathname.starts_with("/year/")
-}

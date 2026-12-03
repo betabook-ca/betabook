@@ -85,7 +85,7 @@ reviews:
         is intentionally domain-specific or only appears once.
 
         Preserve the repository's HeroUI, React Aria, Tailwind token, accessibility,
-        story, and server/client-component conventions from the code guidelines.
+        Storybook, and SPA component conventions from the code guidelines.
 
 knowledge_base:
   code_guidelines:

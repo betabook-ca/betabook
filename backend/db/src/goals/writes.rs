@@ -73,7 +73,7 @@ async fn existing(db: &impl DbExecutor, owner: &str, id: i64) -> Result<Option<E
         .transpose()?)
 }
 
-// All capacity checks and milestone eligibility run inside the mutation statement.
+// Capacity and milestone eligibility are checked inside the mutation batch.
 // ?1 = owner, ?2 = edited ID, ?3 = proposed definition, ?4 = timezone -> today.
 const PROPOSED: &str = "SELECT ?1 AS user_id, value->>'kind' AS kind,value->>'target' AS target,value->>'discipline' AS discipline,
    value->>'grade' AS grade,value->>'gradeMatch' AS grade_match,value->'tags' AS tags,value->>'repeat' AS repeat,
@@ -83,11 +83,14 @@ const PROPOSED: &str = "SELECT ?1 AS user_id, value->>'kind' AS kind,value->>'ta
 fn can_save(check_prior: bool) -> String {
     let count = count_sql();
     let day = "coalesce(json_extract(?4,'$.\"'||g.timezone||'\"'),'0000-01-01')";
-    let active=format!("g.archive_token IS NULL AND ((g.repeat<>'none' AND (g.recurring_end_date IS NULL OR g.recurring_end_date>={day}))
-        OR (g.repeat='none' AND g.end_date>={day} AND {count}<g.target))");
-    let capacity=format!("((SELECT count(*) FROM goals g WHERE g.user_id=?1 AND (?2 IS NULL OR g.id<>?2) AND {active})<5
-        OR EXISTS(SELECT 1 FROM goals g WHERE g.user_id=?1 AND g.id=?2 AND {active})
-        OR EXISTS(SELECT 1 FROM ({PROPOSED}) g WHERE g.repeat='none' AND (g.end_date<{day} OR {count}>=g.target)))");
+    // Admit the save when a slot is free, the edited goal already occupies one, or
+    // the proposed one-time goal is inactive. Only the proposed row has a NULL id.
+    let columns = "user_id,kind,target,discipline,grade,grade_match,tags,repeat,timeframe,start_date,end_date,timezone,recurring_end_date";
+    let capacity = format!("(SELECT count(g.id)<5 OR coalesce(max(g.id=?2),0) OR count(*)=count(g.id)
+        FROM (SELECT id,{columns} FROM goals WHERE user_id=?1 AND archive_token IS NULL
+              UNION ALL SELECT NULL,{columns} FROM ({PROPOSED})) g
+        WHERE CASE WHEN g.repeat<>'none' THEN g.id IS NULL OR g.recurring_end_date IS NULL OR g.recurring_end_date>={day}
+                   ELSE g.end_date>={day} AND {count}<g.target END)");
     if check_prior {
         format!("{capacity} AND NOT EXISTS(SELECT 1 FROM ({PROPOSED}) g JOIN sends s ON s.user_id=g.user_id JOIN climbs c ON c.id=s.climb_id
           WHERE c.type=g.discipline AND c.grade>=g.grade AND (s.date_sent IS NULL OR s.date_sent<g.start_date))")
@@ -191,7 +194,7 @@ pub async fn save(
         serde_json::to_string(&dates).map_err(DbError::from)?.into(),
     ];
     let capacity = can_save(check_prior);
-    let rows = if let Some(source) = retry {
+    let writes = if let Some(source) = retry {
         let o = existing(db, owner, source)
             .await?
             .ok_or_else(|| invalid(DECISION))?;
@@ -209,16 +212,13 @@ pub async fn save(
         ]);
         let archive=format!("UPDATE goals SET archive_token=?6 WHERE id IN
             (SELECT g.id FROM goals g WHERE g.id=?5 AND g.user_id=?1 AND g.repeat='none' AND g.archive_token IS NULL
-              AND g.end_date=?7 AND g.timezone=?8 AND {}<g.target AND {capacity})",count_sql());
+              AND g.end_date=?7 AND g.timezone=?8 AND {}<g.target)",count_sql());
         let insert = format!(
             "{INSERT} FROM ({PROPOSED}) WHERE EXISTS(SELECT 1 FROM goals WHERE user_id=?1 AND id=?5 AND archive_token=?6) RETURNING id"
         );
         let mut insert_params = params.clone();
         insert_params.extend([source.into(), nonce.into()]);
-        db.batch_rows(vec![(archive, args), (insert, insert_params)])
-            .await?
-            .pop()
-            .unwrap_or_default()
+        vec![(archive, args), (insert, insert_params)]
     } else if let (Some(_), Some(o)) = (id, &old) {
         let cutoff = if o.repeat != "none" {
             goal_window(&o.repeat, &today(&o.timezone)?, &o.end, None)
@@ -227,14 +227,12 @@ pub async fn save(
         } else {
             start.clone()
         };
-        // A changed definition must be re-read before snapshotting it. Re-evaluate
-        // progress and eligibility inside both statements of the transaction.
-        let same="g.archive_token IS NULL AND g.start_date=?6 AND g.end_date=?7 AND g.repeat=?8 AND g.timezone=?9
-          AND g.kind=?10 AND g.discipline IS ?11 AND g.grade IS ?12 AND g.recurring_end_date IS ?13
-          AND (g.recurring_end_date IS NULL OR g.recurring_end_date >= json_extract(?4,'$.\"'||g.timezone||'\"'))";
-        let guard = format!(
-            "EXISTS(SELECT 1 FROM goals g WHERE g.id=?2 AND g.user_id=?1 AND {same} AND {capacity})"
-        );
+        // Snapshot and update only the same definition that was read before the batch.
+        let same="(g.archive_token,g.start_date,g.end_date,g.repeat,g.timezone,g.kind,g.discipline,g.grade,g.recurring_end_date)
+              IS (NULL,?6,?7,?8,?9,?10,?11,?12,?13)
+              AND (g.recurring_end_date IS NULL OR g.recurring_end_date >= json_extract(?4,'$.\"'||g.timezone||'\"'))";
+        let guard =
+            format!("EXISTS(SELECT 1 FROM goals g WHERE g.id=?2 AND g.user_id=?1 AND {same})");
         let snapshot = include_str!("snapshot.sql").replace("{guard}", &guard);
         let stop_update = if keep_stop {
             "recurring_end_date"
@@ -256,13 +254,24 @@ pub async fn save(
             o.grade.into(),
             o.stop.as_deref().into(),
         ]);
-        db.batch_rows(vec![(snapshot, args.clone()), (update, args)])
-            .await?
-            .pop()
-            .unwrap_or_default()
+        vec![(snapshot, args.clone()), (update, args)]
     } else {
-        let sql = format!("{INSERT} FROM ({PROPOSED}) WHERE {capacity} RETURNING id");
-        db.query_all(&sql, &params).await?
+        vec![(
+            format!("{INSERT} FROM ({PROPOSED}) RETURNING id"),
+            params[..3].to_vec(),
+        )]
+    };
+    // Guard the entire batch once. A refused save violates the owner constraint before it
+    // can archive a retry source, snapshot a period, or change the definition.
+    let guard = format!("INSERT INTO goals(user_id) SELECT NULL WHERE NOT ({capacity})");
+    let mut batch = vec![(guard, params)];
+    batch.extend(writes);
+    let rows = match db.batch_rows(batch).await {
+        Ok(mut rows) => rows.pop().unwrap_or_default(),
+        Err(DbError::Query(e)) if e.contains("NOT NULL constraint failed: goals.user_id") => {
+            Vec::new()
+        }
+        Err(error) => return Err(error.into()),
     };
     if let Some(row) = rows.first() {
         return Ok(row.get_i64("id")?);

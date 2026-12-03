@@ -1,4 +1,6 @@
-use crate::content_access::{content_visible_sql, journal_visible_sql, trips_visible_sql};
+use crate::content_access::{
+    content_visible_sql, joined_audience, journal_visible_sql, reader_joins, trips_visible_sql,
+};
 use crate::executor::{DbError, DbExecutor, DbParam, DbRow};
 use crate::feed::JournalCompanion;
 use crate::sends::MutationError;
@@ -52,20 +54,17 @@ const SEND_ROWS: &str =
 const LIVE: &str = "(link.expires_at IS NULL OR link.expires_at>datetime('now'))";
 const SHARE_FROM: &str = "FROM trip_share_links link JOIN trips t ON t.id=link.trip_id AND t.user_id=link.user_id JOIN user owner ON owner.id=t.user_id";
 
-fn member_columns(viewer: &str, p: &mut Vec<DbParam>) -> String {
-    let entries = journal_visible_sql(Some(viewer), "t.user_id", p);
-    let days = journal_visible_sql(Some(viewer), "t.user_id", p);
-    let notes = content_visible_sql(Some(viewer), "t.user_id", "'friends'", p);
-    p.push(viewer.into());
-    let tagged = journal_visible_sql(Some(viewer), "t.user_id", p);
+fn member_columns() -> String {
+    let entries = joined_audience("content_owner.journal_visibility", "?1");
+    let notes = joined_audience("'friends'", "?1");
     format!("{COLS}, CASE WHEN {entries} THEN (SELECT COUNT(*) {JOURNAL_ROWS}) END entry_count,
-        CASE WHEN {days} THEN (SELECT COUNT(DISTINCT j.entry_date) {JOURNAL_ROWS}) END day_count,
+        CASE WHEN {entries} THEN (SELECT COUNT(DISTINCT j.entry_date) {JOURNAL_ROWS}) END day_count,
         (SELECT COUNT(*) {SEND_ROWS}) send_count, (t.notes IS NOT NULL AND {notes}) has_notes,
         (SELECT json_group_array(json_object('id',u.id,'name',u.name,'image',u.image,
-               'isSelf',json(CASE WHEN u.id=? THEN 'true' ELSE 'false' END)))
+               'isSelf',json(CASE WHEN u.id=?1 THEN 'true' ELSE 'false' END)))
          FROM trip_companions tc JOIN user u ON u.id=tc.user_id
          JOIN friendships f ON f.user_id=tc.friendship_user_id AND f.friend_id=tc.friendship_friend_id
-         WHERE tc.trip_id=t.id AND tc.suppressed=0 AND f.status='accepted' AND {tagged}) companions")
+         WHERE tc.trip_id=t.id AND tc.suppressed=0 AND f.status='accepted' AND {entries}) companions")
 }
 
 pub async fn member_trips<D: DbExecutor>(
@@ -74,10 +73,10 @@ pub async fn member_trips<D: DbExecutor>(
     viewer: &str,
     id: Option<i64>,
 ) -> Result<Vec<MemberTripSummary>, DbError> {
-    let mut p = Vec::new();
-    let cols = member_columns(viewer, &mut p);
-    p.push(owner.into());
-    let visible = trips_visible_sql(Some(viewer), "t.user_id", &mut p);
+    let mut p = vec![viewer.into(), owner.into()];
+    let cols = member_columns();
+    let joins = reader_joins("t.user_id", "?1");
+    let visible = joined_audience("content_owner.trip_visibility", "?1");
     let trip_id = if let Some(id) = id {
         p.push(id.into());
         " AND t.id=?"
@@ -85,7 +84,7 @@ pub async fn member_trips<D: DbExecutor>(
         ""
     };
     let sql = format!(
-        "SELECT {cols} FROM trips t WHERE t.user_id=? AND {visible}{trip_id} ORDER BY t.start_date DESC,t.id DESC"
+        "SELECT {cols} FROM trips t {joins} WHERE t.user_id=? AND {visible}{trip_id} ORDER BY t.start_date DESC,t.id DESC"
     );
     db.query_all(&sql, &p)
         .await?
@@ -364,15 +363,18 @@ impl TripReader<'_> {
                 )
             }
             Self::Member { viewer, trip_id } => {
+                p.push((*viewer).into());
+                let viewer = format!("?{}", p.len());
+                let joins = reader_joins("t.user_id", &viewer);
                 p.push((*trip_id).into());
-                let trips = trips_visible_sql(Some(viewer), "t.user_id", p);
+                let trips = joined_audience("content_owner.trip_visibility", &viewer);
                 let entries = if journal {
-                    journal_visible_sql(Some(viewer), "t.user_id", p)
+                    joined_audience("content_owner.journal_visibility", &viewer)
                 } else {
                     "1".to_owned()
                 };
                 format!(
-                    "{author_expr}=? AND EXISTS(SELECT 1 FROM trips t WHERE t.id=? AND t.user_id={author_expr} AND {trips} AND {entries} AND {date_expr} BETWEEN t.start_date AND t.end_date)"
+                    "{author_expr}=? AND EXISTS(SELECT 1 FROM trips t {joins} WHERE t.id=? AND t.user_id={author_expr} AND {trips} AND {entries} AND {date_expr} BETWEEN t.start_date AND t.end_date)"
                 )
             }
         }
@@ -399,11 +401,12 @@ pub async fn day_rows<D: DbExecutor>(
         TripReader::Member { viewer, .. } => *viewer,
         TripReader::Link { .. } => owner,
     };
-    let mut p = Vec::new();
-    let cols = crate::sends::user_send_columns(Some(viewer), &mut p);
+    let mut p = vec![viewer.into()];
+    let cols = crate::sends::user_send_columns();
+    let joins = reader_joins("sends.user_id", "?1");
     let window = reader.window(owner, "sends.user_id", "sends.date_sent", false, &mut p);
     let sql = format!(
-        "SELECT {cols} FROM sends JOIN climbs ON climbs.id=sends.climb_id JOIN areas ON areas.id=climbs.area_id WHERE {window} ORDER BY sends.date_sent DESC,sends.id DESC LIMIT {}",
+        "SELECT {cols} FROM sends {joins} JOIN climbs ON climbs.id=sends.climb_id JOIN areas ON areas.id=climbs.area_id WHERE {window} ORDER BY sends.date_sent DESC,sends.id DESC LIMIT {}",
         LIMIT + 1
     );
     let rows = db.query_all(&sql, &p).await?;
@@ -448,18 +451,28 @@ pub async fn day_rows<D: DbExecutor>(
     })
 }
 
+#[derive(Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+pub struct TripAnalytics {
+    pub sends: Vec<crate::analytics::AnalyticsSend>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(
+        feature = "api-spec",
+        schemars(with = "Vec<crate::analytics::AnalyticsSession>")
+    )]
+    pub sessions: Option<Vec<crate::analytics::AnalyticsSession>>,
+}
+
 pub async fn analytics<D: DbExecutor>(
     db: &D,
     owner: &str,
     reader: &TripReader<'_>,
     journal_visible: bool,
-) -> Result<serde_json::Value, DbError> {
-    use serde_json::json;
+) -> Result<TripAnalytics, DbError> {
     let mut p = Vec::new();
     let window = reader.window(owner, "s.user_id", "s.date_sent", false, &mut p);
     let sends = crate::analytics::send_rows(db, &window, &p).await?;
-    let mut data = json!({"sends":sends});
-    if journal_visible {
+    let sessions = if journal_visible {
         p.clear();
         let window = reader.window(owner, "j.user_id", "j.entry_date", true, &mut p);
         let sql = format!(
@@ -476,9 +489,11 @@ pub async fn analytics<D: DbExecutor>(
                 count: r.get_i64("total")?,
             });
         }
-        data["sessions"] = json!(sessions);
-    }
-    Ok(data)
+        Some(sessions)
+    } else {
+        None
+    };
+    Ok(TripAnalytics { sends, sessions })
 }
 
 /// Select the names used in member HTML previews under the same trip-access

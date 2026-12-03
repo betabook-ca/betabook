@@ -34,16 +34,20 @@ export default function NewClimbRoute({ viewerId }: { viewerId: string | null })
       return;
     }
     const targetAreaId = selectedId;
-    let cancelled = false;
+    const controller = new AbortController();
     async function loadSelected() {
       try {
-        const res = await fetchApi("/api/pages/climbs/new", { query: { areaId: targetAreaId } });
-        if (!cancelled) {
+        const res = await fetchApi("/api/pages/climbs/new", {
+          sessionEvents: true,
+          signal: controller.signal,
+          query: { areaId: targetAreaId },
+        });
+        if (!controller.signal.aborted) {
           setSelectedArea(res.selectedArea ?? undefined);
           setLoadedForAreaId(targetAreaId);
         }
       } catch {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setSelectedArea(undefined);
           setLoadedForAreaId(targetAreaId);
         }
@@ -51,7 +55,7 @@ export default function NewClimbRoute({ viewerId }: { viewerId: string | null })
     }
     void loadSelected();
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [viewerId, selectedId]);
 

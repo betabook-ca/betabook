@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { ChevronRight, Trophy } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, useEffect, useRef } from "react";
 
 import { AreaBreadcrumb } from "@/components/areas/area-breadcrumb";
 import { ActivityIcon } from "@/components/climbing/activity-icon";
@@ -42,18 +42,42 @@ function outcome(activity: Activity) {
   );
 }
 
+function useActivityExpansion(targetIndex: number, focusSend: number | null | undefined) {
+  const [expanded, setExpanded] = useState(targetIndex >= 2);
+  const focusedHiddenSend = targetIndex >= 2 ? focusSend : null;
+  const [previousTarget, setPreviousTarget] = useState(focusedHiddenSend);
+  if (focusedHiddenSend !== previousTarget) {
+    setPreviousTarget(focusedHiddenSend);
+    if (focusedHiddenSend) setExpanded(true);
+  }
+  return [expanded, setExpanded] as const;
+}
+
 /** One climb (or connected training group); source entries retain their own author and outcome. */
 export function FeedActivityCard({
   entries,
   view,
   links = true,
+  focusSend,
 }: {
+  focusSend?: number | null;
   entries: FeedEntry[];
   view: FeedView;
   /** Tutorials reuse the real display without sending sample IDs to app destinations. */
   links?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const targetIndex = entries.findIndex(
+    ({ activity }) => activity.kind === "send" && activity.id === focusSend,
+  );
+  const [expanded, setExpanded] = useActivityExpansion(targetIndex, focusSend);
+  const target = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (targetIndex < 0) return;
+    const row = target.current;
+    if (!row) return;
+    row.closest("article")?.scrollIntoView({ block: "start" });
+    row.focus({ preventScroll: true });
+  }, [focusSend, targetIndex]);
   const moreId = useId();
   const first = entries[0];
   if (!first) return null;
@@ -68,6 +92,12 @@ export function FeedActivityCard({
     })
     .filter(Boolean)
     .join(" · ");
+  const targetActivity = entries[targetIndex]?.activity;
+  const targetProps = {
+    ref: target,
+    tabIndex: -1,
+    className: clsx("py-3 outline-none", entries.length > 1 && "rounded-panel bg-accent/10"),
+  };
   const row = ({ day, activity: item }: FeedEntry) => {
     const grade = activityGrade(
       item.climbType,
@@ -76,7 +106,10 @@ export function FeedActivityCard({
       item.reportedGrade,
     );
     return (
-      <div key={`${day.userId}:${item.kind}:${item.id}`} className="py-3">
+      <div
+        key={`${day.userId}:${item.kind}:${item.id}`}
+        {...(item === targetActivity ? targetProps : { className: "py-3" })}
+      >
         <div className="flex gap-3">
           {item.kind === "goal" ? (
             <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-success-soft text-accent-soft-foreground">

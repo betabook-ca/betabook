@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, Label } from "@heroui/react";
+import { Button, Checkbox } from "@heroui/react";
 
 import { GRADE_FEEL_OPTIONS } from "@/components/sends/send-fields";
 import { Eyebrow } from "@/components/ui/eyebrow";
@@ -136,8 +136,8 @@ export function ImportValuesStep({
         <section className="flex flex-col gap-3">
           <Eyebrow>Grades</Eyebrow>
           <div className="flex flex-col gap-2">
-            <Label>Grade notation</Label>
             <OptionSelect
+              showLabel
               ariaLabel="Grade notation"
               value={values.gradeScale}
               onChange={set("gradeScale")}
@@ -196,8 +196,8 @@ function DateSettings({
       {needsDateFormat ? (
         <>
           <div className="flex flex-col gap-2">
-            <Label>Date format</Label>
             <OptionSelect
+              showLabel
               ariaLabel="Date format"
               value={dateFormat}
               onChange={onDateFormatChange}

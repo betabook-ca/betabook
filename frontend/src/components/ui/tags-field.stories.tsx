@@ -1,13 +1,21 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useArgs } from "storybook/preview-api";
 
+import { normalizeTag } from "@/lib/journal";
 import { StoryPage } from "@/stories/fixtures/story-layout";
 
 import { TagsField } from "./tags-field";
+
 const meta = {
   title: "Components/Inputs/Tags",
   component: TagsField,
-  args: { value: [], tags: ["trip", "power", "outdoors"], onChange: () => {} },
+  args: {
+    normalizeTag,
+    exampleText: "#technical, #moonboard...",
+    value: [],
+    tags: ["trip", "power", "outdoors"],
+    onChange: () => {},
+  },
   decorators: [
     (Story) => (
       <StoryPage

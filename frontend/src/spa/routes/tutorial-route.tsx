@@ -31,6 +31,7 @@ function MemberTutorial({ tour, viewerId }: { tour: ProductTourDefinition; viewe
     async function load() {
       try {
         const state = await fetchApi("/api/pages/tutorial", {
+          sessionEvents: true,
           signal: controller.signal,
         });
         if (!controller.signal.aborted) setProgress(state.progress);

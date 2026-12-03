@@ -1,11 +1,11 @@
-use super::{
-    actions::{FormFields, action_err, action_ok, action_value, map_mutation_result, today_utc},
-    member_pages::no_store_json,
+use super::actions::{
+    FormFields, action_err, action_ok, action_value, map_mutation_result, today_utc,
 };
+use crate::state::no_store_json;
 use crate::{
     auth::{
         email::notify_moderation_decision,
-        session::{require_admin_session, require_member_session, resolve_optional_session},
+        session::{require_admin_session, resolve_optional_member_session},
     },
     state::{ApiError, AppState},
 };
@@ -15,18 +15,12 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use betabook_db::moderation;
-use betabook_domain::{
-    seo::PageMetadata, site::SITE_DESCRIPTION, terms::has_accepted_current_terms,
-};
+use betabook_domain::{seo::PageMetadata, site::SITE_DESCRIPTION};
 use serde_json::{Value, json};
 
 #[worker::send]
 pub async fn html(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
-    let member = resolve_optional_session(&state, &headers)
-        .await?
-        .filter(|s| {
-            has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
-        });
+    let member = resolve_optional_member_session(&state, &headers).await?;
     if member
         .as_ref()
         .is_some_and(|s| s.user.role.as_deref() != Some("admin"))
@@ -58,7 +52,7 @@ pub async fn queue(
     let parse = |k| {
         super::member_pages::first_param(&pairs, k)
             .and_then(|v| v.parse::<i64>().ok())
-            .filter(|n| (0..=9007199254740991).contains(n))
+            .filter(|n| (0..=betabook_domain::public_catalog::MAX_SAFE_ID).contains(n))
     };
     let cursor = parse("after").filter(|n| *n > 0).zip(parse("at"));
     let data = moderation::review_queue(state.db(), &session.user.id, cursor).await;
@@ -72,10 +66,7 @@ pub async fn queue(
 }
 
 fn positive(raw: Option<&Value>, msg: &'static str) -> Result<i64, &'static str> {
-    raw.and_then(Value::as_f64)
-        .filter(|n| n.fract() == 0.0 && (1.0..=9007199254740991.0).contains(n))
-        .map(|n| n as i64)
-        .ok_or(msg)
+    raw.and_then(super::positive_id).ok_or(msg)
 }
 
 fn submission(name: &str, args: &[Value]) -> Result<(&'static str, i64, Value), &'static str> {
@@ -128,14 +119,10 @@ fn submission(name: &str, args: &[Value]) -> Result<(&'static str, i64, Value), 
 
 pub(super) async fn request(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     name: &str,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let (kind, id, input) = match submission(name, args) {
         Ok(v) => v,
         Err(e) => return Ok(action_err(e)),
@@ -197,12 +184,10 @@ pub(super) async fn review(
     if let Some(email) = decision.email {
         let background = state.clone();
         state.ctx().wait_until(async move {
-            if notify_moderation_decision(&background, &email)
-                .await
-                .is_err()
-            {
-                worker::console_error!("Moderation decision email failed");
-            }
+            crate::observability::report_failure(
+                "moderation_decision_email",
+                notify_moderation_decision(&background, &email).await,
+            );
         });
     }
     if approve {

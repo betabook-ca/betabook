@@ -8,6 +8,7 @@
       "entry": [
         "scripts/static-documents.tsx!",
         "tests/worker/fixtures/upstreams-worker.ts",
+        "tests/worker-bindings/contract.ts",
         "frontend/public/sw.js!",
       ],
       "storybook": {
@@ -23,7 +24,6 @@
         "!tests/**!",
         "!frontend/.storybook/**!",
         "!playwright.config.ts!",
-        "!frontend/src/spa/**/*.dom.test.*!",
       ],
       // The dev task runner and the release bundler it installs.
       "ignoreBinaries": ["mise", "worker-build"],

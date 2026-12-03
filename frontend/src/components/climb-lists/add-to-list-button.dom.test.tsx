@@ -202,3 +202,12 @@ it("does not show the previous viewer's private list after a delayed add", async
   });
   expect(screen.queryByRole("link", { name: "Bishop wishlist" })).not.toBeInTheDocument();
 });
+
+it("retries loading list choices in the open dialog", async () => {
+  fetcher.mockRejectedValueOnce(new Error("Offline"));
+  renderButton();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Add to list" }));
+  await user.click(await screen.findByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("combobox", { name: "List" })).toBeVisible();
+});

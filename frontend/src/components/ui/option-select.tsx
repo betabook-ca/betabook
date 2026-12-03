@@ -1,6 +1,6 @@
 "use client";
 
-import { ListBox, Select } from "@heroui/react";
+import { Label, ListBox, Select } from "@heroui/react";
 
 import { FIELD_HEIGHT_CLASS } from "./field";
 
@@ -13,6 +13,7 @@ export type SelectOption<V extends string> = { value: V; label: string };
  * against the field's edge. */
 export function OptionSelect<V extends string>({
   ariaLabel,
+  showLabel = false,
   isRequired,
   isDisabled,
   value,
@@ -21,6 +22,7 @@ export function OptionSelect<V extends string>({
   className,
 }: {
   ariaLabel: string;
+  showLabel?: boolean;
   isRequired?: boolean;
   isDisabled?: boolean;
   value: V;
@@ -31,7 +33,7 @@ export function OptionSelect<V extends string>({
   return (
     <div className={className}>
       <Select
-        aria-label={ariaLabel}
+        aria-label={showLabel ? undefined : ariaLabel}
         isRequired={isRequired}
         isDisabled={isDisabled}
         fullWidth
@@ -40,6 +42,7 @@ export function OptionSelect<V extends string>({
           if (key != null) onChange(String(key) as V);
         }}
       >
+        {showLabel && <Label isRequired={isRequired}>{ariaLabel}</Label>}
         <Select.Trigger className={`${FIELD_HEIGHT_CLASS} items-center`}>
           <Select.Value className="min-w-0 truncate" />
           <Select.Indicator />

@@ -39,11 +39,3 @@ export function isNotFoundError(err: unknown): boolean {
 export function isUnauthorizedError(err: unknown): boolean {
   return err instanceof Error && (err as Error & { status?: number }).status === 401;
 }
-
-export function parsePositiveId(raw: string | string[] | undefined): number | null {
-  if (typeof raw !== "string") {
-    return null;
-  }
-  const value = Number(raw);
-  return Number.isInteger(value) && value > 0 ? value : null;
-}

@@ -467,6 +467,8 @@ describe("Sendage profile input", () => {
     "https://sendage.com/profile?tab=sends",
     "https://name:pass@sendage.com/user/climber",
     "../admin",
+    "https://[",
+    "sendage.com/user/%E0",
     "https://sendage.com/user/a%2Fb",
   ])("rejects %s", (input) => {
     expect(() => parseSendageUsername(input)).toThrow(/Sendage|profile|username/i);

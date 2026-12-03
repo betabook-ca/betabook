@@ -52,7 +52,7 @@ export function TripList({
       )}
 
       {trips.length > 0 && (
-        <ul className="flex flex-col gap-3">
+        <ul role="list" className="flex flex-col gap-3">
           {trips.map((trip) => (
             <TripCard
               key={trip.id}

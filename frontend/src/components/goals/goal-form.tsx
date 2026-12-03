@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Checkbox, Input, TextField } from "@heroui/react";
+import { Button, Checkbox } from "@heroui/react";
 import { ArrowLeft, ArrowRight, ChevronDown, Dumbbell, MapPin, Mountain } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
@@ -8,14 +8,10 @@ import {
   DISCIPLINE_CHIP_CLASSNAME,
   DISCIPLINE_LABELS,
 } from "@/components/climbing/discipline-chip";
-import { useGradePreferences } from "@/components/climbing/grade-preferences";
 import { TagInput } from "@/components/journal/tag-input";
 import { ChoiceCard } from "@/components/ui/choice-card";
 import { choicePillClass } from "@/components/ui/choice-pill";
-import { DatePickerField } from "@/components/ui/date-picker-field";
-import { FIELD_HEIGHT_CLASS } from "@/components/ui/field";
 import { InlineAlert } from "@/components/ui/inline-alert";
-import { OptionSelect } from "@/components/ui/option-select";
 import { PageTitle } from "@/components/ui/typography";
 import { localToday } from "@/lib/format-date";
 import {
@@ -26,26 +22,14 @@ import {
   goalWindow,
   type GoalInput,
 } from "@/lib/goals";
-import { gradeOptionValue, gradeOptions, nativeGradeArray, type ClimbType } from "@/lib/grades";
+import { nativeGradeArray, type ClimbType } from "@/lib/grades";
 
-const SENTENCE_GROUP_CLASS = "inline-flex max-w-full items-center gap-1";
-const SENTENCE_SHORT_FIELD = "w-20 max-w-full min-w-0";
-const SENTENCE_SELECT_TEXT_CLASS = "[&_[data-slot=select-value]]:text-sm! [&_button]:text-sm";
-function sentenceTimeframeWidth(timeframe: string) {
-  return timeframe === "custom" ? "w-52 max-w-full shrink-0" : "w-40 shrink-0";
-}
-function timeframeOptions(
-  goal: GoalInput["kind"],
-  recurring: boolean,
-): { value: GoalInput["timeframe"]; label: string }[] {
-  const options: { value: GoalInput["timeframe"]; label: string }[] = [
-    { value: "week", label: recurring ? "every week" : "this week" },
-    { value: "month", label: recurring ? "every month" : "this month" },
-    { value: "year", label: recurring ? "every year" : "this year" },
-  ];
-  if (!recurring) options.push({ value: "custom", label: "Custom date range" });
-  return options.filter((option) => goal !== "training" || option.value !== "year");
-}
+import {
+  GoalDateFields,
+  GoalTargetFields,
+  GoalTimeframeField,
+  useGoalSchedule,
+} from "./goal-form-fields";
 
 const NO_GRADE_HISTORY: Partial<Record<ClimbType, number>> = {};
 const NO_AVAILABLE_TAGS: string[] = [];
@@ -158,24 +142,7 @@ function submittedTags(goal: Goal, originalGoal: Goal | undefined, tags: string[
   return goal === "training" || goal === "volume" || originalGoal === goal ? tags : [];
 }
 
-// oxlint-disable-next-line complexity -- conditional fields and validation for goal templates
-export function GoalForm({
-  initialCategory,
-  initialGoal,
-  initialCustomDate = false,
-  initialStartDate,
-  initialEndDate,
-  initialDraft: draft,
-  mode = "create",
-  onSave,
-  onCancel,
-  initialRepeat = "none",
-  today = localToday(),
-  onPendingChange,
-  onStepChange,
-  nextGrades = NO_GRADE_HISTORY,
-  availableTags = NO_AVAILABLE_TAGS,
-}: {
+type GoalFormProps = {
   initialCategory?: Category;
   initialGoal?: Goal;
   initialCustomDate?: boolean;
@@ -195,50 +162,94 @@ export function GoalForm({
   availableTags?: string[];
   onCancel?: () => void;
   initialRepeat?: GoalInput["repeat"];
-}) {
-  const nextGradeFor = (value: ClimbType) =>
-    String(Math.min(nextGrades[value] ?? 0, nativeGradeArray(value).length - 1));
-  const [category, setCategory] = useState<Category>(
-    draft?.category ?? initialCategory ?? "climbing",
+};
+
+function initialGoalDraft(props: GoalFormProps, today: string): GoalDraft {
+  if (props.initialDraft) return props.initialDraft;
+  const category = props.initialCategory ?? "climbing";
+  return {
+    category,
+    goal: props.initialGoal ?? goalOptions[category][0].value,
+    discipline: "boulder",
+    grade:
+      props.initialGoal === "grade"
+        ? nextGrade(props.nextGrades ?? NO_GRADE_HISTORY, "boulder")
+        : "any",
+    amount: defaultAmount(category),
+    period: props.initialCustomDate ? "custom" : "month",
+    startDate: props.initialStartDate ?? today,
+    endDate: props.initialEndDate ?? goalWindow("month", today, today).endDate,
+    repeat: props.initialRepeat ?? "none",
+  };
+}
+
+function nextGrade(nextGrades: Partial<Record<ClimbType, number>>, discipline: ClimbType) {
+  return String(Math.min(nextGrades[discipline] ?? 0, nativeGradeArray(discipline).length - 1));
+}
+
+export function GoalForm(props: GoalFormProps) {
+  const today = props.today ?? localToday();
+  const initial = initialGoalDraft(props, today);
+  return (
+    <GoalDraftEditor
+      {...props}
+      today={today}
+      initial={initial}
+      initialStep={props.initialCategory || props.initialDraft ? "details" : "category"}
+      nextGrades={props.nextGrades ?? NO_GRADE_HISTORY}
+      availableTags={props.availableTags ?? NO_AVAILABLE_TAGS}
+    />
   );
-  const [step, setStep] = useState<"category" | "details">(
-    draft || initialCategory ? "details" : "category",
-  );
-  const [goal, setGoal] = useState<Goal>(
-    draft?.goal ?? initialGoal ?? goalOptions[category][0].value,
-  );
-  const [discipline, setDiscipline] = useState<ClimbType>(draft?.discipline ?? "boulder");
-  const [grade, setGrade] = useState(
-    draft?.grade ?? (initialGoal === "grade" ? nextGradeFor("boulder") : "any"),
-  );
-  const [gradeMatch, setGradeMatch] = useState<"exact" | "at-least">(draft?.gradeMatch ?? "exact");
-  const [tags, setTags] = useState<string[]>(draft?.tags ?? []);
-  const [tagsExpanded, setTagsExpanded] = useState(Boolean(draft?.tags?.length));
-  const [amount, setAmount] = useState(draft?.amount ?? defaultAmount(category));
-  const requestedPeriod = draft?.period ?? (initialCustomDate ? "custom" : "month");
-  const [period, setPeriod] = useState<GoalInput["timeframe"]>(
-    category === "training" && requestedPeriod === "year" ? "custom" : requestedPeriod,
-  );
-  const [startDate, setStartDate] = useState(draft?.startDate ?? initialStartDate ?? today);
-  const [endDate, setEndDate] = useState(
-    draft?.endDate ?? initialEndDate ?? goalWindow("month", today, today).endDate,
-  );
-  const [hasEndDate, setHasEndDate] = useState(Boolean(draft?.recurringEndDate));
-  const [recurringEndDate, setRecurringEndDate] = useState(draft?.recurringEndDate ?? "");
-  const initialCadence = draft?.repeat ?? initialRepeat;
-  const [recurring, setRecurring] = useState(initialCadence !== "none");
-  const [cadence, setCadence] = useState<Exclude<GoalInput["repeat"], "none">>(
-    initialCadence === "none" ? "month" : initialCadence,
-  );
-  const repeat = goal === "grade" || !recurring ? "none" : cadence;
-  const selectedRecurringEndDate = repeat !== "none" && hasEndDate ? recurringEndDate : null;
-  const invalidRecurringEnd =
-    selectedRecurringEndDate !== null &&
-    (!selectedRecurringEndDate || selectedRecurringEndDate < today);
-  function toggleRecurring(selected: boolean) {
-    if (selected && period !== "custom") setCadence(period);
-    setRecurring(selected);
-  }
+}
+
+function useGoalTags(initial: GoalDraft) {
+  const [tags, setTags] = useState(initial.tags ?? []);
+  const [tagsExpanded, setTagsExpanded] = useState(Boolean(initial.tags?.length));
+  return { tags, setTags, tagsExpanded, setTagsExpanded };
+}
+
+function GoalDraftEditor({
+  initial,
+  today,
+  initialStartDate,
+  initialStep,
+  initialDraft: draft,
+  mode,
+  onSave,
+  onCancel,
+  onPendingChange,
+  onStepChange,
+  nextGrades,
+  availableTags,
+}: GoalFormProps &
+  Required<Pick<GoalFormProps, "nextGrades" | "availableTags">> & {
+    initial: GoalDraft;
+    initialStep: "category" | "details";
+    today: string;
+  }) {
+  const [category, setCategory] = useState(initial.category);
+  const [step, setStep] = useState<"category" | "details">(initialStep);
+  const [goal, setGoal] = useState(initial.goal);
+  const [discipline, setDiscipline] = useState(initial.discipline);
+  const [grade, setGrade] = useState(initial.grade);
+  const { tags, setTags, tagsExpanded, setTagsExpanded } = useGoalTags(initial);
+  const [gradeMatch, setGradeMatch] = useState<"exact" | "at-least">(initial.gradeMatch ?? "exact");
+  const [amount, setAmount] = useState(initial.amount);
+  const schedule = useGoalSchedule(initial, goal, initialStartDate, today);
+  const {
+    period,
+    setPeriod,
+    startDate,
+    endDate,
+    setHasEndDate,
+    setRecurringEndDate,
+    setRecurring,
+    repeat,
+    selectedRecurringEndDate,
+    invalidRecurringEnd,
+    toggleRecurring,
+    setCadence,
+  } = schedule;
   const isEditing = mode === "edit";
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; field?: "endDate" } | null>(null);
@@ -246,19 +257,7 @@ export function GoalForm({
   const backRef = useRef<HTMLButtonElement>(null);
   const categoryRef = useRef<HTMLButtonElement>(null);
   const id = useId();
-  const prefs = useGradePreferences();
-  const gradeChoices = gradeOptions(discipline, prefs);
-  const selectedGrade =
-    grade === "any" ? grade : gradeOptionValue(discipline, Number(grade), prefs);
   const isClimbing = category === "climbing";
-  const unit =
-    goal === "training"
-      ? "Number of training sessions"
-      : goal === "days"
-        ? "Climbing days"
-        : isClimbing
-          ? "Number of climbs"
-          : "Number of areas";
   function validationError(): { message: string; field?: "endDate" } | null {
     if (goal !== "grade" && (!Number.isInteger(Number(amount)) || Number(amount) < 1))
       return { message: "Enter a whole number of at least 1." };
@@ -353,7 +352,7 @@ export function GoalForm({
                       grade,
                       gradeMatch: goal === "volume" && grade !== "any" ? gradeMatch : "exact",
                       amount: goal === "grade" ? "1" : amount,
-                      period,
+                      period: repeat === "none" ? period : repeat,
                       startDate,
                       endDate,
                       repeat,
@@ -388,7 +387,7 @@ export function GoalForm({
                           onPress={() => {
                             setGoal(option.value);
                             if (option.value === "grade" && grade === "any")
-                              setGrade(nextGradeFor(discipline));
+                              setGrade(nextGrade(nextGrades, discipline));
                           }}
                         >
                           {option.label}
@@ -415,7 +414,7 @@ export function GoalForm({
                               onChange={() => {
                                 setDiscipline(value);
                                 if (goal === "grade" || grade !== "any")
-                                  setGrade(nextGradeFor(value));
+                                  setGrade(nextGrade(nextGrades, value));
                               }}
                             />
                             {DISCIPLINE_LABELS[value]}
@@ -442,153 +441,28 @@ export function GoalForm({
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-x-1 gap-y-4">
-                  <div className="flex flex-wrap items-center gap-x-1 gap-y-4 text-sm">
-                    {goal !== "grade" && (
-                      <div className={SENTENCE_GROUP_CLASS}>
-                        <span className="whitespace-nowrap">
-                          {goal === "training"
-                            ? "Train"
-                            : goal === "days"
-                              ? "Climb on"
-                              : goal === "new-areas"
-                                ? "Visit"
-                                : "Send"}
-                        </span>
-                        <TextField
-                          value={amount}
-                          onChange={setAmount}
-                          className={SENTENCE_SHORT_FIELD}
-                          isRequired
-                        >
-                          <Input
-                            aria-label={unit}
-                            type="number"
-                            min={1}
-                            max={1000}
-                            step={1}
-                            className={`${FIELD_HEIGHT_CLASS} text-sm!`}
-                          />
-                        </TextField>
-                      </div>
-                    )}
-                    {isClimbing ? (
-                      <div className={SENTENCE_GROUP_CLASS}>
-                        <span className="whitespace-nowrap">
-                          {goal === "volume" ? "climbs at" : "Send my first"}
-                        </span>
-                        <OptionSelect
-                          ariaLabel="Grade"
-                          value={selectedGrade}
-                          onChange={setGrade}
-                          options={
-                            goal === "grade"
-                              ? gradeChoices
-                              : [{ value: "any", label: "Any" }, ...gradeChoices]
-                          }
-                          className={`${discipline === "boulder" ? "w-20" : "w-24"} min-w-0 shrink-0 ${SENTENCE_SELECT_TEXT_CLASS}`}
-                        />
-                        {goal === "volume" && grade !== "any" && (
-                          <Checkbox
-                            isSelected={gradeMatch === "at-least"}
-                            onChange={(checked) => setGradeMatch(checked ? "at-least" : "exact")}
-                          >
-                            <Checkbox.Content className="flex items-center gap-1">
-                              <Checkbox.Control>
-                                <Checkbox.Indicator />
-                              </Checkbox.Control>
-                              <span className="text-sm whitespace-nowrap">or harder</span>
-                            </Checkbox.Content>
-                          </Checkbox>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="whitespace-nowrap">
-                        {goal === "training"
-                          ? amount === "1"
-                            ? "time"
-                            : "times"
-                          : goal === "days"
-                            ? amount === "1"
-                              ? "day"
-                              : "days"
-                            : amount === "1"
-                              ? "new area"
-                              : "new areas"}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex max-w-full items-center gap-1 text-sm">
-                    {period !== "custom" && repeat === "none" && (
-                      <span className="shrink-0">by the end of</span>
-                    )}
-                    <OptionSelect
-                      ariaLabel="Timeframe"
-                      value={repeat === "none" ? period : repeat}
-                      onChange={(value) => {
-                        if (repeat === "none") setPeriod(value);
-                        else if (value !== "custom") setCadence(value);
-                        setError(null);
-                      }}
-                      className={`${sentenceTimeframeWidth(repeat === "none" ? period : repeat)} ${SENTENCE_SELECT_TEXT_CLASS}`}
-                      options={timeframeOptions(goal, repeat !== "none")}
-                    />
-                  </div>
+                  <GoalTargetFields
+                    goal={goal}
+                    isClimbing={isClimbing}
+                    discipline={discipline}
+                    amount={amount}
+                    setAmount={setAmount}
+                    grade={grade}
+                    setGrade={setGrade}
+                    gradeMatch={gradeMatch}
+                    setGradeMatch={setGradeMatch}
+                  />
+                  <GoalTimeframeField
+                    goal={goal}
+                    schedule={schedule}
+                    clearError={() => setError(null)}
+                  />
                 </div>
-                {period === "custom" && repeat === "none" && (
-                  <div className="flex flex-wrap items-center gap-x-1 gap-y-4 text-sm [&_.label]:sr-only">
-                    <div className={SENTENCE_GROUP_CLASS}>
-                      <span>between</span>
-                      <DatePickerField
-                        label="Start date"
-                        value={startDate}
-                        onChange={setStartDate}
-                      />
-                    </div>
-                    <div className={SENTENCE_GROUP_CLASS}>
-                      <span>and</span>
-                      <DatePickerField
-                        label="End date"
-                        value={endDate}
-                        onChange={(value) => {
-                          setEndDate(value);
-                          setError(null);
-                        }}
-                        error={endDateError}
-                      />
-                    </div>
-                  </div>
-                )}
-                {repeat !== "none" && (
-                  <div className="flex min-h-10 flex-wrap items-center gap-x-1 gap-y-4 text-sm">
-                    <span>until</span>
-                    <OptionSelect
-                      ariaLabel="Recurrence end"
-                      value={hasEndDate ? "date" : "none"}
-                      options={[
-                        { value: "none", label: "No end date" },
-                        { value: "date", label: "Custom date" },
-                      ]}
-                      className={`w-40 ${SENTENCE_SELECT_TEXT_CLASS}`}
-                      onChange={(value) => {
-                        setHasEndDate(value === "date");
-                        setError(null);
-                      }}
-                    />
-                    {hasEndDate && (
-                      <span className="[&_.label]:sr-only">
-                        <DatePickerField
-                          label="End date"
-                          value={recurringEndDate}
-                          onChange={(value) => {
-                            setRecurringEndDate(value);
-                            setError(null);
-                          }}
-                          error={endDateError}
-                        />
-                      </span>
-                    )}
-                  </div>
-                )}
+                <GoalDateFields
+                  schedule={schedule}
+                  endDateError={endDateError}
+                  clearError={() => setError(null)}
+                />
                 {(goal === "training" || goal === "volume") && (
                   <GoalTagDisclosure
                     kind={goal}

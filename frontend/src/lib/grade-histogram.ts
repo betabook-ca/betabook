@@ -78,7 +78,7 @@ export function buildLoggedGradeRows(
     };
     row.total += vote.count;
     row.feelCounts[vote.feel] += vote.count;
-    row.isPosted ||= vote.grade === postedGrade;
+    row.isPosted ||= postedGrade != null && label === scale[postedGrade];
     byLabel.set(label, row);
   }
   const rows = [...byLabel.values()];

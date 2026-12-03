@@ -12,21 +12,24 @@ export function FeedTimeline({
   days,
   view,
   links = true,
-  focusDate = null,
+  focusSend,
+  focusDate: linkedDate = null,
 }: {
+  focusSend?: number | null;
   days: FeedDay[];
   view: FeedView;
   links?: boolean;
   /** A date to scroll to and highlight once its section is on the page. */
   focusDate?: string | null;
 }) {
+  const focusDate = focusSend ? null : linkedDate;
   const focused = useRef<HTMLElement>(null);
-  const focusShown = focusDate !== null && days.some((day) => day.date === focusDate);
+  const loadedFocusDate = days.find((day) => day.date === focusDate)?.date;
   useEffect(() => {
-    if (!focusShown) return;
+    if (!loadedFocusDate) return;
     focused.current?.scrollIntoView({ block: "start" });
     focused.current?.focus({ preventScroll: true });
-  }, [focusShown]);
+  }, [loadedFocusDate]);
   const dates = new Map<string, FeedCard[]>();
   for (const card of buildFeedCards(days, view)) {
     const date = card.kind === "group" ? card.date : card.day.date;
@@ -56,7 +59,13 @@ export function FeedTimeline({
           {cards.map((card) => {
             if (card.kind === "group")
               return (
-                <FeedActivityCard key={card.key} entries={card.entries} view={view} links={links} />
+                <FeedActivityCard
+                  focusSend={focusSend}
+                  key={card.key}
+                  entries={card.entries}
+                  view={view}
+                  links={links}
+                />
               );
             const { day } = card;
             const remaining =
@@ -72,6 +81,7 @@ export function FeedTimeline({
                 {day.activities.map((activity) => (
                   <FeedActivityCard
                     key={`${activity.kind}:${activity.id}`}
+                    focusSend={focusSend}
                     entries={[{ day, activity }]}
                     view={view}
                     links={links}

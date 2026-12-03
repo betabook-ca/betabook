@@ -28,13 +28,14 @@ import {
   parseAreaClimbsSort,
 } from "@/lib/filters/area-climbs-filter";
 import { buildGradeHistogram } from "@/lib/grade-histogram";
+import { parseId } from "@/lib/parse-id";
 import type { PublicArea, PublicAreaDetails, PublicClimbsPage } from "@/lib/public-catalog";
 import { areaHref, withQuery } from "@/lib/slug";
 import { searchParamsToRecord, type UrlParamsRecord } from "@/lib/url-params";
 import { peekBootstrapData } from "@/spa/bootstrap";
 import { fetchApi, type ApiResponse } from "@/spa/lib/api";
 import { usePageTitle } from "@/spa/lib/document-navigation";
-import { isNotFoundError, parsePositiveId } from "@/spa/lib/fetch-json";
+import { isNotFoundError } from "@/spa/lib/fetch-json";
 import { usePathname } from "@/spa/lib/navigation";
 import { usePublicEntryReady } from "@/spa/lib/public-entry";
 import { useRetainedPage } from "@/spa/lib/use-retained-page";
@@ -284,7 +285,7 @@ function MemberAreaView({
 export default function AreaRoute({ viewerId }: { viewerId: string | null }) {
   const params = useParams<{ id?: string }>();
   const [searchParams] = useSearchParams();
-  const areaId = parsePositiveId(params.id);
+  const areaId = parseId(params.id ?? null);
 
   if (areaId === null) {
     return <AreaNotFoundView />;

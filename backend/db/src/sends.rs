@@ -7,7 +7,7 @@ use betabook_domain::sends::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::content_access::{opt_text, send_comment_visible_sql};
+use crate::content_access::{joined_audience, opt_text, reader_joins};
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::fts::{clamp_page_size, discipline_grade_conditions, to_fts_prefix_query};
 use crate::journal_photos::{JournalPhoto, visible_photos};
@@ -284,8 +284,9 @@ pub async fn get_user_send_for_climb<D: DbExecutor>(
     row.as_ref().map(row_to_send_record).transpose()
 }
 
-pub async fn get_send_by_id<D: DbExecutor>(
+pub async fn get_user_send_by_id<D: DbExecutor>(
     db: &D,
+    user_id: &str,
     send_id: i64,
 ) -> Result<Option<SendRecord>, DbError> {
     let row = db
@@ -294,9 +295,9 @@ pub async fn get_send_by_id<D: DbExecutor>(
                     date_sent AS dateSent, comment, rating, suggested_grade AS suggestedGrade,
                     grade_feel AS gradeFeel, videos
              FROM sends
-             WHERE id = ?
+             WHERE id = ? AND user_id = ?
              LIMIT 1",
-            &[DbParam::Int(send_id)],
+            &[DbParam::Int(send_id), user_id.into()],
         )
         .await?;
     row.as_ref().map(row_to_send_record).transpose()
@@ -310,18 +311,9 @@ pub async fn get_sends_for_climb<D: DbExecutor>(
     viewer_id: Option<&str>,
 ) -> Result<ClimbSendsPage, DbError> {
     let limit = clamp_page_size(page_size, CLIMB_SENDS_PAGE_SIZE, CLIMB_SENDS_PAGE_SIZE);
-    let mut params = Vec::new();
-    let v = opt_text(viewer_id);
-
-    // Three anonymous checks: id, userId, userName, userImage, dateSent
-    params.push(v.clone());
-    params.push(v.clone());
-    params.push(v.clone());
-    params.push(v.clone());
-    params.push(v);
-
-    let comment_vis = send_comment_visible_sql(viewer_id, "sends.user_id", &mut params);
-    let video_vis = send_comment_visible_sql(viewer_id, "sends.user_id", &mut params);
+    let mut params = vec![DbParam::from(viewer_id)];
+    let joins = reader_joins("sends.user_id", "?1");
+    let visible = joined_audience("content_owner.send_comment_visibility", "?1");
 
     params.push(DbParam::Int(climb_id));
     params.push(DbParam::Int((limit + 1) as i64));
@@ -329,22 +321,22 @@ pub async fn get_sends_for_climb<D: DbExecutor>(
 
     let sql = format!(
         "SELECT
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?)
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1)
         THEN -(ROW_NUMBER() OVER (ORDER BY sends.date_sent DESC, sends.id ASC))
         ELSE sends.id END AS id,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?) THEN NULL ELSE sends.user_id END AS userId,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?) THEN NULL ELSE user.name END AS userName,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?) THEN NULL ELSE user.image END AS userImage,
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1) THEN NULL ELSE sends.user_id END AS userId,
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1) THEN NULL ELSE content_owner.name END AS userName,
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1) THEN NULL ELSE content_owner.image END AS userImage,
       sends.ascent_style AS ascentStyle,
-      CASE WHEN (user.is_private = 1 AND sends.user_id IS NOT ?)
+      CASE WHEN (content_owner.is_private = 1 AND sends.user_id IS NOT ?1)
         THEN substr(sends.date_sent, 1, 7) ELSE sends.date_sent END AS dateSent,
-      CASE WHEN {comment_vis} THEN sends.comment ELSE NULL END AS comment,
-      CASE WHEN {video_vis} THEN sends.videos ELSE NULL END AS videos,
+      CASE WHEN {visible} THEN sends.comment ELSE NULL END AS comment,
+      CASE WHEN {visible} THEN sends.videos ELSE NULL END AS videos,
       sends.rating AS rating,
       sends.suggested_grade AS suggestedGrade,
       sends.grade_feel AS gradeFeel
     FROM sends
-    INNER JOIN user ON sends.user_id = user.id
+    {joins}
     WHERE sends.climb_id = ?
     ORDER BY sends.date_sent DESC, sends.id ASC
     LIMIT ? OFFSET ?"
@@ -495,9 +487,8 @@ pub(crate) fn send_hashtag_condition_for(
     ))
 }
 
-pub(crate) fn user_send_columns(viewer_id: Option<&str>, params: &mut Vec<DbParam>) -> String {
-    let c_vis = send_comment_visible_sql(viewer_id, "sends.user_id", params);
-    let v_vis = send_comment_visible_sql(viewer_id, "sends.user_id", params);
+pub(crate) fn user_send_columns() -> String {
+    let visible = joined_audience("content_owner.send_comment_visibility", "?1");
     format!(
         "sends.id AS id,
       sends.climb_id AS climbId,
@@ -511,8 +502,8 @@ pub(crate) fn user_send_columns(viewer_id: Option<&str>, params: &mut Vec<DbPara
       sends.rating AS rating,
       sends.suggested_grade AS suggestedGrade,
       sends.grade_feel AS gradeFeel,
-      CASE WHEN {c_vis} THEN sends.comment ELSE NULL END AS comment,
-      CASE WHEN {v_vis} THEN sends.videos ELSE NULL END AS videos"
+      CASE WHEN {visible} THEN sends.comment ELSE NULL END AS comment,
+      CASE WHEN {visible} THEN sends.videos ELSE NULL END AS videos"
     )
 }
 
@@ -548,8 +539,9 @@ pub async fn get_sends_for_user_page<D: DbExecutor>(
     viewer_id: Option<&str>,
 ) -> Result<UserSendsPage, DbError> {
     let limit = clamp_page_size(page_size, USER_SENDS_PAGE_SIZE, USER_SENDS_PAGE_SIZE);
-    let mut params = Vec::new();
-    let cols = user_send_columns(viewer_id, &mut params);
+    let mut params = vec![DbParam::from(viewer_id)];
+    let cols = user_send_columns();
+    let joins = reader_joins("sends.user_id", "?1");
 
     params.push(DbParam::Text(user_id.to_string()));
     let mut conditions = vec!["sends.user_id = ?".to_string()];
@@ -627,7 +619,7 @@ pub async fn get_sends_for_user_page<D: DbExecutor>(
 
     let sql = format!(
         "SELECT {cols}
-     FROM sends
+     FROM sends {joins}
      JOIN climbs ON climbs.id = sends.climb_id
      JOIN areas ON areas.id = climbs.area_id
      WHERE {}
@@ -663,14 +655,15 @@ async fn get_user_export_rows<D: DbExecutor>(
     range_params: Vec<DbParam>,
     limit: usize,
 ) -> Result<Vec<UserSendRow>, DbError> {
-    let mut params = Vec::new();
-    let cols = user_send_columns(Some(user_id), &mut params);
+    let mut params = vec![DbParam::from(user_id)];
+    let cols = user_send_columns();
+    let joins = reader_joins("sends.user_id", "?1");
     params.push(DbParam::Text(user_id.to_string()));
     params.extend(range_params);
     params.push(DbParam::Int(limit as i64));
     let sql = format!(
         "SELECT {cols}
-     FROM sends INDEXED BY sends_user_date_idx
+     FROM sends INDEXED BY sends_user_date_idx {joins}
      JOIN climbs ON climbs.id = sends.climb_id
      JOIN areas ON areas.id = climbs.area_id
      WHERE sends.user_id = ? AND ({range_sql})
@@ -742,7 +735,7 @@ pub async fn has_user_sends<D: DbExecutor>(db: &D, user_id: &str) -> Result<bool
             &[DbParam::Text(user_id.to_string())],
         )
         .await?;
-    Ok(row.and_then(|r| r.get_opt_i64("found").ok().flatten()) == Some(1))
+    Ok(row.ok_or(DbError::Column("found"))?.get_i64("found")? == 1)
 }
 
 pub async fn get_user_sends_summary<D: DbExecutor>(
@@ -884,29 +877,8 @@ pub async fn create_undated_send<D: DbExecutor>(
     input: &ValidatedSendInput,
     now_ms: i64,
 ) -> Result<(), MutationError> {
-    let videos_param = match &input.videos {
-        Some(Some(v)) => DbParam::Text(serde_json::to_string(v).map_err(DbError::from)?),
-        _ => DbParam::Null,
-    };
-    db.execute(
-        "INSERT INTO sends (user_id, climb_id, ascent_style, date_sent, comment, rating, suggested_grade, grade_feel, videos, created_at, updated_at)
-         VALUES (?, (SELECT c.id FROM climbs c WHERE c.id = ? AND c.type = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        &[
-            DbParam::Text(user_id.to_string()),
-            DbParam::Int(climb_id),
-            DbParam::Text(climb_type.as_str().to_string()),
-            DbParam::Text(input.ascent_style.clone()),
-            opt_text(input.date_sent.as_deref()),
-            opt_text(input.comment.as_deref()),
-            DbParam::from(input.rating),
-            DbParam::Int(input.suggested_grade),
-            DbParam::Text(input.grade_feel.clone()),
-            videos_param,
-            DbParam::Int(now_ms),
-            DbParam::Int(now_ms),
-        ],
-    )
-    .await?;
+    let (sql, params) = build_send_insert_stmt(user_id, climb_id, climb_type, input, now_ms)?;
+    db.execute(&sql, &params).await?;
     Ok(())
 }
 
@@ -1041,46 +1013,56 @@ pub fn build_sent_journal_insert_stmt(
     ))
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn build_mirrored_send_update_stmt(
+pub(crate) enum SendUpdateKind<'a> {
+    Full(&'a ValidatedSendInput),
+    Journal {
+        date_sent: &'a str,
+        comment: Option<&'a str>,
+    },
+}
+
+pub(crate) fn build_mirrored_send_update_stmt(
     user_id: &str,
     climb_id: i64,
     send_id: i64,
-    date_sent: Option<&str>,
-    comment: Option<&str>,
-    full_input: Option<&ValidatedSendInput>,
+    update: SendUpdateKind<'_>,
     ascent_entry_id: Option<i64>,
     now_ms: i64,
 ) -> Result<(String, Vec<DbParam>), DbError> {
     let mut set_clauses = Vec::new();
     let mut params = Vec::new();
 
-    if let Some(input) = full_input {
-        set_clauses.push("ascent_style = ?");
-        params.push(DbParam::Text(input.ascent_style.clone()));
-        set_clauses.push("date_sent = ?");
-        params.push(opt_text(input.date_sent.as_deref()));
-        set_clauses.push("comment = ?");
-        params.push(opt_text(input.comment.as_deref()));
-        set_clauses.push("rating = ?");
-        params.push(DbParam::from(input.rating));
-        set_clauses.push("suggested_grade = ?");
-        params.push(DbParam::Int(input.suggested_grade));
-        set_clauses.push("grade_feel = ?");
-        params.push(DbParam::Text(input.grade_feel.clone()));
-        if let Some(ref vids) = input.videos {
-            set_clauses.push("videos = ?");
-            match vids {
-                Some(list) => params.push(DbParam::Text(serde_json::to_string(list)?)),
-                None => params.push(DbParam::Null),
+    let date_sent = match update {
+        SendUpdateKind::Full(input) => {
+            set_clauses.push("ascent_style = ?");
+            params.push(DbParam::Text(input.ascent_style.clone()));
+            set_clauses.push("date_sent = ?");
+            params.push(opt_text(input.date_sent.as_deref()));
+            set_clauses.push("comment = ?");
+            params.push(opt_text(input.comment.as_deref()));
+            set_clauses.push("rating = ?");
+            params.push(DbParam::from(input.rating));
+            set_clauses.push("suggested_grade = ?");
+            params.push(DbParam::Int(input.suggested_grade));
+            set_clauses.push("grade_feel = ?");
+            params.push(DbParam::Text(input.grade_feel.clone()));
+            if let Some(ref vids) = input.videos {
+                set_clauses.push("videos = ?");
+                match vids {
+                    Some(list) => params.push(DbParam::Text(serde_json::to_string(list)?)),
+                    None => params.push(DbParam::Null),
+                }
             }
+            input.date_sent.as_deref()
         }
-    } else {
-        set_clauses.push("date_sent = ?");
-        params.push(opt_text(date_sent));
-        set_clauses.push("comment = ?");
-        params.push(opt_text(comment));
-    }
+        SendUpdateKind::Journal { date_sent, comment } => {
+            set_clauses.push("date_sent = ?");
+            params.push(DbParam::from(date_sent));
+            set_clauses.push("comment = ?");
+            params.push(opt_text(comment));
+            Some(date_sent)
+        }
+    };
 
     set_clauses.push("updated_at = ?");
     params.push(DbParam::Int(now_ms));
@@ -1130,24 +1112,35 @@ pub fn build_mirrored_send_update_stmt(
     Ok((sql, params))
 }
 
-#[allow(clippy::too_many_arguments)]
+pub struct SendEdit<'a> {
+    pub input: &'a ValidatedSendInput,
+    pub companions: Option<&'a [String]>,
+    pub expected_journal_entry_id: Option<&'a str>,
+    pub tags_changed: bool,
+    pub normalized_tags: Option<&'a [String]>,
+    pub photos: Option<&'a [i64]>,
+    pub now_ms: i64,
+}
+
 pub async fn update_send_with_journal<D: DbExecutor>(
     db: &D,
     user_id: &str,
     send_id: i64,
-    input: &ValidatedSendInput,
-    companions: Option<&[String]>,
-    expected_journal_entry_id: Option<&str>,
-    tags_changed: bool,
-    normalized_tags: Option<&[String]>,
-    photos: Option<&[i64]>,
-    now_ms: i64,
+    write: SendEdit<'_>,
 ) -> Result<(), MutationError> {
+    let SendEdit {
+        input,
+        companions,
+        expected_journal_entry_id,
+        tags_changed,
+        normalized_tags,
+        photos,
+        now_ms,
+    } = write;
     use crate::journal_photos::{EntryRef, build_photo_attach_stmts, photo_batch_error};
 
-    let existing = get_send_by_id(db, send_id)
+    let existing = get_user_send_by_id(db, user_id, send_id)
         .await?
-        .filter(|s| s.user_id == user_id)
         .ok_or_else(|| MutationError::Validation("Send not found".to_string()))?;
 
     let climb = crate::member_catalog::get_climb_by_id(db, existing.climb_id)
@@ -1205,9 +1198,7 @@ pub async fn update_send_with_journal<D: DbExecutor>(
         user_id,
         existing.climb_id,
         send_id,
-        input.date_sent.as_deref(),
-        input.comment.as_deref(),
-        Some(input),
+        SendUpdateKind::Full(input),
         ascent.map(|a| a.id),
         now_ms,
     )?;
@@ -1249,8 +1240,9 @@ pub async fn update_send_with_journal<D: DbExecutor>(
             };
             j_params.push(DbParam::Int(now_ms));
             j_params.push(DbParam::Int(asc.id));
+            j_params.push(user_id.into());
             stmts.push((
-                format!("UPDATE journal_entries SET entry_date = ?, body = ?{tags_sql}, updated_at = ? WHERE id = ?"),
+                format!("UPDATE journal_entries SET entry_date = ?, body = ?{tags_sql}, updated_at = ? WHERE id = ? AND user_id = ?"),
                 j_params,
             ));
             stmts.push((send_sql, send_params));
@@ -1309,7 +1301,12 @@ pub async fn update_send_with_journal<D: DbExecutor>(
             }));
         }
     } else {
-        db.execute(&send_sql, &send_params).await?;
+        db.execute(&send_sql, &send_params).await.map_err(|err| {
+            map_companion_or_invariant_error(
+                err,
+                "The journal changed while this send was being saved — try again",
+            )
+        })?;
     }
 
     Ok(())
@@ -1320,16 +1317,14 @@ pub async fn delete_user_send<D: DbExecutor>(
     user_id: &str,
     send_id: i64,
 ) -> Result<bool, MutationError> {
-    let Some(existing) = get_send_by_id(db, send_id).await? else {
-        return Err(MutationError::Validation("Send not found".to_string()));
-    };
-    if existing.user_id != user_id {
-        return Err(MutationError::Validation("Send not found".to_string()));
+    let changes = db
+        .execute(
+            "DELETE FROM sends WHERE id = ? AND user_id = ?",
+            &[DbParam::Int(send_id), user_id.into()],
+        )
+        .await?;
+    if changes == 0 {
+        return Err(MutationError::Validation("Send not found".into()));
     }
-    db.execute(
-        "DELETE FROM sends WHERE id = ? AND user_id = ?",
-        &[DbParam::Int(send_id), DbParam::Text(user_id.to_string())],
-    )
-    .await?;
     Ok(true)
 }

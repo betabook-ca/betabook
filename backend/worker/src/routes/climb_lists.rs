@@ -1,3 +1,11 @@
+use super::{
+    profile_payloads::SharedOwner,
+    progress_payloads::{
+        ListAudience, ListItems, MemberListDetail, MemberListIndex, SharedListPage,
+        SharedListSummary,
+    },
+};
+use crate::state::no_store_json;
 use axum::{
     extract::{OriginalUri, Path, State},
     http::{HeaderMap, StatusCode},
@@ -18,9 +26,9 @@ use betabook_domain::{
 use serde_json::{Value, json};
 
 use super::actions::{action_err, action_ok, action_value, allow_rate_limit, map_mutation_result};
-use super::member_pages::{ProfileHeaderData, no_store_json, profile_header_data};
+use super::member_pages::{ProfileHeaderData, profile_header_data};
 use crate::{
-    auth::session::{require_member_session, resolve_optional_session},
+    auth::session::{require_member_session, resolve_optional_member_session},
     state::{ApiError, AppState},
 };
 
@@ -48,20 +56,27 @@ pub async fn index(
     let session = require_member_session(&state, &headers).await?;
     let header = profile(&state, &owner, &session).await?;
     let audience = if header.is_owner {
-        get_account_user(state.db(), &owner).await?.map(|u| {
-            if u.is_private {
-                "private".to_owned()
-            } else {
-                u.climb_list_visibility
-            }
-        })
+        get_account_user(state.db(), &owner)
+            .await?
+            .map(|u| match u.climb_list_visibility.as_str() {
+                _ if u.is_private => Ok(ListAudience::Private),
+                "private" => Ok(ListAudience::Private),
+                "friends" => Ok(ListAudience::Friends),
+                "public" => Ok(ListAudience::Public),
+                _ => Err(ApiError::internal("Unknown list visibility")),
+            })
+            .transpose()?
     } else {
         None
     };
     let lists = db::lists(state.db(), &owner, &session.user.id).await?;
     Ok(no_store_json(
         StatusCode::OK,
-        json!({"mode":"index","header":header,"lists":lists,"audience":audience}),
+        MemberListIndex::Index {
+            header,
+            lists,
+            audience,
+        },
     ))
 }
 
@@ -70,7 +85,7 @@ async fn item_payload(
     access: ListAccess<'_>,
     viewer: Option<&str>,
     raw: &str,
-) -> Result<Value, ApiError> {
+) -> Result<ListItems, ApiError> {
     let sort = url::form_urlencoded::parse(raw.as_bytes())
         .find(|(k, _)| k == "sort")
         .map(|(_, v)| v.into_owned())
@@ -82,7 +97,10 @@ async fn item_payload(
     let items = db::items(state.db(), access, viewer, &options, &sort).await?;
     let areas: Vec<i64> = items.iter().map(|i| i.area_id).collect();
     let breadcrumbs = get_area_breadcrumbs(state.db(), &areas, 2).await?;
-    Ok(json!({"items":items,"areaBreadcrumbs":breadcrumbs}))
+    Ok(ListItems {
+        items,
+        area_breadcrumbs: breadcrumbs,
+    })
 }
 
 #[worker::send]
@@ -111,7 +129,13 @@ pub async fn detail(
     let page = item_payload(&state, access, Some(viewer), uri.query().unwrap_or("")).await?;
     Ok(no_store_json(
         StatusCode::OK,
-        json!({"mode":"detail","header":header,"list":list,"share":share,"shareOrigin":state.auth_url().trim_end_matches('/'),"page":page}),
+        MemberListDetail::Detail {
+            header,
+            list,
+            share,
+            share_origin: state.auth_url().trim_end_matches('/'),
+            page,
+        },
     ))
 }
 
@@ -119,15 +143,8 @@ pub(super) async fn shared_viewer(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Option<String>, ApiError> {
-    let session = resolve_optional_session(state, headers).await?;
-    Ok(session
-        .filter(|s| {
-            betabook_domain::terms::has_accepted_current_terms(
-                s.user.terms_version.as_deref(),
-                s.user.terms_accepted_at,
-            )
-        })
-        .map(|s| s.user.id))
+    let session = resolve_optional_member_session(state, headers).await?;
+    Ok(session.map(|s| s.user.id))
 }
 
 #[worker::send]
@@ -144,9 +161,12 @@ pub async fn shared(
     let member = shared_viewer(&state, &headers).await?;
     let viewer = member.as_deref();
     let data = if viewer == Some(shared.owner_id.as_str()) {
-        json!({"mode":"owner","ownerId":shared.owner_id,"listId":shared.list.id})
+        SharedListPage::Owner {
+            owner_id: shared.owner_id,
+            list_id: shared.list.id,
+        }
     } else if !shared.live {
-        json!({"mode":"expired"})
+        SharedListPage::Expired
     } else {
         let page = item_payload(
             &state,
@@ -157,8 +177,20 @@ pub async fn shared(
         .await?;
         // A link represents exactly one list. Its database id and private profile fields
         // never enter this payload, even for a member with permission to copy it.
-        json!({"mode":"shared","viewerId":viewer,"owner":{"id":shared.owner_id,"name":shared.owner_name,"image":shared.owner_image},
-            "list":{"title":shared.list.title,"description":shared.list.description,"climbCount":shared.list.climb_count},"page":page})
+        SharedListPage::Shared {
+            viewer_id: member,
+            owner: SharedOwner {
+                id: shared.owner_id,
+                name: shared.owner_name,
+                image: shared.owner_image,
+            },
+            list: SharedListSummary {
+                title: shared.list.title,
+                description: shared.list.description,
+                climb_count: shared.list.climb_count,
+            },
+            page,
+        }
     };
     Ok(no_store_json(StatusCode::OK, data))
 }
@@ -169,7 +201,7 @@ fn invalid(msg: &str) -> MutationError {
 fn id(value: Option<&Value>, message: &str) -> Result<i64, MutationError> {
     value
         .and_then(Value::as_i64)
-        .filter(|n| (1..=9_007_199_254_740_991).contains(n))
+        .and_then(betabook_domain::public_catalog::positive_id)
         .ok_or_else(|| invalid(message))
 }
 
@@ -257,14 +289,10 @@ async fn mutate(
 
 pub(super) async fn action(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     name: &str,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let owner = &session.user.id;
     if name != "unshareClimbList"
         && !allow_rate_limit(state, "CLIMB_LIST_RATE_LIMITER", owner).await

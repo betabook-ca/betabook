@@ -14,7 +14,7 @@ function Page({
   load,
   cache,
 }: {
-  scope: string;
+  scope: string | null;
   load: (signal: AbortSignal) => Promise<string>;
   cache?: boolean;
 }) {
@@ -76,6 +76,20 @@ it("starts a page that opts out of the cache from its loader every time", async 
   first.unmount();
 
   load.mockReturnValue(new Promise(() => {}));
-  render(<Page scope={scope} load={load} cache={false} />);
+  render(<Page scope={scope} load={load} />);
   expect(screen.getByText("Loading")).toBeInTheDocument();
+});
+
+it("restores a cached scope after the active scope was cleared", async () => {
+  const scope = uniqueScope();
+  const load = vi
+    .fn<(s: AbortSignal) => Promise<string>>()
+    .mockResolvedValueOnce("earlier")
+    .mockReturnValue(new Promise(() => {}));
+  const view = render(<Page scope={scope} load={load} />);
+  await screen.findByText("earlier");
+  view.rerender(<Page scope={null} load={load} />);
+  expect(screen.getByText("Loading")).toBeVisible();
+  view.rerender(<Page scope={scope} load={load} />);
+  expect(screen.getByText("earlier")).toBeVisible();
 });

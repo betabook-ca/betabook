@@ -266,15 +266,18 @@ fn permanent_redirect(path: &str, raw_query: Option<&str>) -> Response {
         .into_response()
 }
 
-fn member_redirect(state: &AppState, segments: &[&str]) -> Result<Response, ApiError> {
-    let mut url = url::Url::parse(&state.request_origin).map_err(ApiError::internal)?;
-    url.path_segments_mut()
-        .map_err(|_| ApiError::internal("Invalid origin"))?
-        .clear()
-        .extend(segments);
+fn member_redirect(segments: &[&str]) -> Result<Response, ApiError> {
+    let mut path = String::new();
+    for segment in segments {
+        if matches!(*segment, "." | "..") {
+            continue;
+        }
+        path.push('/');
+        path.push_str(&super::encode_segment(segment).to_string());
+    }
     Response::builder()
         .status(StatusCode::TEMPORARY_REDIRECT)
-        .header(header::LOCATION, url.path())
+        .header(header::LOCATION, path)
         .header(header::CACHE_CONTROL, "private, no-store")
         .header(header::VARY, "Cookie")
         .body(Body::empty())
@@ -653,7 +656,7 @@ pub async fn shared_project_page(
     };
     let data =
         json!({"route":"shared-project", "path":format!("/projects/{token}"), "data":access});
-    render_progress_shell(
+    member_shell_with_bootstrap(
         &state,
         &meta,
         status,
@@ -670,13 +673,7 @@ pub async fn owner_progress_page(
     Path(owner): Path<String>,
     OriginalUri(uri): OriginalUri,
 ) -> Result<Response, ApiError> {
-    let session = crate::auth::session::resolve_optional_session(&state, &headers).await?;
-    let member = session.filter(|s| {
-        betabook_domain::terms::has_accepted_current_terms(
-            s.user.terms_version.as_deref(),
-            s.user.terms_accepted_at,
-        )
-    });
+    let member = crate::auth::session::resolve_optional_member_session(&state, &headers).await?;
     let (status, title) = match member {
         None => (StatusCode::OK, "Member content".to_owned()),
         Some(s) if s.user.id == owner => {
@@ -691,36 +688,28 @@ pub async fn owner_progress_page(
         }
         Some(_) => (StatusCode::NOT_FOUND, "Not found".to_owned()),
     };
-    render_progress_shell(
+    member_shell(
         &state,
-        &PageMetadata::noindex(title, SITE_DESCRIPTION),
         status,
+        &PageMetadata::noindex(title, SITE_DESCRIPTION),
         if uri.path().ends_with("/goals") {
             "routes/goals-route.tsx"
         } else {
             "routes/projects-route.tsx"
         },
-        None,
     )
     .await
 }
 
-async fn render_progress_shell(
+async fn member_shell_with_bootstrap(
     state: &AppState,
     meta: &PageMetadata,
     status: StatusCode,
     chunk: &str,
     bootstrap: Option<&Value>,
 ) -> Result<Response, ApiError> {
-    let manifest = load_spa_manifest(state).await?;
-    let preload = render_modulepreload_tags(&manifest, chunk);
-    let html = inject_seo_into_html(
-        &load_index_html(state).await?,
-        meta,
-        &[],
-        &preload,
-        bootstrap,
-    );
+    let (template, preloads) = page_template(state, chunk).await?;
+    let html = inject_seo_into_html(&template, meta, &[], &preloads, bootstrap);
     let mut response = html_response(status, html);
     response.headers_mut().insert(
         header::CACHE_CONTROL,
@@ -746,10 +735,7 @@ pub async fn shared_list_html(
         .as_deref()
         == Some(link.owner_id.as_str())
     {
-        return member_redirect(
-            &state,
-            &["users", &link.owner_id, "lists", &link.list.id.to_string()],
-        );
+        return member_redirect(&["users", &link.owner_id, "lists", &link.list.id.to_string()]);
     }
     let meta = if link.live {
         let mut meta = PageMetadata::noindex(
@@ -764,7 +750,7 @@ pub async fn shared_list_html(
     } else {
         PageMetadata::noindex("Shared list", SITE_DESCRIPTION)
     };
-    render_list_shell(&state, StatusCode::OK, &meta).await
+    member_shell(&state, StatusCode::OK, &meta, "routes/lists-route.tsx").await
 }
 
 #[worker::send]
@@ -804,28 +790,13 @@ pub async fn member_list_html(
         Some(title) => (StatusCode::OK, title),
         None => (StatusCode::NOT_FOUND, "Not found".to_owned()),
     };
-    render_list_shell(
+    member_shell(
         &state,
         status,
         &PageMetadata::noindex(title, SITE_DESCRIPTION),
+        "routes/lists-route.tsx",
     )
     .await
-}
-
-async fn render_list_shell(
-    state: &AppState,
-    status: StatusCode,
-    meta: &PageMetadata,
-) -> Result<Response, ApiError> {
-    let manifest = load_spa_manifest(state).await?;
-    let preload = render_modulepreload_tags(&manifest, "routes/lists-route.tsx");
-    let html = inject_seo_into_html(&load_index_html(state).await?, meta, &[], &preload, None);
-    let mut response = html_response(status, html);
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        http::HeaderValue::from_static("private, no-store"),
-    );
-    Ok(response)
 }
 
 // Home searchParams were serialized from a record: array-index keys first,
@@ -1026,7 +997,7 @@ pub async fn spa_fallback(
             return Ok(permanent_redirect("/search", Some(&query)));
         }
         if !guest && let Some(viewer) = super::climb_lists::shared_viewer(&state, &headers).await? {
-            return member_redirect(&state, &["users", &viewer]);
+            return member_redirect(&["users", &viewer]);
         }
     }
     let (meta, json_ld, chunk_key) = route_metadata(path);
@@ -1065,13 +1036,5 @@ pub(super) async fn member_shell(
     meta: &PageMetadata,
     entry: &str,
 ) -> Result<Response, ApiError> {
-    let manifest = load_spa_manifest(state).await?;
-    let preload = render_modulepreload_tags(&manifest, entry);
-    let html = inject_seo_into_html(&load_index_html(state).await?, meta, &[], &preload, None);
-    let mut response = html_response(status, html);
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        http::HeaderValue::from_static("private, no-store"),
-    );
-    Ok(response)
+    member_shell_with_bootstrap(state, meta, status, entry, None).await
 }

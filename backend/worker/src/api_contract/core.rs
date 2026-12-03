@@ -1,182 +1,30 @@
 //! Wire objects for core JSON endpoints and representation metadata for streams/downloads.
 //! Row types come directly from the serializer used by the Worker.
-#![allow(
-    dead_code,
-    reason = "Envelope fields describe JSON rendered by the route handlers"
-)]
-
-use std::collections::BTreeMap;
-
 use betabook_db::{
     auth::AuthSession,
     feed::FeedPage,
-    journal::JournalEntry,
-    member_catalog::{AreaWithSubtreeSize, ClimbRecord, GradeHistogramRow},
-    sends::{ClimbSendSummary, ClimbSendsPage, EditableSend},
-    social::{
-        ClimbSendStats, ClimbVideos, ClimbersPage, CompanionOption, FriendsPage, ProductTourState,
-        SuggestedClimberRow,
-    },
+    sends::ClimbSendsPage,
+    social::{ClimbersPage, FriendsPage, ProductTourState},
 };
-use betabook_domain::{grades::GradePreferences, public_catalog::*};
-use schemars::JsonSchema;
+use betabook_domain::public_catalog::*;
 use serde_json::json;
 
 use super::ApiSpec;
+use crate::auth::payloads::*;
 use crate::auth::routes::*;
-use crate::routes::import_sources::KayaAscent;
+use crate::observability::ClientErrorReport;
+use crate::routes::catalog_payloads::{
+    MemberAreaPage, MemberAreas, MemberClimbPage, MemberClimbs, NewClimbPage, PublicAreaPage,
+    PublicClimbPage,
+};
+use crate::routes::import_sources::KayaStreamEvent;
+use crate::routes::member_pages::FriendCompanions;
+use crate::routes::member_payloads::{AccountPage, MemberFeedPage, MemberFriendsPage};
+use crate::routes::member_search::{AuthConfig, FriendSuggestions, PendingFriendCount};
+use crate::routes::usage::UsageReport;
+use betabook_db::catalog_export::CatalogSnapshot;
+use betabook_db::moderation::ReviewQueue;
 
-macro_rules! envelope {
-    ($name:ident { $($field:ident : $ty:ty),* $(,)? })=>{
-        #[derive(JsonSchema)]
-        #[schemars(rename_all="camelCase")]
-        struct $name { $($field:$ty),* }
-    }
-}
-
-envelope!(AuthConfig { google_enabled:bool,turnstile_site_key:Option<String> });
-envelope!(TermsStatus {user_id:Option<String>,required:bool,version:String,version_label:String,previous_version:Option<String>});
-envelope!(AuthBasicUser {
-    id: String,
-    email: String,
-    name: String,
-    email_verified: bool
-});
-envelope!(AuthLoginUser { id:String,email:String,name:String,email_verified:bool, image:Option<String>, role:Option<String> });
-envelope!(SignInResult {
-    redirect: bool,
-    token: String,
-    user: AuthLoginUser
-});
-envelope!(SignUpResult {
-    token: (),
-    user: AuthBasicUser
-});
-envelope!(SocialRedirect {
-    url: String,
-    redirect: bool
-});
-envelope!(AuthStatus { status: bool });
-envelope!(AuthSuccess { success: bool });
-envelope!(TermsAccepted { ok: bool });
-envelope!(CatalogSnapshot { schema_version:u32, generated_at:String, areas:Vec<betabook_db::catalog_export::CatalogAreaRow>, climbs:Vec<betabook_db::catalog_export::ExportClimbItem<'static>> });
-envelope!(UsageReport {
-    period_start: String,
-    period_end: String,
-    worker_requests: f64,
-    worker_cpu_ms: f64,
-    d1_rows_read: f64
-});
-
-type Breadcrumbs = BTreeMap<i64, Vec<AreaBreadcrumbItem>>;
-envelope!(PublicAreaPage {area:PublicAreaDetails, ancestors:Vec<PublicAreaDetails>,trail:Vec<PublicAreaDetails>,subareas:Vec<PublicArea>});
-envelope!(PublicClimbPage {climb:PublicClimb,area:Option<PublicAreaDetails>,ancestors:Vec<PublicAreaDetails>,trail:Vec<PublicAreaDetails>,public_sends:Vec<PublicClimbSend>,videos:ClimbVideos});
-envelope!(MemberClimbs {climbs:Vec<PublicClimb>,has_next_page:bool,send_stats:BTreeMap<i64,ClimbSendStats>,area_breadcrumbs:Breadcrumbs,sent_climb_ids:Vec<i64>});
-envelope!(MemberAreas {areas:Vec<PublicAreaResult>,has_next_page:bool,area_breadcrumbs:Breadcrumbs});
-envelope!(MemberAreaPage {area:AreaWithSubtreeSize,ancestors:Vec<PublicAreaDetails>,subareas:Vec<PublicArea>,grade_histogram_rows:Vec<GradeHistogramRow>,climbs_page:MemberClimbs});
-envelope!(MemberClimbPage {climb:ClimbRecord,area:Option<PublicAreaDetails>,ancestors:Vec<PublicAreaDetails>,user_send:Option<EditableSend>,summary:ClimbSendSummary,journal_entries:Vec<JournalEntry>,videos:ClimbVideos,sends_page:ClimbSendsPage});
-envelope!(AreaChoice {
-    id: i64,
-    name: String,
-    ancestor_path: String
-});
-envelope!(NewClimbPage {selected_area:Option<AreaChoice>});
-envelope!(PendingFriendCount {
-    user_id: String,
-    count: i64
-});
-envelope!(FriendSuggestions {climbers:Vec<SuggestedClimberRow>});
-envelope!(FriendCompanions {friends:Vec<CompanionOption>});
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-enum FriendsView {
-    Friends,
-    Requests,
-}
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-enum FeedView {
-    All,
-    Sends,
-}
-envelope!(MemberFeedPage {
-    view: FeedView,
-    page: FeedPage,
-    has_friends: bool
-});
-envelope!(MemberFriendsPage {view:FriendsView,page:FriendsPage,suggestions:Option<Vec<SuggestedClimberRow>>});
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-enum SharingAudience {
-    Private,
-    Friends,
-    Public,
-}
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-enum CommentAudience {
-    Private,
-    Friends,
-    Public,
-    Everyone,
-}
-envelope!(NotificationPreferences {
-    friend_request_emails: bool,
-    friend_request_push: bool,
-    friend_send_push: bool
-});
-envelope!(AccountIdentity {id:String,name:String,email:String,image:Option<String>});
-envelope!(CatalogExportInfo {
-    generated_at: String,
-    area_count: u64,
-    climb_count: u64,
-    size: u64
-});
-envelope!(AccountPage {user:AccountIdentity,is_private:bool,journal_visibility:SharingAudience,send_comment_visibility:CommentAudience,trip_visibility:SharingAudience,climb_list_visibility:SharingAudience,grade_preferences:GradePreferences,notifications:NotificationPreferences,push_public_key:Option<String>,share_url:Option<String>,turnstile_site_key:Option<String>,catalog_export:Option<CatalogExportInfo>,is_admin:bool});
-envelope!(ReviewPerson {name:String,image:Option<String>});
-envelope!(ReviewApprover {id:String,name:String,image:Option<String>});
-envelope!(ReviewDescription {href:String,summary:String,requester_summary:String,details:Vec<String>});
-envelope!(ReviewQueueRow{id:i64,requested_at:i64,description:ReviewDescription,requester:Option<ReviewPerson>,already_approved:bool,approvers:Vec<ReviewApprover>,missing_area_names:Vec<String>});
-envelope!(ReviewQueue {managed_areas:Vec<AreaBreadcrumbItem>,rows:Vec<ReviewQueueRow>,next_href:Option<String>,has_previous:bool});
-
-#[derive(JsonSchema)]
-#[schemars(rename_all = "lowercase")]
-enum ErrorBoundary {
-    Page,
-    Global,
-}
-envelope!(ClientErrorReport{boundary:ErrorBoundary,digest:Option<String>,message:String,path:String});
-
-#[derive(JsonSchema)]
-#[schemars(rename_all = "kebab-case")]
-enum KayaRetryReason {
-    RateLimit,
-    Unavailable,
-}
-#[derive(JsonSchema)]
-#[schemars(tag = "type", rename_all = "lowercase")]
-enum KayaStreamEvent {
-    Heartbeat,
-    Profile {
-        username: String,
-    },
-    Page {
-        items: Vec<KayaAscent>,
-        total: u64,
-    },
-    Retry {
-        attempt: u8,
-        #[schemars(rename = "delayMs")]
-        delay_ms: u64,
-        reason: KayaRetryReason,
-    },
-    Complete {
-        total: u64,
-    },
-    Error {
-        error: String,
-    },
-}
 fn redirect(api: &mut ApiSpec, path: &str, id: &str) {
     api.operation(path,"get",json!({"operationId":id,"responses":{
         "302":{"description":"Return the browser to the validated application callback",

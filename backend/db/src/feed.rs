@@ -1,11 +1,10 @@
+use betabook_domain::goals::format_goal_title;
 use betabook_domain::grades::{ClimbType, GradePreferences};
 use betabook_domain::public_catalog::AreaBreadcrumbItem;
-use betabook_domain::sends::{format_goal_title, parse_video_list_json};
+use betabook_domain::sends::parse_video_list_json;
 use serde::{Deserialize, Serialize};
 
-use crate::content_access::{
-    accepted_friend_ids_sql, companions_json_sql, journal_visible_sql, send_comment_visible_sql,
-};
+use crate::content_access::{accepted_friend_ids_sql, companions_json_sql};
 use crate::executor::{DbError, DbExecutor, DbParam};
 use crate::fts::clamp_page_size;
 use crate::journal_photos::{JournalPhoto, visible_photos};
@@ -76,10 +75,19 @@ pub struct FeedDay {
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FeedSendAnchor {
+    pub id: i64,
+    pub date: String,
+}
+
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedPage {
     pub days: Vec<FeedDay>,
     pub has_more: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub focus_send: Option<FeedSendAnchor>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,13 +104,23 @@ pub async fn get_feed_page<D: DbExecutor>(
     page_size: usize,
     prefs: GradePreferences,
 ) -> Result<FeedPage, DbError> {
+    get_feed_page_with_anchor(db, viewer_id, view, cursor, page_size, prefs, None).await
+}
+
+pub async fn get_feed_page_with_anchor<D: DbExecutor>(
+    db: &D,
+    viewer_id: &str,
+    view: &str,
+    cursor: Option<&FeedCursor>,
+    page_size: usize,
+    prefs: GradePreferences,
+    focus_send: Option<i64>,
+) -> Result<FeedPage, DbError> {
     let limit = clamp_page_size(page_size, FEED_PAGE_SIZE, FEED_PAGE_SIZE);
     let show_all = i64::from(view != "sends");
     let mut params = Vec::new();
 
     let friends_cte = accepted_friend_ids_sql(viewer_id, &mut params);
-    let j_vis = journal_visible_sql(Some(viewer_id), "u.id", &mut params);
-    let s_vis = send_comment_visible_sql(Some(viewer_id), "u.id", &mut params);
 
     let send_cursor = if let Some(c) = cursor {
         params.push(DbParam::Text(c.date.clone()));
@@ -144,9 +162,11 @@ pub async fn get_feed_page<D: DbExecutor>(
 
     params.push(DbParam::Int((limit + 1) as i64));
 
+    params.push(DbParam::Int(focus_send.unwrap_or(0)));
+
     let sql = format!(
         "WITH friends AS ({friends_cte}), authors AS (
-      SELECT u.id, u.name, u.image, {j_vis} AS journalVisible, {s_vis} AS sendCommentVisible
+      SELECT u.id, u.name, u.image, u.journal_visibility IN ('friends','public','everyone') AS journalVisible, u.send_comment_visibility IN ('friends','public','everyone') AS sendCommentVisible
       FROM friends f JOIN user u ON u.id = f.id
       WHERE u.is_private = 0
     ), activity AS (
@@ -206,7 +226,7 @@ pub async fn get_feed_page<D: DbExecutor>(
       AND p.kind IN ('send', 'repeat')
     LEFT JOIN areas area_parent ON area_parent.id = a.parent_id
     LEFT JOIN areas area_grandparent ON area_grandparent.id = area_parent.parent_id
-    WHERE p.dayRank <= ? AND (p.position <= 3 OR p.kind = 'goal')
+    WHERE p.dayRank <= ? AND (p.position <= 3 OR p.kind = 'goal' OR (p.kind = 'send' AND p.id = ?))
     ORDER BY p.date DESC, p.userId DESC, (p.kind = 'goal') DESC, p.position"
     );
 
@@ -263,10 +283,10 @@ pub async fn get_feed_page<D: DbExecutor>(
         let goal_def = row.get_opt_string("goalDefinition")?;
         let goal_title = goal_def
             .as_deref()
-            .and_then(|json| format_goal_title(json, prefs));
+            .map(|json| format_goal_title(json, prefs).ok_or(DbError::Column("goalDefinition")))
+            .transpose()?;
         let companions_raw = row.get_string("companions")?;
-        let companions: Vec<JournalCompanion> =
-            serde_json::from_str(&companions_raw).unwrap_or_default();
+        let companions: Vec<JournalCompanion> = serde_json::from_str(&companions_raw)?;
         let climb_type = row
             .get_opt_string("climbType")?
             .as_deref()
@@ -297,7 +317,40 @@ pub async fn get_feed_page<D: DbExecutor>(
     let has_more = days.len() > limit;
     days.truncate(limit);
     attach_feed_photos(db, viewer_id, &mut days).await?;
-    Ok(FeedPage { days, has_more })
+    let focus_send = match focus_send {
+        Some(id) if cursor.is_none() && has_more => visible_send_anchor(db, viewer_id, id).await?,
+        _ => None,
+    };
+    Ok(FeedPage {
+        days,
+        has_more,
+        focus_send,
+    })
+}
+
+async fn visible_send_anchor(
+    db: &impl DbExecutor,
+    viewer_id: &str,
+    id: i64,
+) -> Result<Option<FeedSendAnchor>, DbError> {
+    let mut params = Vec::new();
+    let friends = accepted_friend_ids_sql(viewer_id, &mut params);
+    params.push(DbParam::Int(id));
+    let sql = format!(
+        "WITH friends AS ({friends})
+         SELECT s.date_sent FROM sends s JOIN user u ON u.id = s.user_id
+         WHERE s.id = ? AND s.date_sent IS NOT NULL AND u.is_private = 0
+           AND s.user_id IN (SELECT id FROM friends)"
+    );
+    db.query_one(&sql, &params)
+        .await?
+        .map(|row| {
+            Ok(FeedSendAnchor {
+                id,
+                date: row.get_string("date_sent")?,
+            })
+        })
+        .transpose()
 }
 
 async fn attach_feed_photos<D: DbExecutor>(

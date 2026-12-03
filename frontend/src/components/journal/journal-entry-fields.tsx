@@ -3,7 +3,6 @@
 import { Button, Label, TextArea, TextField } from "@heroui/react";
 import { useState, useTransition } from "react";
 
-import { RatingField } from "@/components/climbing/rating-field";
 import { CompanionPicker } from "@/components/journal/companion-picker";
 import { JournalEntryDateFields } from "@/components/journal/journal-entry-date-fields";
 import {
@@ -16,18 +15,18 @@ import {
 import { TagInput } from "@/components/journal/tag-input";
 import {
   appendVideoFields,
-  GradeFeelField,
   SendStylePicker,
   SendVideosField,
-  SuggestedGradeField,
   type SendStyleChoice,
 } from "@/components/sends/send-fields";
+import { SendOpinionFields } from "@/components/sends/send-opinion-fields";
 import { AppLink } from "@/components/ui/app-link";
 import { cardClass } from "@/components/ui/card";
 import { DetailsDisclosure } from "@/components/ui/details-disclosure";
 import { FieldHeader } from "@/components/ui/field-support";
 import { HelpTooltip } from "@/components/ui/help-tooltip";
 import { InlineAlert } from "@/components/ui/inline-alert";
+import { useReportPending } from "@/hooks/use-report-pending";
 import type { LookupFetcher } from "@/hooks/use-search-lookup";
 import { GENERIC_ERROR_MESSAGE, type ActionResult } from "@/lib/action-result";
 import type { JournalKind } from "@/lib/journal";
@@ -115,6 +114,7 @@ export function JournalEntryFields({
   });
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  useReportPending(pending, onPendingChange);
 
   const sent = existingEntry ? existingEntry.sent : choice !== "session";
   const ascentStyle: AscentStyle =
@@ -150,7 +150,6 @@ export function JournalEntryFields({
     }
 
     const formData = entryFormData();
-    onPendingChange?.(true);
     startTransition(async () => {
       try {
         const photoFields = isUndatedSend ? null : await photos.settleForSave();
@@ -170,7 +169,6 @@ export function JournalEntryFields({
       } catch {
         setError(GENERIC_ERROR_MESSAGE);
       }
-      onPendingChange?.(false);
     });
   }
 
@@ -191,6 +189,7 @@ export function JournalEntryFields({
     }
 
     if (isAscent) {
+      if (!isUndatedSend) formData.set("loggedDay", today);
       formData.set("ascentStyle", ascentStyle);
       formData.set("rating", rating == null ? "" : String(rating));
       formData.set("suggestedGrade", suggestedGrade);
@@ -235,15 +234,15 @@ export function JournalEntryFields({
 
         {isAscent && climb && (
           <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <RatingField value={rating} onValueChange={setRating} />
-              <SuggestedGradeField
-                climbType={climb.type}
-                value={suggestedGrade}
-                onChange={setSuggestedGrade}
-              />
-            </div>
-            <GradeFeelField value={gradeFeel} onChange={setGradeFeel} />
+            <SendOpinionFields
+              climbType={climb.type}
+              rating={rating}
+              suggestedGrade={suggestedGrade}
+              gradeFeel={gradeFeel}
+              onRating={setRating}
+              onSuggestedGrade={setSuggestedGrade}
+              onGradeFeel={setGradeFeel}
+            />
           </div>
         )}
 
@@ -275,7 +274,9 @@ export function JournalEntryFields({
           isExpanded={detailsExpanded}
           onExpandedChange={setDetailsExpanded}
         >
-          {isAscent && <SendVideosField onChange={setVideos} checked={videoChecked} />}
+          {isAscent && (
+            <SendVideosField initialLinks={videos} onChange={setVideos} checked={videoChecked} />
+          )}
           <div className="flex flex-col gap-4">
             <CompanionPicker
               value={companions}

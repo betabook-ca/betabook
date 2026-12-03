@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
@@ -71,4 +73,14 @@ it("uses the app font for code", () => {
   expect(html).toMatch(/<code class="[^"]*\bfont-sans\b/);
   expect(html).toMatch(/<pre class="[^"]*\bfont-sans\b/);
   expect(html).not.toContain("font-mono");
+});
+
+type MarkdownCase = { name: string; source: string; contains: string[]; anchors: number };
+const fixtures = JSON.parse(
+  readFileSync(new URL("../../../../shared/markdown-parity.json", import.meta.url), "utf8"),
+) as MarkdownCase[];
+it.each(fixtures)("renders the common Markdown fixture $name", ({ source, contains, anchors }) => {
+  const html = render(source, 2);
+  for (const fragment of contains) expect(html).toContain(fragment);
+  expect(html.match(/<a /g) ?? []).toHaveLength(anchors);
 });

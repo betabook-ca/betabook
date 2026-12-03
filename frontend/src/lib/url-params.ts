@@ -33,7 +33,7 @@ export const DEFAULT_SUGGESTION_LIMIT = 5;
  * helpers above expect — used by the "load more" API routes, which receive
  * a real URLSearchParams rather than Next's already-parsed searchParams. */
 export function searchParamsToRecord(searchParams: URLSearchParams): UrlParamsRecord {
-  const record: UrlParamsRecord = {};
+  const record: UrlParamsRecord = Object.create(null);
   for (const key of searchParams.keys()) {
     record[key] = searchParams.getAll(key);
   }

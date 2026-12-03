@@ -1,8 +1,9 @@
+use super::catalog_payloads::{MemberAreas, MemberClimbs};
+use crate::state::no_store_json;
 use axum::{
-    Json,
     extract::{OriginalUri, Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use betabook_db::fts::PAGE_SIZE;
 use betabook_db::public_catalog::{
@@ -18,39 +19,38 @@ use betabook_domain::public_catalog::{
     DEFAULT_PUBLIC_PAGE_SIZE, MAX_PAGINATION_OFFSET, PublicArea, PublicCatalogOptions, parse_id,
     parse_member_catalog_options,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use url::form_urlencoded;
 
 use crate::auth::session::require_member_session;
 use crate::state::{ApiError, AppState};
 
-fn no_store_json(status: StatusCode, body: Value) -> Response {
-    let mut resp = (status, Json(body)).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
-}
-
-fn parse_offset_param(raw_query: &str) -> Option<usize> {
-    let raw = form_urlencoded::parse(raw_query.as_bytes())
-        .find(|(k, _)| k == "offset")
-        .map(|(_, v)| v.into_owned())?;
-    let parsed: f64 = raw.trim().parse().ok()?;
-    if !parsed.is_finite() || parsed.fract() != 0.0 || parsed < 0.0 {
-        return Some(0);
-    }
-    let val = parsed as usize;
-    (val <= MAX_PAGINATION_OFFSET).then_some(val)
-}
-
 fn parse_query_offset_default_zero(raw_query: &str) -> Option<usize> {
-    if form_urlencoded::parse(raw_query.as_bytes()).any(|(k, _)| k == "offset") {
-        parse_offset_param(raw_query)
-    } else {
-        Some(0)
-    }
+    let raw = form_urlencoded::parse(raw_query.as_bytes()).find(|(k, _)| k == "offset");
+    betabook_domain::public_catalog::parse_offset(raw.as_ref().map(|(_, v)| v.as_ref()))
+}
+
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuthConfig {
+    google_enabled: bool,
+    turnstile_site_key: Option<String>,
+}
+
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PendingFriendCount {
+    user_id: String,
+    count: i64,
+}
+
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FriendSuggestions {
+    climbers: Vec<betabook_db::social::SuggestedClimberRow>,
 }
 
 #[worker::send]
@@ -64,10 +64,10 @@ pub async fn auth_config(State(state): State<AppState>) -> Response {
     };
     no_store_json(
         StatusCode::OK,
-        json!({
-            "googleEnabled": google_enabled,
-            "turnstileSiteKey": turnstile_site_key,
-        }),
+        AuthConfig {
+            google_enabled,
+            turnstile_site_key,
+        },
     )
 }
 
@@ -89,18 +89,18 @@ pub(super) async fn member_climbs_page(
     state: &AppState,
     viewer_id: &str,
     options: &PublicCatalogOptions,
-) -> Result<Value, ApiError> {
+) -> Result<MemberClimbs, ApiError> {
     let page = search_public_climbs(state.db(), options).await?;
     let climb_ids: Vec<i64> = page.climbs.iter().map(|c| c.id).collect();
     let send_stats = get_climb_send_stats(state.db(), &climb_ids).await?;
     let sent_climb_ids = get_user_sent_climb_ids(state.db(), viewer_id, &climb_ids).await?;
-    Ok(json!({
-        "climbs": page.climbs,
-        "hasNextPage": page.has_next_page,
-        "sendStats": send_stats,
-        "areaBreadcrumbs": page.area_breadcrumbs,
-        "sentClimbIds": sent_climb_ids,
-    }))
+    Ok(MemberClimbs {
+        climbs: page.climbs,
+        has_next_page: page.has_next_page,
+        send_stats,
+        area_breadcrumbs: page.area_breadcrumbs,
+        sent_climb_ids,
+    })
 }
 
 #[worker::send]
@@ -115,11 +115,11 @@ pub async fn search_areas(
     let Some(offset) = options.offset else {
         return Ok(no_store_json(
             StatusCode::OK,
-            json!({
-                "areas": [],
-                "hasNextPage": false,
-                "areaBreadcrumbs": {},
-            }),
+            MemberAreas {
+                areas: Vec::new(),
+                has_next_page: false,
+                area_breadcrumbs: Default::default(),
+            },
         ));
     };
 
@@ -130,11 +130,11 @@ pub async fn search_areas(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "areas": page.areas,
-            "hasNextPage": has_next_page,
-            "areaBreadcrumbs": area_breadcrumbs,
-        }),
+        MemberAreas {
+            areas: page.areas,
+            has_next_page,
+            area_breadcrumbs,
+        },
     ))
 }
 
@@ -213,7 +213,7 @@ pub async fn area_climbs(
 
     let mut options = parse_member_catalog_options(raw_query, &session.user.id, PAGE_SIZE);
     options.area_id = Some(scope.id);
-    let mut page = member_climbs_page(&state, &session.user.id, &options).await?;
+    let mut page = json!(member_climbs_page(&state, &session.user.id, &options).await?);
     if let Some(offset) = options.offset {
         page["page"] = json!(offset / options.page_size + 1);
         page["pageSize"] = json!(options.page_size);
@@ -237,10 +237,10 @@ pub async fn friends_list(
         let count = get_pending_friend_request_count(state.db(), &session.user.id).await?;
         return Ok(no_store_json(
             StatusCode::OK,
-            json!({
-                "userId": session.user.id,
-                "count": count,
-            }),
+            PendingFriendCount {
+                user_id: session.user.id,
+                count,
+            },
         ));
     }
 
@@ -271,6 +271,6 @@ pub async fn friend_suggestions(
     let climbers = get_climber_suggestions(state.db(), &session.user.id, 6).await?;
     Ok(no_store_json(
         StatusCode::OK,
-        json!({ "climbers": climbers }),
+        FriendSuggestions { climbers },
     ))
 }

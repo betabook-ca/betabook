@@ -51,7 +51,7 @@ export function ProfileHeading({
             aria-label="Hardest sends"
             className="col-span-2 mt-3 @xs:col-span-1 @xs:col-start-2 @xs:mt-1.5 @2xl:mt-2"
           >
-            <ul className="flex flex-wrap gap-1.5 @2xl:gap-2">
+            <ul role="list" className="flex flex-wrap gap-1.5 @2xl:gap-2">
               {hardest.map(({ type, grade }) => (
                 <li
                   key={type}

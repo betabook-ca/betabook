@@ -27,6 +27,7 @@ export function useReviewRequest({
   const [pending, startTransition] = useTransition();
 
   function submit(send: () => Promise<ReviewedChange>, applied = onApplied) {
+    if (pending) return;
     setError(null);
     setNotice(null);
     startTransition(async () => {

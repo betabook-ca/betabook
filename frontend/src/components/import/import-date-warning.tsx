@@ -32,7 +32,7 @@ export function ImportDateWarning({
           progression. Keep dates you trust, or choose to import these sends without dates.
         </p>
       </InlineAlert>
-      <ul className="flex flex-col gap-3">
+      <ul role="list" className="flex flex-col gap-3">
         {clusters.map(({ date, count, datedCount }) => (
           <li key={date} className="flex flex-col gap-2">
             <p className="text-sm">

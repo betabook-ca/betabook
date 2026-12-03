@@ -1,6 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { formatTripDates, tripAnalyticsHref, tripHref, tripLogbookHref, tripStatus } from "./trips";
+import {
+  isTripNoteLink,
+  formatTripDates,
+  tripAnalyticsHref,
+  tripHref,
+  tripLogbookHref,
+  tripStatus,
+} from "./trips";
 
 const BISHOP = { startDate: "2026-03-10", endDate: "2026-03-20" };
 
@@ -40,4 +47,18 @@ describe("formatTripDates", () => {
   it("joins a range with an en dash", () => {
     expect(formatTripDates("2026-03-10", "2026-03-20")).toContain("–");
   });
+});
+
+it("validates note links when the browser lacks URL.canParse", () => {
+  const parser = vi.spyOn(URL, "canParse").mockImplementation(() => {
+    throw new Error("Unavailable");
+  });
+  try {
+    expect(isTripNoteLink("https://example.test/approach")).toBe(true);
+    expect(isTripNoteLink("mailto:climber@example.test")).toBe(true);
+    expect(isTripNoteLink("https://")).toBe(false);
+    expect(isTripNoteLink("/relative")).toBe(false);
+  } finally {
+    parser.mockRestore();
+  }
 });

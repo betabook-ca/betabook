@@ -1,3 +1,8 @@
+use super::payloads::{
+    AuthBasicUser, AuthLoginUser, AuthStatus, AuthSuccess, SignInResult, SignUpResult,
+    SocialRedirect, TermsAccepted, TermsStatus,
+};
+use crate::state::no_store_json;
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -10,9 +15,9 @@ use betabook_db::auth::{
     create_oauth_user_and_account, create_session, create_user_with_credential,
     create_verification, delete_account_and_cleanup, delete_session_by_token, delete_verification,
     find_credential_password_by_user_id, find_oauth_account_user_id, find_user_by_email,
-    find_valid_verification, find_verification, get_share_link_owner, get_terms_acceptance,
-    get_user_by_id, get_user_id_by_name_nocase, link_oauth_account, mark_email_verified,
-    record_terms_acceptance, reset_credential_password_and_revoke_sessions, unique_display_name,
+    find_valid_verification, find_verification, get_share_link_owner, get_user_by_id,
+    get_user_id_by_name_nocase, link_oauth_account, mark_email_verified, record_terms_acceptance,
+    reset_credential_password_and_revoke_sessions, unique_display_name,
 };
 use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_problem};
 use betabook_domain::password::{
@@ -24,7 +29,7 @@ use betabook_domain::terms::{
     TERMS_REQUIRED_MESSAGE, TERMS_UPDATED_LABEL, TERMS_VERSION, has_accepted_current_terms,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use url::form_urlencoded;
 
@@ -76,26 +81,21 @@ fn safe_relative_path(raw: Option<&str>, fallback: &str, auth_url: &str) -> Stri
 /// Set the error on the validated, relative return URL without changing its fragment
 /// or dropping other parameters (in particular the SPA's nested `next` route).
 fn callback_error_location(callback: &str, error: &str) -> String {
+    callback_with_param(callback, "error", error)
+}
+
+fn callback_with_param(callback: &str, key: &str, value: &str) -> String {
     let (path_query, fragment) = callback.split_once('#').unwrap_or((callback, ""));
     let (path, query) = path_query.split_once('?').unwrap_or((path_query, ""));
     let mut params = form_urlencoded::Serializer::new(String::new());
-    params.extend_pairs(form_urlencoded::parse(query.as_bytes()).filter(|(key, _)| key != "error"));
-    params.append_pair("error", error);
+    params.extend_pairs(form_urlencoded::parse(query.as_bytes()).filter(|(name, _)| name != key));
+    params.append_pair(key, value);
     let mut location = format!("{path}?{}", params.finish());
     if callback.contains('#') {
         location.push('#');
         location.push_str(fragment);
     }
     location
-}
-
-fn no_store_json(status: StatusCode, body: Value) -> Response {
-    let mut resp = (status, Json(body)).into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-store"),
-    );
-    resp
 }
 
 fn redirect_response(location: &str, cookies: &[String]) -> Response {
@@ -235,11 +235,7 @@ pub async fn get_session(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let session = resolve_optional_session(&state, &headers).await?;
-    let body = match session {
-        Some(data) => serde_json::to_value(data).map_err(ApiError::internal)?,
-        None => Value::Null,
-    };
-    Ok(no_store_json(StatusCode::OK, body))
+    Ok(no_store_json(StatusCode::OK, session))
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -291,8 +287,15 @@ pub async fn sign_up_email(
     if find_user_by_email(state.db(), &email).await?.is_some() {
         return Ok(no_store_json(
             StatusCode::OK,
-            json!({"token":Value::Null,"user":{
-            "id":user_id,"name":name,"email":email,"emailVerified":false}}),
+            SignUpResult {
+                token: (),
+                user: AuthBasicUser {
+                    id: user_id,
+                    name: name.into(),
+                    email,
+                    email_verified: false,
+                },
+            },
         ));
     }
     if get_user_id_by_name_nocase(state.db(), name)
@@ -353,15 +356,15 @@ pub async fn sign_up_email(
 
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "token": Value::Null,
-            "user": {
-                "id": user_id,
-                "name": name,
-                "email": email,
-                "emailVerified": false,
-            }
-        }),
+        SignUpResult {
+            token: (),
+            user: AuthBasicUser {
+                id: user_id,
+                name: name.into(),
+                email,
+                email_verified: false,
+            },
+        },
     ))
 }
 
@@ -377,10 +380,23 @@ pub struct SendVerificationBody {
 #[worker::send]
 pub async fn send_verification_email_route(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<SendVerificationBody>,
 ) -> Result<Response, ApiError> {
     let email = body.email.trim().to_ascii_lowercase();
-    if let Some(user) = find_user_by_email(state.db(), &email).await?
+    let limiter = state
+        .env()
+        .rate_limiter("VERIFICATION_RESEND_RATE_LIMITER")?;
+    let address = super::limits::client_address(&headers);
+    if !limiter.limit(format!("ip:{address}")).await?.success {
+        return Ok(super::limits::too_many_requests(60));
+    }
+    let recipient = hex::encode(Sha256::digest(email.as_bytes()));
+    if limiter
+        .limit(format!("recipient:{recipient}"))
+        .await?
+        .success
+        && let Some(user) = find_user_by_email(state.db(), &email).await?
         && !user.email_verified
     {
         let ver_id = random_hex(16).map_err(ApiError::internal)?;
@@ -411,7 +427,7 @@ pub async fn send_verification_email_route(
             crate::observability::background_error("verification_email", err);
         }
     }
-    Ok(no_store_json(StatusCode::OK, json!({ "status": true })))
+    Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
 
 #[derive(Deserialize)]
@@ -534,18 +550,18 @@ pub async fn sign_in_email(
     let cookie = build_session_cookie_header(&session_token, &secret, state.is_secure_cookies());
     let mut resp = no_store_json(
         StatusCode::OK,
-        json!({
-            "redirect": false,
-            "token": session_token,
-            "user": {
-                "id": user.id,
-                "name": user.name,
-                "email": user.email,
-                "emailVerified": user.email_verified,
-                "image": user.image,
-                "role": user.role,
-            }
-        }),
+        SignInResult {
+            redirect: false,
+            token: session_token,
+            user: AuthLoginUser {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                email_verified: user.email_verified,
+                image: user.image,
+                role: user.role,
+            },
+        },
     );
     if let Ok(val) = HeaderValue::from_str(&cookie) {
         resp.headers_mut().append(header::SET_COOKIE, val);
@@ -563,7 +579,7 @@ pub async fn sign_out(
     if let Some(token) = read_session_token(&headers, &secret, secure) {
         delete_session_by_token(state.db(), &token).await?;
     }
-    let mut resp = no_store_json(StatusCode::OK, json!({ "success": true }));
+    let mut resp = no_store_json(StatusCode::OK, AuthSuccess { success: true });
     clear_session_cookies(resp.headers_mut());
     Ok(resp)
 }
@@ -644,20 +660,16 @@ pub async fn request_password_reset(
             "/reset-password",
             &state.auth_url(),
         );
-        let sep = if redirect_path.contains('?') {
-            '&'
-        } else {
-            '?'
-        };
         let reset_url = format!(
-            "{}{redirect_path}{sep}token={reset_token}",
-            state.auth_url().trim_end_matches('/')
+            "{}{}",
+            state.auth_url().trim_end_matches('/'),
+            callback_with_param(&redirect_path, "token", &reset_token)
         );
         if let Err(err) = send_reset_password_email(&state, &user.email, &reset_url).await {
             crate::observability::background_error("password_reset_email", err);
         }
     }
-    Ok(no_store_json(StatusCode::OK, json!({ "status": true })))
+    Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -702,7 +714,7 @@ pub async fn reset_password(
         ));
     }
 
-    Ok(no_store_json(StatusCode::OK, json!({ "status": true })))
+    Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -805,7 +817,13 @@ pub async fn sign_in_social(
         qs.finish()
     );
 
-    let mut resp = no_store_json(StatusCode::OK, json!({ "url": auth_url, "redirect": true }));
+    let mut resp = no_store_json(
+        StatusCode::OK,
+        SocialRedirect {
+            url: auth_url,
+            redirect: true,
+        },
+    );
     if let Ok(val) = HeaderValue::from_str(&state_cookie) {
         resp.headers_mut().append(header::SET_COOKIE, val);
     }
@@ -1062,28 +1080,14 @@ pub async fn delete_user(
         .no_store());
     }
     let user_id = &auth_session.user.id;
-    if let Ok(bucket) = state.env().bucket("PROFILE_PHOTOS") {
-        let prefix = format!("{user_id}/");
-        let mut cursor: Option<String> = None;
-        loop {
-            let mut list = bucket.list().prefix(&prefix);
-            if let Some(c) = cursor.take() {
-                list = list.cursor(c);
-            }
-            let page = list.execute().await?;
-            let keys: Vec<String> = page.objects().into_iter().map(|obj| obj.key()).collect();
-            if !keys.is_empty() {
-                bucket.delete_multiple(keys).await?;
-            }
-            if !page.truncated() {
-                break;
-            }
-            cursor = page.cursor();
+    let prefix = format!("{user_id}/");
+    for binding in ["PROFILE_PHOTOS", "JOURNAL_PHOTOS"] {
+        if let Ok(bucket) = state.env().bucket(binding) {
+            crate::state::delete_r2_prefix(&bucket, &prefix).await?;
         }
     }
-    crate::routes::journal_photos::delete_account_photos(&state, user_id).await?;
     delete_account_and_cleanup(state.db(), user_id).await?;
-    let mut resp = no_store_json(StatusCode::OK, json!({ "success": true }));
+    let mut resp = no_store_json(StatusCode::OK, AuthSuccess { success: true });
     clear_session_cookies(resp.headers_mut());
     Ok(resp)
 }
@@ -1094,23 +1098,18 @@ pub async fn terms_status(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let session = resolve_optional_session(&state, &headers).await?;
-    let acceptance = match &session {
-        Some(s) => get_terms_acceptance(state.db(), &s.user.id).await?,
-        None => None,
-    };
-    let required = session.is_some()
-        && !acceptance.as_ref().is_some_and(|a| {
-            has_accepted_current_terms(a.terms_version.as_deref(), a.terms_accepted_at)
-        });
+    let required = session.as_ref().is_some_and(|s| {
+        !has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
+    });
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "userId": session.as_ref().map(|s| s.user.id.as_str()),
-            "required": required,
-            "version": TERMS_VERSION,
-            "versionLabel": TERMS_UPDATED_LABEL,
-            "previousVersion": acceptance.and_then(|a| a.terms_version),
-        }),
+        TermsStatus {
+            user_id: session.as_ref().map(|s| s.user.id.clone()),
+            required,
+            version: TERMS_VERSION.into(),
+            version_label: TERMS_UPDATED_LABEL.into(),
+            previous_version: session.and_then(|s| s.user.terms_version),
+        },
     ))
 }
 
@@ -1130,31 +1129,54 @@ pub async fn accept_terms(
     let Some(session) = resolve_optional_session(&state, &headers).await? else {
         return Err(ApiError::unauthorized());
     };
-    if body.agreed != Some(true) {
+    accept_current_terms(
+        &state,
+        &session.user.id,
+        body.version.as_deref(),
+        body.agreed == Some(true),
+    )
+    .await?;
+    Ok(no_store_json(StatusCode::OK, TermsAccepted { ok: true }))
+}
+
+pub(crate) async fn accept_current_terms(
+    state: &AppState,
+    user_id: &str,
+    version: Option<&str>,
+    agreed: bool,
+) -> Result<(), ApiError> {
+    if !agreed {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "Select the agreement checkbox to continue.",
         ));
     }
-    if body.version.as_deref() != Some(TERMS_VERSION) {
+    if version != Some(TERMS_VERSION) {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "The terms have changed. Reload this page to review the current version.",
         ));
     }
-    let acceptance = record_terms_acceptance(state.db(), &session.user.id, state.now_ms()).await?;
+    let acceptance = record_terms_acceptance(state.db(), user_id, state.now_ms()).await?;
     if !acceptance.is_some_and(|a| {
         has_accepted_current_terms(a.terms_version.as_deref(), a.terms_accepted_at)
     }) {
         return Err(ApiError::unauthorized());
     }
-    Ok(no_store_json(StatusCode::OK, json!({ "ok": true })))
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::callback_error_location;
 
+    #[test]
+    fn reset_token_precedes_the_fragment_and_replaces_an_old_token() {
+        assert_eq!(
+            super::callback_with_param("/reset?a=b&token=old#form", "token", "new"),
+            "/reset?a=b&token=new#form"
+        );
+    }
     #[test]
     fn callback_paths_resolve_to_stable_same_origin_locations() -> Result<(), url::ParseError> {
         let base = "https://betabook.example";

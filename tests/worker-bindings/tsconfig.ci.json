@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": []
+  },
+  "files": ["../../cloudflare-env.d.ts", "../../worker-configuration.d.ts", "contract.ts"]
+}

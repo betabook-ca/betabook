@@ -25,6 +25,7 @@ export function ClimbListShare({
 }) {
   return (
     <ShareLinkButton
+      key={listId}
       isPrivate={isPrivate}
       name={listTitle}
       sentence={CLIMB_LIST_SHARE_SENTENCE}

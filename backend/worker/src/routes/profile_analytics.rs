@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     extract::{OriginalUri, Path, State},
     http::{HeaderMap, StatusCode},
@@ -9,18 +10,32 @@ use betabook_domain::{
     sends::{is_valid_journal_tag, normalize_tag},
     seo::PageMetadata,
     site::SITE_DESCRIPTION,
-    terms::has_accepted_current_terms,
 };
 use serde_json::{Value, json};
 
 use super::{
     actions::{action_err, action_ok},
-    member_pages::{no_store_json, profile_header_data},
+    member_pages::profile_header_data,
 };
 use crate::{
-    auth::session::{require_member_session, resolve_optional_session},
+    auth::session::{require_member_session, resolve_optional_member_session},
     state::{ApiError, AppState},
 };
+
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProfileAnalyticsPage {
+    header: super::member_pages::ProfileHeaderData,
+    rows: Vec<analytics::AnalyticsSend>,
+    highlight_sessions: Option<Vec<analytics::HighlightSession>>,
+    overview: analytics::ClimberOverview,
+    tags: Vec<String>,
+    layout: Option<Layout>,
+    show_announcement: bool,
+    viewer_created_at: i64,
+    now_ms: i64,
+}
 
 #[worker::send]
 pub async fn page(
@@ -64,17 +79,17 @@ pub async fn page(
     };
     Ok(no_store_json(
         StatusCode::OK,
-        json!({
-            "header": header,
-            "rows": sends,
-            "highlightSessions": sessions,
-            "overview": overview,
-            "tags": tags,
-            "layout": layout,
-            "showAnnouncement": !dismissed,
-            "viewerCreatedAt": session.user.created_at,
-            "nowMs": now,
-        }),
+        ProfileAnalyticsPage {
+            header,
+            rows: sends,
+            highlight_sessions: sessions,
+            overview,
+            tags,
+            layout,
+            show_announcement: !dismissed,
+            viewer_created_at: session.user.created_at,
+            now_ms: now,
+        },
     ))
 }
 
@@ -84,11 +99,7 @@ pub async fn html(
     headers: HeaderMap,
     Path(owner): Path<String>,
 ) -> Result<Response, ApiError> {
-    let session = resolve_optional_session(&state, &headers)
-        .await?
-        .filter(|s| {
-            has_accepted_current_terms(s.user.terms_version.as_deref(), s.user.terms_accepted_at)
-        });
+    let session = resolve_optional_member_session(&state, &headers).await?;
     let (status, title) = if let Some(session) = session {
         match get_user_profile(state.db(), &owner)
             .await?
@@ -111,13 +122,9 @@ pub async fn html(
 
 pub(super) async fn save(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let Some(layout) = args
         .first()
         .and_then(|v| serde_json::from_value::<Layout>(v.clone()).ok())

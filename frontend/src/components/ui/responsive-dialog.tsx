@@ -39,10 +39,9 @@ type ResponsiveDialogProps = {
   /** Runs after close, for clearing whatever error or notice the body was
    * showing. */
   onClose?: () => void;
-  /** Pinned below the body instead of scrolling with it. Put the primary
-   * action here on long forms, or the keyboard covers it. */
   /** On mobile, place the footer actions beside this title. */
   mobileActionHeaderTitle?: string;
+  /** Pinned below the body so the mobile keyboard leaves the primary action visible. */
   footer?: ReactNode;
   children: ReactNode;
 };

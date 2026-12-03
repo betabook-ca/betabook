@@ -1,12 +1,6 @@
-import type { Locator, Page, TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 
-import { expect, openStory, test } from "./story";
-
-async function box(locator: Locator) {
-  const value = await locator.boundingBox();
-  if (!value) throw new Error("Expected a visible element");
-  return value;
-}
+import { box, expect, openStory, test } from "./story";
 
 const middle = (value: { y: number; height: number }) => value.y + value.height / 2;
 
@@ -31,7 +25,7 @@ for (const [story, control] of [
   for (const width of [390, 1024]) {
     test(
       `the ${story} friendship control stays beside the name at ${width}px`,
-      { tag: "@layout" },
+      { tag: "@behavior" },
       async ({ page }, info) => {
         const header = await openAt(page, info, width, story);
         const button = await box(page.getByRole("button", { name: control, exact: true }));
@@ -47,7 +41,7 @@ for (const [story, control] of [
 for (const story of ["member-profile", "longest-grades"]) {
   test(
     `the desktop side column keeps the name and badges within the column for ${story}`,
-    { tag: "@layout" },
+    { tag: "@behavior" },
     async ({ page }, info) => {
       const header = await openAt(page, info, 1440, story);
       const column = await box(page.locator(".xl\\:w-68"));

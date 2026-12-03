@@ -21,7 +21,7 @@ struct ActionForm {
 }
 
 fn id() -> Value {
-    json!({"type":"integer","minimum":1,"maximum":9007199254740991i64})
+    json!({"type":"integer","minimum":1,"maximum":betabook_domain::public_catalog::MAX_SAFE_ID})
 }
 fn year() -> Value {
     json!({"type":"integer","minimum":1950,"maximum":9999})

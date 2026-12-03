@@ -1,11 +1,11 @@
 //! Web push delivery for friend send alerts and friend requests.
-use betabook_db::send_alerts::{self, PushTarget};
+use betabook_db::send_alerts::{self, MAX_PUSH_DELIVERIES, PushTarget};
 use betabook_domain::web_push::{self, PushFailure, PushOutcome, Subscription, Vapid};
 use futures_util::{StreamExt, stream};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use worker::{Fetch, Headers, Method, Request, RequestInit};
+use worker::{Fetch, Headers, Method, Request, RequestInit, RequestRedirect, web_sys};
 
 use crate::state::AppState;
 
@@ -13,10 +13,6 @@ use crate::state::AppState;
 const PUSH_TTL_SECS: &str = "86400";
 /// Deliveries in flight at once, so a large friend list finishes inside `waitUntil`.
 const PUSH_CONCURRENCY: usize = 8;
-/// Devices pushed per message. Each delivery is a subrequest, and a Worker
-/// invocation has a subrequest budget; the in-app alert still reaches everyone.
-const MAX_PUSH_DELIVERIES: usize = 400;
-
 /// A bad key or subject is logged once per isolate, not on every page load.
 static CONFIG_ERROR_LOGGED: AtomicBool = AtomicBool::new(false);
 
@@ -42,7 +38,6 @@ pub(crate) async fn notify(state: &AppState, vapid: &Vapid, targets: &[PushTarge
         return;
     }
     let now_secs = state.now_ms() / 1000;
-    let skipped = targets.len().saturating_sub(MAX_PUSH_DELIVERIES);
     let mut tokens: HashMap<String, String> = HashMap::new();
     let deliveries: Vec<_> = targets
         .iter()
@@ -66,10 +61,10 @@ pub(crate) async fn notify(state: &AppState, vapid: &Vapid, targets: &[PushTarge
     for failure in failures {
         crate::observability::background_error("web_push_delivery", failure);
     }
-    if skipped > 0 {
+    if targets.len() > MAX_PUSH_DELIVERIES {
         crate::observability::background_error(
             "web_push_delivery",
-            format!("skipped {skipped} devices over the per-message limit"),
+            "device count exceeded the per-message limit",
         );
     }
 }
@@ -139,10 +134,11 @@ async fn post(endpoint: &str, authorization: &str, body: &[u8]) -> worker::Resul
     headers.set("Urgency", "normal")?;
     let mut init = RequestInit::new();
     init.with_method(Method::Post)
+        .with_redirect(RequestRedirect::Manual)
         .with_headers(headers)
         .with_body(Some(worker::js_sys::Uint8Array::from(body).into()));
     let response = Fetch::Request(Request::new_with_init(endpoint, &init)?)
-        .send()
+        .send_with_signal(&web_sys::AbortSignal::timeout_with_u32(10_000).into())
         .await?;
     Ok(response.status_code())
 }

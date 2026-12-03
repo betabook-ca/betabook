@@ -1,3 +1,4 @@
+use crate::state::no_store_json;
 use axum::{
     extract::{OriginalUri, Path, State},
     http::{HeaderMap, StatusCode},
@@ -10,25 +11,18 @@ use betabook_domain::{
     public_catalog::{MAX_PAGINATION_OFFSET, parse_id, parse_offset},
     sends::is_real_iso_date,
 };
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::actions::{
     JOURNAL_RATE_LIMIT_MESSAGE, action_err, action_ok, action_value, allow_rate_limit,
     map_mutation_result,
 };
 use super::goal_refresh;
-use super::member_pages::{first_param, no_store_json, parse_query_map};
+use super::member_pages::{first_param, parse_query_map};
 use crate::{
     auth::session::require_member_session,
     state::{ApiError, AppState},
 };
-
-// The client stores IDs as JavaScript numbers.
-const MAX_SAFE_ID: i64 = (1 << 53) - 1;
-
-fn goal_id(raw: &str) -> Option<i64> {
-    parse_id(raw).filter(|id| *id <= MAX_SAFE_ID)
-}
 
 fn bad_request(message: &str) -> ApiError {
     ApiError::new(StatusCode::BAD_REQUEST, message).no_store()
@@ -53,7 +47,14 @@ pub async fn overview(
     goal_refresh::schedule(&state, &owner);
     Ok(no_store_json(
         StatusCode::OK,
-        json!({"initialActive":summary["active"],"initialCompleted":summary["completed"],"nextGrades":grades,"availableTags":tags,"timezone":timezone,"today":today(timezone)?}),
+        goals::GoalOverview {
+            initial_active: summary.active,
+            initial_completed: summary.completed,
+            next_grades: grades,
+            available_tags: tags,
+            timezone: timezone.to_owned(),
+            today: today(timezone)?,
+        },
     ))
 }
 
@@ -90,28 +91,33 @@ pub async fn read(
     let now = state.now_ms();
     let today = |zone: &str| goal_refresh::today(zone, now);
     let response = if let Some(id) = param("historyId") {
-        let id = goal_id(id).ok_or_else(|| bad_request("Invalid goal"))?;
+        let id = parse_id(id).ok_or_else(|| bad_request("Invalid goal"))?;
         if let Some(offset) = offset {
             let mut history =
                 goals::history(db, &owner, viewer, id, offset, anchor, &today).await?;
-            if history["nextOffset"]
-                .as_u64()
-                .is_some_and(|n| n > MAX_PAGINATION_OFFSET as u64)
+            if history
+                .next_offset
+                .is_some_and(|n| n > MAX_PAGINATION_OFFSET)
             {
-                history["hasMore"] = Value::Bool(false);
+                history.has_more = false;
             }
-            history
+            no_store_json(StatusCode::OK, history)
         } else {
-            json!({"periods":[],"hasMore":false})
+            no_store_json(StatusCode::OK, goals::GoalHistoryPage::default())
         }
     } else if let Some(raw_id) = param("goalId") {
-        let id = goal_id(raw_id).ok_or_else(|| bad_request("Invalid goal period"))?;
+        let id = parse_id(raw_id).ok_or_else(|| bad_request("Invalid goal period"))?;
         let start = param("periodStart").unwrap_or("");
         let end = param("periodEnd");
         if !is_real_iso_date(start) || end.is_some_and(|e| !is_real_iso_date(e) || e < start) {
             return Err(bad_request("Invalid goal period"));
         }
-        json!({"items":goals::contributions(db,&owner,viewer,id,start,end,&today).await?})
+        no_store_json(
+            StatusCode::OK,
+            super::progress_payloads::GoalContributions {
+                items: goals::contributions(db, &owner, viewer, id, start, end, &today).await?,
+            },
+        )
     } else {
         let view = param("view").unwrap_or("active");
         if !matches!(view, "active" | "completed") {
@@ -120,42 +126,32 @@ pub async fn read(
         if let Some(offset) = offset {
             let mut page = goals::page(db, &owner, viewer, view, offset, year, &today).await?;
             if offset + PAGE_SIZE > MAX_PAGINATION_OFFSET {
-                page["hasMore"] = Value::Bool(false);
+                page.has_more = false;
             }
             if viewer == &owner {
                 goal_refresh::schedule(&state, &owner);
             }
-            page
+            no_store_json(StatusCode::OK, page)
         } else {
-            json!({"goals":[],"hasMore":false})
+            no_store_json(StatusCode::OK, goals::GoalPage::default())
         }
     };
-    Ok(no_store_json(StatusCode::OK, response))
+    Ok(response)
 }
 
 pub(super) async fn action(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     name: &str,
     args: &[Value],
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let owner = &session.user.id;
     if name != "deleteGoal" && !allow_rate_limit(state, "JOURNAL_RATE_LIMITER", owner).await {
         return Ok(action_err(JOURNAL_RATE_LIMIT_MESSAGE));
     }
-    let positive = |value: &Value| {
-        value
-            .as_f64()
-            .filter(|n| n.fract() == 0.0 && (1.0..=MAX_SAFE_ID as f64).contains(n))
-            .map(|n| n as i64)
-    };
     let id = match args.first() {
         Some(Value::Null) if name == "saveGoal" => None,
-        Some(v) if positive(v).is_some() => positive(v),
+        Some(v) if super::positive_id(v).is_some() => super::positive_id(v),
         _ => return Ok(action_err("Goal not found.")),
     };
     let now = state.now_ms();
@@ -164,7 +160,7 @@ pub(super) async fn action(
         ("saveGoal", id) => {
             let retry = match args.get(2) {
                 None | Some(Value::Null) => None,
-                Some(v) => match positive(v) {
+                Some(v) => match super::positive_id(v) {
                     Some(n) => Some(n),
                     None => return Ok(action_err("Goal not found.")),
                 },

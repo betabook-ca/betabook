@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { useReportNavigationPending } from "@/components/app-shell/navigation-pending";
 import { useDebouncedReplace } from "@/hooks/use-debounced-replace";
+import { useRouter } from "@/spa/lib/navigation";
 
 /** Keep local edits responsive while the URL owns committed filter state.
  * External URL changes reseed the form; its own navigations preserve typing. */
@@ -25,6 +26,7 @@ export function useFilterFormNavigation<T, Sort extends string = string>({
   defaultSort?: Sort;
   buildHref: (filter: T, name: string, areaName: string, sort: Sort | undefined) => string;
 }) {
+  const router = useRouter();
   const [name, setName] = useState(initialName);
   const [areaName, setAreaName] = useState(initialAreaName);
   const [filter, setFilter] = useState(initialFilter);
@@ -66,12 +68,11 @@ export function useFilterFormNavigation<T, Sort extends string = string>({
     if (defaultSort !== undefined) setSortOverride(defaultSort);
   }
 
-  /** Call when the reader picks a sort, alongside the caller's own
-   * navigation to it. Until the URL's sort changes, this hook's debounced
-   * navigation builds on the chosen sort, so text still being typed follows
-   * it instead of writing the old sort back. */
-  function holdSort(next: Sort) {
+  // Only commit text already in the URL. An edit still inside the debounce
+  // follows in its own navigation with the selected sort.
+  function navigateSort(next: Sort) {
     setSortOverride(next);
+    router.replace(buildHref(initialFilter, initialName, initialAreaName, next), { scroll: false });
   }
 
   return {
@@ -82,7 +83,7 @@ export function useFilterFormNavigation<T, Sort extends string = string>({
     filter,
     setFilter,
     reset,
-    holdSort,
+    navigateSort,
     isPending,
     /** The sort to show: one just chosen, else the URL's. */
     sort: sortOverride ?? sort,

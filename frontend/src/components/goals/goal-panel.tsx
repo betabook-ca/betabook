@@ -4,7 +4,6 @@ import { Button, Menu, useOverlayState } from "@heroui/react";
 import { CirclePlus, MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 
-import { DisciplineChip } from "@/components/climbing/discipline-chip";
 import { useGradePreferences } from "@/components/climbing/grade-preferences";
 import { ActionsMenu } from "@/components/ui/actions-menu";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
@@ -13,17 +12,12 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { ListRow } from "@/components/ui/list-row";
 import { LoadMoreButton } from "@/components/ui/load-more-button";
 import { OptionSelect } from "@/components/ui/option-select";
-import { AmountMeter } from "@/components/ui/progress-bar";
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { SectionNavigation } from "@/components/ui/section-navigation";
+import { useDeleteConfirmation } from "@/hooks/use-delete-confirmation";
 import { useGoalPages } from "@/hooks/use-goal-pages";
 import { useMounted } from "@/hooks/use-mounted";
 import { daysBetween } from "@/lib/format-date";
-import {
-  goalDateLabel,
-  recurringGoalResetLabel,
-  recurringGoalEndLabel,
-} from "@/lib/goal-date-label";
 import {
   goalTitle,
   isMissedGoal,
@@ -49,10 +43,10 @@ import {
   goalCompletionKey,
   hasSeenGoalCompletion,
 } from "./goal-completion-notice";
-import { GoalDate } from "./goal-date";
 import { GoalForm, type GoalDraft } from "./goal-form";
 import { GoalItems } from "./goal-items";
 import { GoalRecurringHistory } from "./goal-recurring-history";
+import { GoalRowTitle } from "./goal-row-title";
 import { GoalSection } from "./goal-section";
 
 type GoalEditor =
@@ -82,134 +76,145 @@ function draftFor(goal: GoalProgress): GoalDraft {
   };
 }
 
-function GoalRowDateStack({
-  goal,
-  view,
-  today,
-  isMissed,
-  dateLabel,
-  longRange,
-  mobileLongClimb,
-}: {
-  goal: GoalProgress;
-  view: "active" | "completed";
-  today: string;
-  isMissed: boolean;
-  dateLabel: string;
-  longRange: string[] | null;
-  mobileLongClimb: boolean;
-}) {
-  const showPeriod = !(view === "completed" && goal.recurring && goal.repeat !== "none");
-  const showReset =
-    view === "active" &&
-    goal.repeat !== "none" &&
-    goal.progress >= goal.target &&
-    goal.recurringEndDate !== goal.periodEnd;
-  const showEnd = Boolean(goal.recurringEndDate || (view === "active" && goal.repeat !== "none"));
+function goalInput(draft: GoalDraft, editing: GoalProgress | null, timezone: string): GoalInput {
+  const climbing = draft.goal === "volume" || draft.goal === "grade";
+  return {
+    kind: draft.goal,
+    target: draft.goal === "grade" ? 1 : Number(draft.amount),
+    discipline: climbing ? draft.discipline : null,
+    grade: climbing && draft.grade !== "any" ? Number(draft.grade) : null,
+    gradeMatch: draft.gradeMatch ?? "exact",
+    tags: draft.tags ?? [],
+    timeframe: draft.period,
+    repeat: draft.repeat,
+    startDate: draft.startDate,
+    endDate: draft.endDate,
+    recurringEndDate:
+      editing && draft.recurringEndDate === (editing.recurringEndDate ?? null)
+        ? undefined
+        : (draft.recurringEndDate ?? null),
+    timezone: editing?.timezone ?? timezone,
+  };
+}
+
+function selectableYears(completed: GoalPage, year: number, chosenYear: number) {
+  return [...new Set([...(completed.years ?? []), year, chosenYear])].sort((a, b) => b - a);
+}
+
+// The preview covers the first page of periods. Refresh its disclosure when a saved
+// period changes, including edits that keep the same goal, year and period count.
+function historyKey(goalId: number, year: number, history: NonNullable<GoalProgress["recurring"]>) {
+  const periods = history.recent.map((p) =>
+    [p.repeat, p.periodStart, p.periodEnd, p.target, p.progress, p.completedDate].join("/"),
+  );
+  return [
+    goalId,
+    year,
+    history.anchorMonth,
+    history.nextOffset,
+    history.hasMore,
+    history.met,
+    history.total,
+    ...periods,
+  ].join("|");
+}
+
+function hasGoals(initialActive: GoalPage, initialCompleted: GoalPage, completed: GoalPage) {
   return (
-    <div
-      className={`flex shrink-0 flex-col items-end gap-1 text-right ${mobileLongClimb ? "max-[480px]:col-start-2 max-[480px]:row-start-2" : ""}`}
+    initialActive.goals.length > 0 ||
+    initialCompleted.goals.length > 0 ||
+    completed.goals.length > 0 ||
+    (completed.years?.length ?? 0) > 1
+  );
+}
+
+function unseenCompletions(
+  mounted: boolean,
+  initialCompleted: GoalPage,
+  dismissedCompletions: ReadonlySet<string>,
+) {
+  return mounted
+    ? [
+        ...new Map(
+          (initialCompleted.celebrations ?? []).map((goal) => [goalCompletionKey(goal), goal]),
+        ).values(),
+      ].filter(
+        (goal) =>
+          Boolean(goal.completedDate) &&
+          !dismissedCompletions.has(goalCompletionKey(goal)) &&
+          !hasSeenGoalCompletion(goal),
+      )
+    : [];
+}
+
+function GoalEditorDialog({
+  editor,
+  today,
+  editState,
+  pending,
+  detailsStep,
+  setDetailsStep,
+  setPending,
+  nextGrades,
+  availableTags,
+  save,
+  onClose,
+}: {
+  editor: GoalEditor;
+  today: string;
+  editState: ReturnType<typeof useOverlayState>;
+  pending: boolean;
+  detailsStep: boolean;
+  setDetailsStep: (details: boolean) => void;
+  setPending: (pending: boolean) => void;
+  nextGrades: Partial<Record<"boulder" | "sport" | "trad", number>> | undefined;
+  availableTags: string[] | undefined;
+  save: (draft: GoalDraft) => Promise<void>;
+  onClose: () => void;
+}) {
+  const editing = editor.kind === "edit" ? editor.goal : null;
+  return (
+    <ResponsiveDialog
+      state={editState}
+      title={editing ? "Edit goal" : "Set goal"}
+      hideTitle
+      presentation={editor.kind !== "create" || detailsStep ? "fullscreen" : "sheet"}
+      isPending={pending}
+      onClose={onClose}
     >
-      {showPeriod && (
-        <>
-          <GoalDate completed={Boolean(goal.completedDate)}>
-            {longRange ? (
-              <span className="inline-flex flex-col items-end">
-                <span className="whitespace-nowrap">{longRange[0]} –</span>
-                <span className="whitespace-nowrap">{longRange[1]}</span>
-              </span>
-            ) : (
-              dateLabel
-            )}
-          </GoalDate>
-          {isMissed && <span className="text-xs text-muted">Not met</span>}
-        </>
-      )}
-      {showReset && (
-        <span className="text-xs font-normal text-muted">
-          {recurringGoalResetLabel(goal, goal.today ?? today)}
-        </span>
-      )}
-      {showEnd && (
-        <span className="text-xs font-normal text-muted">
-          {goal.recurringEndDate
-            ? recurringGoalEndLabel(goal.recurringEndDate, goal.today ?? today)
-            : "No end date"}
-        </span>
-      )}
-    </div>
-  );
-}
-
-function GoalRowTitle({
-  goal,
-  view,
-  today,
-  isMissed,
-}: {
-  goal: GoalProgress;
-  view: "active" | "completed";
-  today: string;
-  isMissed: boolean;
-}) {
-  const prefs = useGradePreferences();
-  const dateLabel = goalDateLabel(
-    {
-      ...goal,
-      completedDate: view === "completed" || goal.repeat === "none" ? goal.completedDate : null,
-    },
-    today,
-  );
-  const longRange =
-    dateLabel.length > 22 && dateLabel.includes(" – ") ? dateLabel.split(" – ") : null;
-  const mobileLongClimb = Boolean(goal.discipline && longRange);
-  const showProgress =
-    view === "active" && goal.kind !== "grade" && !(goal.repeat === "none" && goal.completedDate);
-  return (
-    <div className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_max-content] items-baseline gap-x-2 gap-y-1 text-sm">
-      <div
-        className={`flex min-w-0 flex-col items-start gap-1 ${mobileLongClimb ? "max-[480px]:contents" : ""}`}
-      >
-        <div className={`min-w-0 ${mobileLongClimb ? "max-[480px]:col-span-2" : ""}`}>
-          <span data-goal-title>{goalTitle(goal, prefs)}</span>
-          {goal.discipline && (
-            <span className="ml-1 inline-flex align-middle">
-              <DisciplineChip type={goal.discipline} />
-            </span>
-          )}
-        </div>
-        {showProgress && (
-          <div
-            className={`flex items-center gap-2 font-normal ${mobileLongClimb ? "max-[480px]:col-start-1 max-[480px]:row-start-2" : ""}`}
-          >
-            <div className="w-20 md:w-24">
-              <AmountMeter
-                size="sm"
-                value={Math.min(goal.progress, goal.target)}
-                max={goal.target}
-                label={goalTitle(goal, prefs)}
-              />
-            </div>
-            <span className="text-xs tabular-nums">
-              {goal.progress}/{goal.target}
-            </span>
-          </div>
-        )}
-      </div>
-      <GoalRowDateStack
-        goal={goal}
-        view={view}
-        today={today}
-        isMissed={isMissed}
-        dateLabel={dateLabel}
-        longRange={longRange}
-        mobileLongClimb={mobileLongClimb}
+      <GoalForm
+        key={
+          editor.kind === "create"
+            ? "create"
+            : editor.kind === "retry"
+              ? `retry-${editor.goalId}`
+              : `edit-${editor.goal.id}`
+        }
+        mode={editing ? "edit" : "create"}
+        initialDraft={
+          editing
+            ? {
+                ...draftFor(editing),
+                ...(editing.repeat === "none" && editing.periodEnd < today
+                  ? { period: "custom" as const }
+                  : {}),
+              }
+            : editor.kind === "retry"
+              ? editor.draft
+              : undefined
+        }
+        today={editing?.today ?? today}
+        nextGrades={nextGrades}
+        availableTags={availableTags}
+        onSave={save}
+        onCancel={editState.close}
+        onPendingChange={setPending}
+        onStepChange={(step) => setDetailsStep(step === "details")}
       />
-    </div>
+    </ResponsiveDialog>
   );
 }
 
-// oxlint-disable-next-line complexity -- goal lifecycle, history pagination and edit/delete overlays
 export function GoalPanel({
   ownerId,
   initialActive,
@@ -251,7 +256,6 @@ export function GoalPanel({
     !goal.archived &&
     (!goal.recurringEndDate || goal.recurringEndDate >= (goal.today ?? today)) &&
     (view === "active" || !missed(goal));
-  const [deleteError, setDeleteError] = useState("");
   const [archivingId, setArchivingId] = useState<number | null>(null);
   const [archiveError, setArchiveError] = useState("");
   const [editor, setEditor] = useState<GoalEditor>({ kind: "create" });
@@ -259,9 +263,11 @@ export function GoalPanel({
   const editing = editor.kind === "edit" ? editor.goal : null;
   const [deleting, setDeleting] = useState<GoalProgress | null>(null);
   const [pending, setPending] = useState(false);
-  const [deletePending, setDeletePending] = useState(false);
   const editState = useOverlayState();
-  const deleteState = useOverlayState();
+  const deletion = useDeleteConfirmation(
+    async () => (deleting ? deleteGoal(deleting.id) : { ok: true, value: undefined }),
+    { onDeleted: () => setDeleting(null), fallback: "Couldn't delete the goal. Try again." },
+  );
   const {
     page: completed,
     year,
@@ -284,24 +290,7 @@ export function GoalPanel({
     return page;
   });
   async function save(draft: GoalDraft) {
-    const climbing = draft.goal === "volume" || draft.goal === "grade";
-    const input: GoalInput = {
-      kind: draft.goal,
-      target: draft.goal === "grade" ? 1 : Number(draft.amount),
-      discipline: climbing ? draft.discipline : null,
-      grade: climbing && draft.grade !== "any" ? Number(draft.grade) : null,
-      gradeMatch: draft.gradeMatch ?? "exact",
-      tags: draft.tags ?? [],
-      timeframe: draft.period,
-      repeat: draft.repeat,
-      startDate: draft.startDate,
-      endDate: draft.endDate,
-      recurringEndDate:
-        editing && draft.recurringEndDate === (editing.recurringEndDate ?? null)
-          ? undefined
-          : (draft.recurringEndDate ?? null),
-      timezone: editing?.timezone ?? timezone,
-    };
+    const input = goalInput(draft, editing, timezone);
     const result =
       editor.kind === "retry"
         ? await saveGoal(null, input, editor.goalId)
@@ -309,7 +298,6 @@ export function GoalPanel({
     if (!result.ok) throw new Error(result.error);
     editState.close();
     if (!editing) setView("active");
-    setEditor({ kind: "create" });
   }
   function tryAgain(goal: GoalProgress) {
     const draft = draftFor(goal);
@@ -332,24 +320,6 @@ export function GoalPanel({
       setArchivingId(null);
     }
   }
-  async function remove() {
-    if (!deleting) return;
-    setDeletePending(true);
-    setDeleteError("");
-    try {
-      const result = await deleteGoal(deleting.id);
-      if (!result.ok) {
-        setDeleteError(result.error);
-        return;
-      }
-      deleteState.close();
-      setDeleting(null);
-    } catch {
-      setDeleteError("Couldn't delete the goal. Try again.");
-    } finally {
-      setDeletePending(false);
-    }
-  }
   function goalActions(goal: GoalProgress) {
     return (
       <ActionsMenu
@@ -363,8 +333,7 @@ export function GoalPanel({
             editState.open();
           } else {
             setDeleting(goal);
-            deleteState.open();
-            setDeleteError("");
+            deletion.open();
           }
         }}
       >
@@ -373,29 +342,12 @@ export function GoalPanel({
       </ActionsMenu>
     );
   }
-  const anyGoals =
-    initialActive.goals.length > 0 ||
-    initialCompleted.goals.length > 0 ||
-    completed.goals.length > 0 ||
-    (completed.years?.length ?? 0) > 1;
+  const anyGoals = hasGoals(initialActive, initialCompleted, completed);
   const rows = view === "active" ? initialActive.goals : completed.goals;
   const chosenYear = pendingYear ?? year;
   const historyPending = view === "completed" && pendingYear !== null;
-  const historyYears = [...new Set([...(completed.years ?? []), year, chosenYear])].sort(
-    (a, b) => b - a,
-  );
-  const newlyCompleted = mounted
-    ? [
-        ...new Map(
-          (initialCompleted.celebrations ?? []).map((goal) => [goalCompletionKey(goal), goal]),
-        ).values(),
-      ].filter(
-        (goal) =>
-          Boolean(goal.completedDate) &&
-          !dismissedCompletions.has(goalCompletionKey(goal)) &&
-          !hasSeenGoalCompletion(goal),
-      )
-    : [];
+  const historyYears = selectableYears(completed, year, chosenYear);
+  const newlyCompleted = unseenCompletions(mounted, initialCompleted, dismissedCompletions);
   return (
     <>
       {newlyCompleted.length > 0 && (
@@ -531,7 +483,7 @@ export function GoalPanel({
                     )}
                     {view === "completed" && goal.recurring && (
                       <GoalRecurringHistory
-                        key={`${goal.id}-${year}-${JSON.stringify(goal.recurring)}`}
+                        key={historyKey(goal.id, year, goal.recurring)}
                         ownerId={ownerId}
                         goal={goal}
                         today={today}
@@ -583,44 +535,26 @@ export function GoalPanel({
           {error}
         </InlineAlert>
       )}
-      <ResponsiveDialog
-        state={editState}
-        title={editing ? "Edit goal" : "Set goal"}
-        hideTitle
-        presentation={editor.kind !== "create" || detailsStep ? "fullscreen" : "sheet"}
-        isPending={pending}
-        onClose={() => setDetailsStep(false)}
-      >
-        <GoalForm
-          mode={editing ? "edit" : "create"}
-          initialDraft={
-            editing
-              ? {
-                  ...draftFor(editing),
-                  ...(editing.repeat === "none" && editing.periodEnd < today
-                    ? { period: "custom" as const }
-                    : {}),
-                }
-              : editor.kind === "retry"
-                ? editor.draft
-                : undefined
-          }
-          today={editing?.today ?? today}
-          nextGrades={nextGrades}
-          availableTags={availableTags}
-          onSave={save}
-          onCancel={editState.close}
-          onPendingChange={setPending}
-          onStepChange={(step) => setDetailsStep(step === "details")}
-        />
-      </ResponsiveDialog>
+      <GoalEditorDialog
+        editor={editor}
+        today={today}
+        editState={editState}
+        pending={pending}
+        detailsStep={detailsStep}
+        setDetailsStep={setDetailsStep}
+        setPending={setPending}
+        nextGrades={nextGrades}
+        availableTags={availableTags}
+        save={save}
+        onClose={() => {
+          setDetailsStep(false);
+          setEditor({ kind: "create" });
+        }}
+      />
       <ConfirmDeleteDialog
-        state={deleteState}
+        {...deletion.dialog}
         noun="goal"
         description="Your journal entries will be kept."
-        onConfirm={remove}
-        isPending={deletePending}
-        error={deleteError}
       />
     </>
   );

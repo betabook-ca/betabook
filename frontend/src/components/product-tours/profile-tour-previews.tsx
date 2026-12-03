@@ -178,6 +178,7 @@ export function DemoSends() {
     <div className="flex flex-col gap-4">
       <div data-tour-target="send-sort">
         <SortSelect
+          labelClassName="@max-2xl/filters:sr-only"
           sort={sort}
           fields={[
             { id: "date", label: "Date" },
@@ -330,7 +331,7 @@ export function DemoAccount() {
             without a name.
           </p>
         ) : (
-          <ul className="mt-2 flex flex-col gap-1">
+          <ul role="list" className="mt-2 flex flex-col gap-1">
             <li>Profile and send details: signed-in members.</li>
             <li>Send commentary: {DEMO_AUDIENCE_READERS[sendCommentVisibility]}.</li>
             <li>Journal entries: {DEMO_AUDIENCE_READERS[journalVisibility]}.</li>

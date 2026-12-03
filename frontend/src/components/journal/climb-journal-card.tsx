@@ -44,7 +44,7 @@ export function ClimbJournalCard({
         <>
           <p className="mb-3 text-sm text-muted">{sessionCount} logged</p>
 
-          <ul className="flex flex-col gap-3">
+          <ul role="list" className="flex flex-col gap-3">
             {recentEntries.map((entry) => (
               <li key={entry.id} className="flex flex-col gap-1">
                 <div className="flex min-h-6 items-center gap-1.5 text-sm text-muted">

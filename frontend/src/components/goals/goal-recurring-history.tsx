@@ -90,7 +90,7 @@ function HistoryYears({
     b.localeCompare(a),
   );
   return (
-    <ul className="flex flex-col gap-2 py-1">
+    <ul role="list" className="flex flex-col gap-2 py-1">
       {years.map((year) => (
         <li key={year} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-2">
           <span className="w-18 shrink-0 text-muted">
@@ -123,7 +123,7 @@ function HistoryYears({
 
 function AnnualHistory({ periods, today }: { periods: GoalPeriod[]; today: string }) {
   return (
-    <ul className="flex flex-col gap-2 py-1">
+    <ul role="list" className="flex flex-col gap-2 py-1">
       {periods.map((period) => (
         <li key={period.periodStart} className="flex items-center gap-2">
           <span className="w-18 text-muted">{period.periodStart.slice(0, 4)}</span>
@@ -229,7 +229,7 @@ function HistoryMonths({
     if (!months.has(month)) months.set(month, []);
   }
   return (
-    <ul className="flex flex-col gap-2 py-1">
+    <ul role="list" className="flex flex-col gap-2 py-1">
       {[...months.entries()]
         .sort(([a], [b]) => b.localeCompare(a))
         .map(([month, group]) => {

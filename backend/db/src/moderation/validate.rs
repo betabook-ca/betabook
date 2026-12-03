@@ -1,6 +1,8 @@
 use super::{Change, Result, invalid};
 use crate::DbExecutor;
+use crate::sends::MutationError;
 use betabook_domain::grades::{ClimbType, format_grade, native_grade_array};
+use betabook_domain::public_catalog::validate_catalog_text;
 use betabook_domain::sends::{is_real_iso_date, latest_acceptable_send_date};
 use serde_json::{Map, Value, json};
 
@@ -51,6 +53,7 @@ fn area_edit(c: &mut Change, submission: bool) -> Result<()> {
     let f = &c.facts;
     let p = &c.payload;
     let name = text(&p["name"], "Name")?;
+    validate_catalog_text(Some(name), None).map_err(MutationError::Validation)?;
     if submission && Some(name) == f.name.as_deref() {
         return Err(invalid("No changes to submit"));
     }
@@ -121,6 +124,7 @@ fn climb_edit(c: &mut Change, submission: bool) -> Result<()> {
     let mut delta = Map::new();
     if submission || p.get("name").is_some() {
         let name = text(&p["name"], "Name")?;
+        validate_catalog_text(Some(name), None).map_err(MutationError::Validation)?;
         if !submission || Some(name) != f.name.as_deref() {
             delta.insert("name".into(), json!(name));
         }
@@ -175,6 +179,11 @@ fn climb_merge(c: &mut Change) -> Result<()> {
     if !overrides.is_null() && !overrides.is_object() {
         return Err(invalid("Invalid merge overrides"));
     }
+    validate_catalog_text(
+        overrides["name"].as_str().map(str::trim),
+        overrides["description"].as_str().map(str::trim),
+    )
+    .map_err(MutationError::Validation)?;
     if let Some(v) = overrides.get("name") {
         fields.insert("name".into(), json!(text(v, "Name")?));
     }
@@ -260,5 +269,14 @@ async fn climb_break(
         ));
     }
 
+    validate_catalog_text(
+        c.payload["successorName"].as_str(),
+        c.payload["appendedDescription"].as_str(),
+    )
+    .map_err(|_| {
+        invalid("Shorten the original climb name or description before requesting this break.")
+    })?;
+    validate_catalog_text(None, c.payload["successorDescription"].as_str())
+        .map_err(MutationError::Validation)?;
     Ok(())
 }

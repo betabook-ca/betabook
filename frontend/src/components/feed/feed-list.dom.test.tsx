@@ -153,3 +153,48 @@ it("loads older pages until a linked date is on screen, then scrolls to it", asy
   expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
   expect(boundary.fetch).toHaveBeenCalledTimes(2);
 });
+
+it("keeps a feed with an unavailable linked send on its first page", () => {
+  boundary.fetch.mockResolvedValue({ ok: true, json: async () => ({ days: [], hasMore: false }) });
+  render(
+    <FeedList
+      initialPage={firstPage}
+      view="all"
+      hasFriends
+      viewerId="viewer"
+      focusSend={99}
+      focusDate="2026-08-01"
+    />,
+  );
+  expect(screen.getByText("Alex's note")).toBeVisible();
+  expect(boundary.fetch).not.toHaveBeenCalled();
+});
+
+it("reaches a visible linked send beyond five older pages", async () => {
+  Element.prototype.scrollIntoView = vi.fn<() => void>();
+  for (let i = 0; i < 6; i += 1) {
+    const target = i === 5;
+    const activity = target
+      ? { ...day.activities[0], id: 99, kind: "send" as const, body: "Linked ascent" }
+      : { ...day.activities[0], id: i + 2, body: `Older note ${i + 1}` };
+    const older = { ...day, date: `2026-08-${31 - i}`, activities: [activity] };
+    boundary.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ days: [older], hasMore: true }),
+    });
+  }
+  const initialPage = { ...firstPage, focusSend: { id: 99, date: "2026-08-26" } };
+  render(
+    <FeedList
+      initialPage={initialPage}
+      view="all"
+      hasFriends
+      viewerId="viewer"
+      focusSend={99}
+      focusDate="2026-08-30"
+    />,
+  );
+  expect(await screen.findByText("Linked ascent")).toBeVisible();
+  expect(screen.getByText("Alex's note")).toBeVisible();
+  expect(boundary.fetch).toHaveBeenCalledTimes(6);
+});

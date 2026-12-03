@@ -31,6 +31,7 @@ export function ClimbListSortControl({
 }) {
   return (
     <SortSelect
+      labelClassName="@max-2xl/filters:sr-only"
       sort={sort}
       fields={SORT_FIELDS}
       defaultField="ascents"

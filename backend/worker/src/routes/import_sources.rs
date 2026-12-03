@@ -1,4 +1,5 @@
 //! Public upstream imports. Every request opens a fixed origin with its own deadline.
+use crate::state::no_store_json;
 use std::time::Duration;
 
 use axum::{
@@ -22,7 +23,7 @@ use worker::{
     web_sys,
 };
 
-use super::member_pages::{first_param, no_store_json, parse_query_map};
+use super::member_pages::{first_param, parse_query_map};
 use crate::{
     auth::session::require_member_session,
     state::{ApiError, AppState},
@@ -461,7 +462,40 @@ async fn kaya_request(
     Ok(data["data"].take())
 }
 
-fn emit(tx: &UnboundedSender<Value>, v: Value) -> Result<(), KayaError> {
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum KayaRetryReason {
+    RateLimit,
+    Unavailable,
+}
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub(crate) enum KayaStreamEvent {
+    Heartbeat,
+    Profile {
+        username: String,
+    },
+    Page {
+        #[cfg_attr(feature = "api-spec", schemars(with = "Vec<KayaAscent>"))]
+        items: Vec<Value>,
+        total: u64,
+    },
+    Retry {
+        attempt: u8,
+        #[serde(rename = "delayMs")]
+        delay_ms: u64,
+        reason: KayaRetryReason,
+    },
+    Complete {
+        total: u64,
+    },
+    Error {
+        error: String,
+    },
+}
+fn emit(tx: &UnboundedSender<KayaStreamEvent>, v: KayaStreamEvent) -> Result<(), KayaError> {
     tx.unbounded_send(v)
         .map_err(|_| KayaError::Message("Download cancelled".into()))
 }
@@ -469,7 +503,7 @@ async fn kaya_query(
     query: &str,
     variables: Value,
     parent: &AbortSignal,
-    tx: &UnboundedSender<Value>,
+    tx: &UnboundedSender<KayaStreamEvent>,
 ) -> Result<Value, KayaError> {
     for attempt in 0..=3 {
         match kaya_request(query, &variables, parent).await {
@@ -485,7 +519,15 @@ async fn kaya_query(
                 }
                 emit(
                     tx,
-                    json!({"type":"retry","attempt":attempt+1,"delayMs":delay as u64,"reason":if limited{"rate-limit"}else{"unavailable"}}),
+                    KayaStreamEvent::Retry {
+                        attempt: attempt + 1,
+                        delay_ms: delay as u64,
+                        reason: if limited {
+                            KayaRetryReason::RateLimit
+                        } else {
+                            KayaRetryReason::Unavailable
+                        },
+                    },
                 )?;
                 Delay::from(Duration::from_millis(delay as u64)).await;
             }
@@ -499,7 +541,7 @@ async fn download(
     username: String,
     discipline: String,
     parent: AbortSignal,
-    tx: &UnboundedSender<Value>,
+    tx: &UnboundedSender<KayaStreamEvent>,
 ) -> Result<u64, KayaError> {
     let profile = kaya_query(
         include_str!("kaya_profile.graphql"),
@@ -528,7 +570,12 @@ async fn download(
         .as_str()
         .filter(|v| v.eq_ignore_ascii_case(&username))
         .ok_or_else(KayaError::format)?;
-    emit(tx, json!({"type":"profile","username":name}))?;
+    emit(
+        tx,
+        KayaStreamEvent::Profile {
+            username: name.to_owned(),
+        },
+    )?;
     let mut offset = 0;
     let mut total = 0u64;
     let mut size = 0;
@@ -553,17 +600,20 @@ async fn download(
                 }
             }
         }
-        let batch = page["webAscentsForUser"].take();
-        let page_items = batch
-            .as_array()
-            .filter(|a| a.len() <= PAGE_SIZE)
-            .ok_or_else(KayaError::format)?;
-        for item in page_items {
+        let Value::Array(page_items) = page["webAscentsForUser"].take() else {
+            return Err(KayaError::format());
+        };
+        if page_items.len() > PAGE_SIZE {
+            return Err(KayaError::format());
+        }
+        for item in &page_items {
             <KayaAscent as serde::Deserialize>::deserialize(item)
                 .map_err(|_| KayaError::format())?;
         }
         let len = page_items.len();
-        size += batch.to_string().len();
+        size += serde_json::to_vec(&page_items)
+            .map_err(|_| KayaError::format())?
+            .len();
         if size > MAX_FILE {
             return Err(kaya_size());
         }
@@ -573,7 +623,13 @@ async fn download(
                 "Couldn't load your complete KAYA history, or it changed during download. Please try again. {KAYA_CSV}"
             )));
         }
-        emit(tx, json!({"type":"page","items":batch,"total":total}))?;
+        emit(
+            tx,
+            KayaStreamEvent::Page {
+                items: page_items,
+                total,
+            },
+        )?;
         if len < PAGE_SIZE {
             return Ok(total);
         }
@@ -606,11 +662,11 @@ pub async fn kaya(
         let job = download(name, discipline, parent, &tx).boxed_local();
         let timeout = Delay::from(Duration::from_secs(600)).boxed_local();
         let final_event = match select(job, timeout).await {
-            Either::Left((Ok(total), _)) => json!({"type":"complete","total":total}),
-            Either::Left((Err(e), _)) => json!({"type":"error","error":e.message()}),
-            Either::Right(_) => {
-                json!({"type":"error","error":format!("This KAYA import is taking too long. Try again later. {KAYA_CSV}")})
-            }
+            Either::Left((Ok(total), _)) => KayaStreamEvent::Complete { total },
+            Either::Left((Err(e), _)) => KayaStreamEvent::Error { error: e.message() },
+            Either::Right(_) => KayaStreamEvent::Error {
+                error: format!("This KAYA import is taking too long. Try again later. {KAYA_CSV}"),
+            },
         };
         let _ = tx.unbounded_send(final_event);
     };
@@ -621,7 +677,7 @@ pub async fn kaya(
         stream::once(run).filter_map(|()| std::future::ready(None)),
     )
     .boxed_local();
-    let events = stream::once(std::future::ready(json!({"type":"heartbeat"}))).chain(
+    let events = stream::once(std::future::ready(KayaStreamEvent::Heartbeat)).chain(
         stream::unfold(data, |mut data| async move {
             let event = match select(
                 data.next(),
@@ -630,14 +686,17 @@ pub async fn kaya(
             .await
             {
                 Either::Left((event, _)) => event?,
-                Either::Right(_) => json!({"type":"heartbeat"}),
+                Either::Right(_) => KayaStreamEvent::Heartbeat,
             };
             Some((event, data))
         }),
     );
-    let body = worker::Body::from_stream(
-        events.map(|v| Ok::<_, std::convert::Infallible>(format!("{v}\n").into_bytes())),
-    )?;
+    let body = worker::Body::from_stream(events.map(|event| {
+        serde_json::to_vec(&event).map(|mut line| {
+            line.push(b'\n');
+            line
+        })
+    }))?;
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/x-ndjson")
