@@ -837,6 +837,41 @@ async function loadBrand(): Promise<Brand> {
   return { icon, wordmark, lockup };
 }
 
+/** When a card's image is taken: every card has settled by then. */
+const STILL_MS = 3500;
+
+/** One card as a PNG, the frame the video shows once the card settles. */
+export async function renderStoryCard({
+  slide,
+  whose,
+}: {
+  slide: StorySlide;
+  whose: string;
+}): Promise<Blob> {
+  await Promise.all([
+    document.fonts.load(`400 40px ${BODY}`),
+    document.fonts.load(`600 40px ${BODY}`),
+  ]);
+  const brand = await loadBrand();
+  const canvas = document.createElement("canvas");
+  canvas.width = VIDEO_WIDTH;
+  canvas.height = VIDEO_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Couldn't draw the card.");
+  drawCard(ctx, slide, STILL_MS, whose, brand);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("Couldn't draw the card."))),
+      "image/png",
+    ),
+  );
+}
+
+/** "betabook-2026-04-rampage.png": in story order when saved together. */
+export function storyCardFileName(year: number, position: number, kind: StorySlide["kind"]) {
+  return `betabook-${year}-${String(position).padStart(2, "0")}-${kind}.png`;
+}
+
 /** Renders the story to an MP4, faster than real time: each frame is drawn
  * at its own moment rather than captured while playing. */
 export async function renderStoryVideo({

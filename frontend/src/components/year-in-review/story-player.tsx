@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import type { StorySlide } from "@/lib/year-in-review";
 import { COVER_ART } from "@/lib/year-in-review/story-art";
 
+import { StoryCardExport } from "./story-card-export";
 import { SlideContent, slideTheme, StoryArt } from "./story-slides";
 import { StoryVideoDownload, useStoryVideo } from "./story-video-download";
 
@@ -21,12 +22,15 @@ export function StoryStage({
   whose,
   onClose,
   closingExtra,
+  cardExport,
 }: {
   slides: StorySlide[];
   whose: string;
   onClose: () => void;
   /** Shown on the closing card, under its buttons. */
   closingExtra?: ReactNode;
+  /** Offers the card on screen as an image, beside Close. */
+  cardExport?: { year: number };
 }) {
   const [index, setIndex] = useState(0);
   // Bumped by "Watch again", so the first card remounts and replays.
@@ -81,7 +85,15 @@ export function StoryStage({
           />
         ))}
       </div>
-      <div className="relative z-20 flex justify-end px-2 pt-2">
+      <div className="relative z-20 flex justify-end gap-1 px-2 pt-2">
+        {cardExport && (
+          <StoryCardExport
+            slide={slide}
+            position={index + 1}
+            whose={whose}
+            year={cardExport.year}
+          />
+        )}
         <Button
           isIconOnly
           variant="ghost"
@@ -193,6 +205,7 @@ export function YearReviewStoryPlayer({
               whose={whose}
               onClose={state.close}
               closingExtra={video.supported ? <StoryVideoDownload video={video} /> : null}
+              cardExport={canDownload ? { year } : undefined}
             />
           </Modal.Dialog>
         </Modal.Container>
