@@ -653,14 +653,12 @@ export function YearReviewStory({ review, ownerId, ownerName, mode }: StoryProps
         "Send breakdown",
         <div className="flex flex-col gap-4">
           {c.styles.disciplines.map((entry) => {
+            // The ascent-style colours of the Progress charts: onsight green,
+            // flash blue, redpoint the neutral bar.
             const segments = [
-              { label: "Onsight", value: entry.onsight, className: "bg-(--color-palette-support)" },
-              { label: "Flash", value: entry.flash, className: "bg-(--color-palette-primary)" },
-              {
-                label: "Redpoint",
-                value: entry.redpoint,
-                className: "bg-(--color-palette-accent)",
-              },
+              { label: "Onsight", value: entry.onsight, className: "bg-(--chart-onsight)" },
+              { label: "Flash", value: entry.flash, className: "bg-(--chart-flash)" },
+              { label: "Redpoint", value: entry.redpoint, className: "bg-(--muted)/40" },
             ].filter((segment) => segment.value > 0);
             const total = segments.reduce((sum, segment) => sum + segment.value, 0);
             return (
