@@ -1,6 +1,15 @@
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
 import { formatDate } from "@/lib/format-date";
-import { disciplineBreakdown, monthName, tripLines, type StorySlide } from "@/lib/year-in-review";
+import {
+  busiestMonthLine,
+  disciplineBreakdown,
+  hardestHeadline,
+  monthName,
+  tripLines,
+  voiceOf,
+  type StorySlide,
+  type Voice,
+} from "@/lib/year-in-review";
 import { CARD_MS, pose, riseAt, tickAt, type Pose } from "@/lib/year-in-review/story-motion";
 
 /** The downloadable story: every card drawn frame by frame on a canvas from
@@ -51,7 +60,7 @@ const GLYPH_SPOTS = [
   { x: 0.2, y: 0.8, size: 265, turn: -8 },
   { x: 0.52, y: 0.48, size: 90, turn: 40 },
 ];
-type Draw = { ctx: CanvasRenderingContext2D; t: number; ink: string };
+type Draw = { ctx: CanvasRenderingContext2D; t: number; ink: string; voice: Voice };
 
 /** Whether this browser can make the MP4. Checked against the browser's own
  * encoder, so the muxer loads only when someone downloads. */
@@ -202,6 +211,17 @@ function line(draw: Draw, value: string, y: number, delay: number, size = 60, al
   text(draw, value, PAD, y, { size, alpha, pose: pose.up(draw.t, delay) });
 }
 
+/** A card's one-line aside, wrapped, from baseline `y`; returns the next baseline. */
+function tagline(draw: Draw, value: string, y: number, wait: number, size = 54) {
+  draw.ctx.font = `500 ${size}px ${BODY}`;
+  let baseline = y;
+  for (const part of wrap(draw.ctx, value, CONTENT, 3)) {
+    text(draw, part, PAD, baseline, { size, weight: 500, pose: pose.up(draw.t, wait) });
+    baseline += size * 1.25;
+  }
+  return baseline;
+}
+
 /** Lines of wrapped display type from baseline `y`; returns the next baseline. */
 function heading(draw: Draw, value: string, y: number, size: number, motion: Pose) {
   draw.ctx.font = `600 ${size}px ${DISPLAY}`;
@@ -247,7 +267,7 @@ function drawTitle(draw: Draw, year: number, whose: string) {
     ctx.font = `600 340px ${DISPLAY}`;
     x += ctx.measureText(digit).width;
   }
-  line(draw, `${whose} year in climbing`, 1210, 900, 66);
+  tagline(draw, `${whose} ${year} logbook, unpacked.`, 1210, 900, 66);
 }
 
 function drawDays(draw: Draw, slide: Extract<StorySlide, { kind: "days" }>) {
@@ -275,7 +295,12 @@ function drawDays(draw: Draw, slide: Extract<StorySlide, { kind: "days" }>) {
     });
   }
   if (slide.peakMonth !== null)
-    line(draw, `Busiest month: ${monthName(slide.peakMonth + 1)}`, 1570, 1500, 52);
+    tagline(
+      draw,
+      busiestMonthLine(slide.peakMonth + 1, monthName(slide.peakMonth + 1), draw.voice),
+      1570,
+      1500,
+    );
 }
 
 function drawTotals(draw: Draw, slide: Extract<StorySlide, { kind: "totals" }>) {
@@ -286,6 +311,7 @@ function drawTotals(draw: Draw, slide: Extract<StorySlide, { kind: "totals" }>) 
   line(draw, disciplineBreakdown(slide.byDiscipline), 1030, 400, 46, 0.8);
   big(draw, tickAt(slide.areas, draw.t, 500), 1360, 500);
   line(draw, slide.areas === 1 ? "area visited" : "areas visited", 1450, 700);
+  tagline(draw, `${draw.voice.You} kept the logbook busy with fresh ticks.`, 1600, 1100);
 }
 
 function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>) {
@@ -335,6 +361,7 @@ function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>
     }
     x += width + 16;
   }
+  tagline(draw, `${draw.voice.You} unlocked that mental float clarity.`, y + 200, 1600);
 }
 
 /** One discipline gets the whole card; two or three stack, boulder first. */
@@ -352,11 +379,18 @@ function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>
     });
     const next = heading(draw, first.climbName, 1120, 76, pose.up(t, 900));
     line(draw, formatDate(first.dateSent), next + 10, 1100, 48, 0.8);
+    tagline(draw, hardestHeadline(1, slide.year, draw.voice), next + 130, 1300);
     return;
   }
-  eyebrow(draw, "Hardest sends", 480);
+  eyebrow(draw, "Hardest sends", 400);
+  const start = tagline(
+    draw,
+    hardestHeadline(slide.sends.length, slide.year, draw.voice),
+    480,
+    100,
+  );
   for (const [index, top] of slide.sends.entries()) {
-    const y = 580 + index * 380;
+    const y = start + index * 360;
     const wait = index * 450;
     text(draw, DISCIPLINE_LABELS[top.type].toUpperCase(), PAD, y + 40, {
       size: 38,
@@ -400,6 +434,12 @@ function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-groun
     ctx.fillRect(PAD, y + 34, CONTENT, 3);
     ctx.restore();
   }
+  tagline(
+    draw,
+    "Always down for a new approach trail (and getting slightly lost on it).",
+    1120 + slide.firstVisits.length * 130,
+    1700,
+  );
 }
 
 function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
@@ -411,6 +451,7 @@ function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
   ctx.font = `400 46px ${BODY}`;
   for (const [index, part] of tripLines(slide.trip).entries())
     line(draw, fit(ctx, part, CONTENT), 1400 + index * 62, 1200 + index * 200, 46, 0.8);
+  tagline(draw, "Bags packed, forearms pumped, tick list stacked.", 1620, 1700);
 }
 
 function initials(name: string) {
@@ -452,6 +493,7 @@ function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>
     next + 20,
     700,
   );
+  tagline(draw, "Every good send starts with a solid catch (or a good spot).", next + 150, 1200);
 }
 
 function drawProject(draw: Draw, slide: Extract<StorySlide, { kind: "project" }>) {
@@ -460,6 +502,7 @@ function drawProject(draw: Draw, slide: Extract<StorySlide, { kind: "project" }>
   line(draw, slide.label, next, 400, 66, 0.8);
   big(draw, tickAt(slide.sessions, draw.t, 700), next + 380, 700);
   line(draw, "sessions and counting", next + 470, 900);
+  tagline(draw, `Putting this one on notice for ${slide.nextYear}.`, next + 600, 1400);
 }
 
 function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
@@ -474,7 +517,7 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
     });
   }
   // The climber's own words, quoted under the stars.
-  if (slide.comment) quote(draw, slide.comment, next + 330, 52, 5, 1600);
+  if (slide.comment) quote(draw, slide.comment, next + 330, 52, 10, 1600);
 }
 
 /** A climber's own words, italic beside a bar, from baseline `top`.
@@ -530,7 +573,7 @@ function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grade
       pose: pose.up(t, 600 + wait),
     });
     if (top.comment)
-      baseline = quote(draw, top.comment, baseline + 70, one ? 48 : 40, one ? 3 : 2, 700 + wait);
+      baseline = quote(draw, top.comment, baseline + 70, one ? 48 : 40, one ? 10 : 4, 700 + wait);
     if (discipline.steps.length > 1) {
       baseline += 70;
       let x = PAD;
@@ -661,7 +704,7 @@ function drawCard(
   const palette = colours[THEME[slide.kind]];
   fill(ctx, palette, t);
   drawMark(ctx, brand);
-  const draw: Draw = { ctx, t, ink: palette.ink };
+  const draw: Draw = { ctx, t, ink: palette.ink, voice: voiceOf(whose) };
   switch (slide.kind) {
     case "title":
       return drawTitle(draw, slide.year, whose);

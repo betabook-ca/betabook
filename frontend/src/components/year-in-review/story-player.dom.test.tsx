@@ -19,7 +19,7 @@ it("steps through the cards by button, key and the end of each card's time", asy
   const close = vi.fn<() => void>();
   render(<StoryStage slides={SLIDES} whose="Your" onClose={close} />);
   expect(card()).toBe("Your year in climbing, card 1 of 3");
-  expect(screen.getByText("Your year in climbing")).toBeInTheDocument();
+  expect(screen.getByText("Your 2026 logbook, unpacked.")).toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Next" }));
   expect(card()).toMatch(/card 2 of 3/);

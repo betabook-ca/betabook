@@ -5,12 +5,17 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { formatDate } from "@/lib/format-date";
+import { SITE_LOCKUP_ALT } from "@/lib/site";
 import {
+  busiestMonthLine,
   disciplineBreakdown,
+  hardestHeadline,
   monthName,
   tripLines,
+  voiceOf,
   type DayHighlight,
   type StorySlide,
+  type Voice,
 } from "@/lib/year-in-review";
 
 import styles from "./story-player.module.css";
@@ -87,6 +92,15 @@ function Line({
 }) {
   return (
     <p className={clsx(styles.up, "text-xl", className)} style={delay(wait)}>
+      {children}
+    </p>
+  );
+}
+
+/** A card's one-line aside, in the story's own voice. */
+function Tagline({ children, wait }: { children: ReactNode; wait: number }) {
+  return (
+    <p className={clsx(styles.up, "text-xl font-medium text-pretty")} style={delay(wait)}>
       {children}
     </p>
   );
@@ -220,7 +234,7 @@ function TitleSlide({ year, whose }: { year: number; whose: string }) {
         {digit(3)}
       </p>
       <Line wait={900} className="text-2xl">
-        {whose} year in climbing
+        {whose} {year} logbook, unpacked.
       </Line>
     </>
   );
@@ -247,6 +261,15 @@ function OutroSlide({
       >
         That was {year}.
       </p>
+      {/* The light lockup always: the closing card is rust in both themes. */}
+      <img
+        src="/branding/betabook-lockup-dark.svg"
+        alt={SITE_LOCKUP_ALT}
+        width={500}
+        height={320}
+        className={clsx(styles.up, "h-auto w-full max-w-60")}
+        style={delay(500)}
+      />
       <div className={clsx(styles.up, "relative z-10 flex flex-col gap-3")} style={delay(700)}>
         <Button
           size="lg"
@@ -273,10 +296,12 @@ function DaysSlide({
   daysOut,
   byMonth,
   peak,
+  voice,
 }: {
   daysOut: number;
   byMonth: number[];
   peak: number | null;
+  voice: Voice;
 }) {
   return (
     <>
@@ -287,9 +312,7 @@ function DaysSlide({
       <Line wait={200}>{daysOut === 1 ? "day out" : "days out"}</Line>
       <MonthBars byMonth={byMonth} peak={peak} />
       {peak !== null && (
-        <Line wait={1500} className="text-base">
-          Busiest month: {monthName(peak + 1)}
-        </Line>
+        <Tagline wait={1500}>{busiestMonthLine(peak + 1, monthName(peak + 1), voice)}</Tagline>
       )}
     </>
   );
@@ -335,7 +358,7 @@ function PumpSlide({
         <blockquote
           className={clsx(
             styles.up,
-            "line-clamp-4 border-l-4 border-current/40 pl-4 text-lg italic",
+            "line-clamp-10 border-l-4 border-current/40 pl-4 text-lg italic",
           )}
           style={delay(1600)}
         >
@@ -348,7 +371,15 @@ function PumpSlide({
 
 /** The hardest send of each discipline climbed, one under another. A
  * single discipline gets the whole card. */
-function HardestSlide({ sends }: { sends: Extract<StorySlide, { kind: "hardest" }>["sends"] }) {
+function HardestSlide({
+  sends,
+  year,
+  voice,
+}: {
+  sends: Extract<StorySlide, { kind: "hardest" }>["sends"];
+  year: number;
+  voice: Voice;
+}) {
   const one = sends.length === 1;
   return (
     <>
@@ -356,6 +387,7 @@ function HardestSlide({ sends }: { sends: Extract<StorySlide, { kind: "hardest" 
       <Eyebrow>
         {one ? `Hardest send · ${DISCIPLINE_LABELS[sends[0].type]}` : "Hardest sends"}
       </Eyebrow>
+      <Tagline wait={100}>{hardestHeadline(sends.length, year, voice)}</Tagline>
       <ul className="flex flex-col gap-5">
         {sends.map((top, index) => (
           <li key={top.type} className="flex flex-col gap-1">
@@ -396,7 +428,7 @@ function HardestSlide({ sends }: { sends: Extract<StorySlide, { kind: "hardest" 
 
 /** The biggest bouldering day: sends and vPoints side by side, then the
  * problems sent. */
-function RampageSlide({ day }: { day: DayHighlight }) {
+function RampageSlide({ day, voice }: { day: DayHighlight; voice: Voice }) {
   return (
     <>
       <Eyebrow>Boulder rampage</Eyebrow>
@@ -431,6 +463,7 @@ function RampageSlide({ day }: { day: DayHighlight }) {
           </li>
         ))}
       </ul>
+      <Tagline wait={1600}>{voice.You} unlocked that mental float clarity.</Tagline>
     </>
   );
 }
@@ -482,7 +515,7 @@ function NewGradesSlide({
                   className={clsx(
                     styles.up,
                     "border-l-4 border-current/40 pl-3 italic",
-                    one ? "line-clamp-3 text-lg" : "line-clamp-2 text-base",
+                    one ? "line-clamp-10 text-lg" : "line-clamp-4 text-base",
                   )}
                   style={delay(700 + wait)}
                 >
@@ -538,7 +571,14 @@ export function SlideContent({
     case "title":
       return <TitleSlide year={slide.year} whose={whose} />;
     case "days":
-      return <DaysSlide daysOut={slide.daysOut} byMonth={slide.byMonth} peak={slide.peakMonth} />;
+      return (
+        <DaysSlide
+          daysOut={slide.daysOut}
+          byMonth={slide.byMonth}
+          peak={slide.peakMonth}
+          voice={voiceOf(whose)}
+        />
+      );
     case "totals":
       return (
         <>
@@ -561,12 +601,15 @@ export function SlideContent({
               <Line wait={700}>{slide.areas === 1 ? "area visited" : "areas visited"}</Line>
             </div>
           </div>
+          <Tagline wait={1100}>
+            {voiceOf(whose).You} kept the logbook busy with fresh ticks.
+          </Tagline>
         </>
       );
     case "rampage":
-      return <RampageSlide day={slide.day} />;
+      return <RampageSlide day={slide.day} voice={voiceOf(whose)} />;
     case "hardest":
-      return <HardestSlide sends={slide.sends} />;
+      return <HardestSlide sends={slide.sends} year={slide.year} voice={voiceOf(whose)} />;
     case "new-grades":
       return <NewGradesSlide disciplines={slide.disciplines} />;
     case "new-ground":
@@ -593,6 +636,9 @@ export function SlideContent({
               </li>
             ))}
           </ul>
+          <Tagline wait={1700}>
+            Always down for a new approach trail (and getting slightly lost on it).
+          </Tagline>
         </>
       );
     case "trip":
@@ -618,6 +664,7 @@ export function SlideContent({
               {text}
             </Line>
           ))}
+          <Tagline wait={1700}>Bags packed, forearms pumped, tick list stacked.</Tagline>
         </>
       );
     case "partner":
@@ -640,6 +687,7 @@ export function SlideContent({
             <Ticker value={slide.days} wait={700} className="font-semibold" />{" "}
             {slide.days === 1 ? "day" : "days"} out together
           </Line>
+          <Tagline wait={1200}>Every good send starts with a solid catch (or a good spot).</Tagline>
         </>
       );
     case "project":
@@ -662,6 +710,7 @@ export function SlideContent({
             </Big>
             <Line wait={900}>sessions and counting</Line>
           </div>
+          <Tagline wait={1400}>Putting this one on notice for {slide.nextYear}.</Tagline>
         </>
       );
     case "pump":

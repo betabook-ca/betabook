@@ -17,6 +17,7 @@ export type StorySlide =
   | { kind: "rampage"; day: DayHighlight }
   | {
       kind: "hardest";
+      year: number;
       /** The hardest send of each discipline, boulder, sport then trad. */
       sends: { type: ClimbType; label: string; climbName: string; dateSent: string }[];
     }
@@ -37,7 +38,7 @@ export type StorySlide =
     }
   | { kind: "trip"; trip: TripCard }
   | { kind: "partner"; name: string; image: string | null; days: number }
-  | { kind: "project"; climbName: string; label: string; sessions: number }
+  | { kind: "project"; climbName: string; label: string; sessions: number; nextYear: number }
   | {
       kind: "pump";
       climbName: string;
@@ -55,14 +56,14 @@ const NEW_GRADE_STEPS = 4;
 type Chapters = YearReview["chapters"];
 
 /** The hardest send of each discipline, boulder, sport then trad. */
-function hardestSlide(c: Chapters): StorySlide | null {
+function hardestSlide(c: Chapters, year: number): StorySlide | null {
   const sends = CLIMB_TYPES.flatMap((type) => {
     const top = c.hardest.disciplines.find((ranking) => ranking.type === type)?.rows[0];
     return top
       ? [{ type, label: top.label, climbName: top.climbName, dateSent: top.dateSent }]
       : [];
   });
-  return sends.length ? { kind: "hardest", sends } : null;
+  return sends.length ? { kind: "hardest", year, sends } : null;
 }
 
 /** Each discipline's steps up to a new grade, its last few kept. */
@@ -124,7 +125,7 @@ export function storySlides(review: YearReview): StorySlide[] {
   // The story's big day is bouldering's: a session of problems, not routes.
   if (c.boulderRampage) slides.push({ kind: "rampage", day: c.boulderRampage });
 
-  const hardest = hardestSlide(c);
+  const hardest = hardestSlide(c, year);
   if (hardest) slides.push(hardest);
   const unlocked = newGradesSlide(c);
   if (unlocked) slides.push(unlocked);
@@ -156,6 +157,7 @@ export function storySlides(review: YearReview): StorySlide[] {
       climbName: project.climbName,
       label: project.label,
       sessions: project.sessions,
+      nextYear: year + 1,
     });
 
   const pump = pumpSlide(c);
@@ -186,4 +188,31 @@ export function tripLines(trip: TripCard): [string, string] {
     sent.join(" · "),
     [formatTripDates(trip.startDate, trip.endDate), where].filter(Boolean).join(" · "),
   ];
+}
+
+/** Who the story talks to: "you" on the owner's page, the owner by name on
+ * a link. `whose` is the player's "Your" or "Sam's". */
+export type Voice = { you: string; You: string; your: string; Your: string };
+export function voiceOf(whose: string): Voice {
+  if (whose === "Your") return { you: "you", You: "You", your: "your", Your: "Your" };
+  const name = whose.replace(/['’]s$/, "");
+  return { you: name, You: name, your: whose, Your: whose };
+}
+
+/** The days card's line for the busiest month (1–12). */
+export function busiestMonthLine(month: number, monthName: string, voice: Voice): string {
+  if (month <= 2) return `New year, same obsession. ${monthName} was ${voice.your} peak.`;
+  if (month <= 5) return `Winter training paid off—${voice.you} broke out in ${monthName}.`;
+  if (month <= 8) return `Chasing long days and late sunsets—${monthName} was peak season.`;
+  if (month === 9) return "Sendtember lived up to the hype.";
+  if (month === 10) return `Rocktober delivered—crisp temps and ${voice.your} busiest month.`;
+  return `No off-season for ${voice.you}. ${monthName} was a mad dash to the finish.`;
+}
+
+/** The hardest card's headline, by how many disciplines it covers. */
+export function hardestHeadline(disciplines: number, year: number, voice: Voice): string {
+  if (disciplines >= 3) return `${voice.Your} ${year} triple crown.`;
+  if (disciplines === 2)
+    return `Double trouble: ${voice.your} hardest ticks across both disciplines.`;
+  return `Laser-focused—${voice.your} hardest tick of ${year}.`;
 }

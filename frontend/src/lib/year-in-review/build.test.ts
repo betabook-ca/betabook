@@ -4,7 +4,7 @@ import { BOULDER_HUECO, DEFAULT_GRADE_PREFERENCES } from "@/lib/grades";
 
 import { buildYearInReview } from "./build";
 import { commonAncestor, homeArea } from "./places";
-import { storySlides } from "./story";
+import { busiestMonthLine, hardestHeadline, storySlides, voiceOf } from "./story";
 import type { YearAreaMap, YearReviewInput, YearSendRow, YearSessionRow } from "./types";
 
 /** Canada(1) › BC(2) › Squamish(3) › Grand Wall(4) / Chief(5); Ontario(6) › Lion's Head(7). */
@@ -487,5 +487,38 @@ describe("story slides", () => {
     const review = build({ sends: routes });
     expect(review.chapters.sportRampage).not.toBeNull();
     expect(storySlides(review).map((slide) => slide.kind)).not.toContain("rampage");
+  });
+});
+
+describe("story wording", () => {
+  const you = voiceOf("Your");
+  const sam = voiceOf("Sam Example's");
+
+  it("names the busiest month's season", () => {
+    expect(busiestMonthLine(2, "February", you)).toBe(
+      "New year, same obsession. February was your peak.",
+    );
+    expect(busiestMonthLine(4, "April", sam)).toBe(
+      "Winter training paid off—Sam Example broke out in April.",
+    );
+    expect(busiestMonthLine(7, "July", you)).toBe(
+      "Chasing long days and late sunsets—July was peak season.",
+    );
+    expect(busiestMonthLine(9, "September", you)).toBe("Sendtember lived up to the hype.");
+    expect(busiestMonthLine(10, "October", sam)).toBe(
+      "Rocktober delivered—crisp temps and Sam Example's busiest month.",
+    );
+    expect(busiestMonthLine(12, "December", you)).toBe(
+      "No off-season for you. December was a mad dash to the finish.",
+    );
+  });
+
+  it("heads the hardest sends by how many disciplines they cover", () => {
+    expect(hardestHeadline(3, 2026, you)).toBe("Your 2026 triple crown.");
+    expect(hardestHeadline(3, 2026, sam)).toBe("Sam Example's 2026 triple crown.");
+    expect(hardestHeadline(2, 2026, you)).toBe(
+      "Double trouble: your hardest ticks across both disciplines.",
+    );
+    expect(hardestHeadline(1, 2026, you)).toBe("Laser-focused—your hardest tick of 2026.");
   });
 });
