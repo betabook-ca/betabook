@@ -43,6 +43,18 @@ export type StorySlide =
       areas: number;
       firstVisits: { name: string; days: number }[];
     }
+  | {
+      kind: "home";
+      name: string;
+      /** The areas above it, "Canada › BC". */
+      above: string | null;
+      days: number;
+      totalDays: number;
+      sends: number;
+      /** No one crag stood out: the card names the region the days shared. */
+      spread: boolean;
+      breakdown: { name: string; days: number }[];
+    }
   | { kind: "trip"; trip: TripCard }
   | { kind: "partner"; name: string; image: string | null; days: number }
   | { kind: "project"; climbName: string; label: string; sessions: number; nextYear: number }
@@ -80,6 +92,9 @@ function hardestSlide(c: Chapters, year: number): StorySlide | null {
 function where(place: YearPlace | null): string | null {
   return place?.trail.slice(-2).join(" › ") || null;
 }
+
+/** How many of the home crag's walls the card lists. */
+const HOME_BREAKDOWN = 3;
 
 function newGradesSlide(c: Chapters): StorySlide | null {
   const disciplines = CLIMB_TYPES.flatMap((type) => {
@@ -158,6 +173,19 @@ export function storySlides(review: YearReview): StorySlide[] {
       firstVisits: c.newGround.firstVisits
         .slice(0, FIRST_VISITS)
         .map(({ place, days }) => ({ name: place.name, days })),
+    });
+
+  const home = c.homeTurf;
+  if (home)
+    slides.push({
+      kind: "home",
+      name: home.place.name,
+      above: home.place.trail.slice(0, -1).join(" › ") || null,
+      days: home.days,
+      totalDays: home.totalDays,
+      sends: home.sends,
+      spread: home.spread,
+      breakdown: home.breakdown.slice(0, HOME_BREAKDOWN),
     });
 
   const trip = c.trips?.biggest;

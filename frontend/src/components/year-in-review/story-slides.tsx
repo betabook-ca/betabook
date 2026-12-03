@@ -193,6 +193,7 @@ const THEME: Record<StorySlide["kind"], string> = {
   hardest: styles.rust,
   "new-grades": styles.night,
   "new-ground": styles.blue,
+  home: styles.night,
   trip: styles.ochre,
   partner: styles.rust,
   project: styles.project,
@@ -497,6 +498,60 @@ function RampageSlide({ day, voice }: { day: DayHighlight; voice: Voice }) {
 
 /** The highest new grade of each discipline, stamped in, with the steps
  * that led to it. One discipline gets the whole card. */
+function HomeSlide({ slide }: { slide: Extract<StorySlide, { kind: "home" }> }) {
+  return (
+    <>
+      <StoryArt art={SCENES.home} />
+      <Eyebrow>{slide.spread ? "All over the map" : "Home crag"}</Eyebrow>
+      <div className="flex flex-col gap-1">
+        <p
+          className={clsx(styles.stamp, "font-display text-5xl leading-tight font-semibold")}
+          style={delay(200)}
+        >
+          {slide.name}
+        </p>
+        {slide.above && (
+          <p className={clsx(styles.up, "text-base opacity-80")} style={delay(400)}>
+            {slide.above}
+          </p>
+        )}
+      </div>
+      <div>
+        <Big wait={600}>
+          <Ticker value={slide.days} wait={600} />
+        </Big>
+        <Line wait={800}>
+          {slide.spread
+            ? `days out around ${slide.name}`
+            : `of ${slide.totalDays} days out, with ${plural(slide.sends, "send")}`}
+        </Line>
+      </div>
+      {slide.breakdown.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {slide.breakdown.map((wall, index) => (
+            <li
+              key={wall.name}
+              className={clsx(
+                styles.up,
+                "flex justify-between gap-3 border-b border-current/30 pb-2 text-lg",
+              )}
+              style={delay(1000 + index * 250)}
+            >
+              <span className="truncate font-semibold">{wall.name}</span>
+              <span className="shrink-0 opacity-80">{plural(wall.days, "day")}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Tagline wait={1800}>
+        {slide.spread
+          ? "No home crag, just a lot of good ones."
+          : "Where the approach is muscle memory."}
+      </Tagline>
+    </>
+  );
+}
+
 function NewGradesSlide({
   disciplines,
 }: {
@@ -673,6 +728,8 @@ export function SlideContent({
           </Tagline>
         </>
       );
+    case "home":
+      return <HomeSlide slide={slide} />;
     case "trip":
       return (
         <>

@@ -527,3 +527,18 @@ it("writes story-card dates short enough to sit beside a climb's name", () => {
   expect(storyDate("2026-06-25")).toBe("Jun 25, '26");
   expect(storyDate("2027-01-01")).toBe("Jan 1, '27");
 });
+
+it("names the home crag right after the new areas", () => {
+  const sends = [1, 2, 3].map((day) => send(`2026-05-0${day}`, 3, { areaId: 4 }));
+  const slides = storySlides(build({ sends }));
+  const kinds = slides.map((slide) => slide.kind);
+  expect(kinds.indexOf("home")).toBe(kinds.indexOf("new-ground") + 1);
+  expect(slides.find((slide) => slide.kind === "home")).toMatchObject({
+    name: "Grand Wall",
+    above: "BC › Squamish",
+    days: 3,
+    totalDays: 3,
+    sends: 3,
+    spread: false,
+  });
+});

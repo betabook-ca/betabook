@@ -192,6 +192,12 @@ export const PIECES = {
       star(146, 152, 15, 6, 7, 0.1),
     ],
   },
+  // A tent pitched at the crag, its door open.
+  tent: {
+    width: 100,
+    height: 90,
+    parts: ["M4 86 L50 6 L96 86 Z M50 40 L64 86 L36 86 Z", "M47 2 L53 2 L53 10 L47 10 Z"],
+  },
   // A map pin with its hole.
   pin: {
     width: 60,
@@ -345,7 +351,7 @@ const GEAR: Spot[] = [
   { piece: "brush", x: 0.2, y: 0.1, size: 0.09, turn: -65, motion: "float" },
 ];
 
-export type ArtScene = "gear" | "rampage" | "grades" | "explore" | "trip" | "partner";
+export type ArtScene = "gear" | "rampage" | "grades" | "explore" | "home" | "trip" | "partner";
 
 export const SCENES: Record<ArtScene, Placement[]> = {
   gear: place(GEAR),
@@ -386,6 +392,11 @@ export const SCENES: Record<ArtScene, Placement[]> = {
   explore: place([
     { piece: "compass", x: 0.82, y: 0.13, size: 0.24, turn: 12, motion: "float" },
     { piece: "trail", x: 0.55, y: 0.13, size: 0.11, turn: -90, motion: "still" },
+    { piece: "pin", x: 0.13, y: 0.9, size: 0.11, turn: -8, motion: "float", opacity: 0.1 },
+    { piece: "peaks", x: 0.68, y: 0.95, size: 0.44, turn: 0, motion: "still", opacity: 0.1 },
+  ]),
+  home: place([
+    { piece: "tent", x: 0.82, y: 0.13, size: 0.22, turn: 0, motion: "float" },
     { piece: "pin", x: 0.13, y: 0.9, size: 0.11, turn: -8, motion: "float", opacity: 0.1 },
     { piece: "peaks", x: 0.68, y: 0.95, size: 0.44, turn: 0, motion: "still", opacity: 0.1 },
   ]),

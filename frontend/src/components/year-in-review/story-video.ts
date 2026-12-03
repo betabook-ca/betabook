@@ -119,6 +119,7 @@ const THEME: Record<StorySlide["kind"], Fill> = {
   hardest: "rust",
   "new-grades": "night",
   "new-ground": "blue",
+  home: "night",
   trip: "ochre",
   partner: "rust",
   project: "project",
@@ -463,6 +464,56 @@ function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-groun
   );
 }
 
+function drawHome(draw: Draw, slide: Extract<StorySlide, { kind: "home" }>) {
+  const { ctx, t, ink } = draw;
+  shapes(draw, SCENES.home);
+  eyebrow(draw, slide.spread ? "All over the map" : "Home crag", 400);
+  let next = heading(draw, slide.name, 560, 110, pose.stamp(t, 200));
+  if (slide.above) {
+    ctx.font = `400 46px ${BODY}`;
+    line(draw, fit(ctx, slide.above, CONTENT), next - 20, 400, 46, 0.8);
+    next += 50;
+  }
+  big(draw, tickAt(slide.days, t, 600), next + 230, 600);
+  line(
+    draw,
+    slide.spread
+      ? `days out around ${slide.name}`
+      : `of ${slide.totalDays} days out, with ${plural(slide.sends, "send")}`,
+    next + 320,
+    800,
+    54,
+  );
+  let y = next + 470;
+  for (const [index, wall] of slide.breakdown.entries()) {
+    const motion = pose.up(t, 1000 + index * 250);
+    const days = plural(wall.days, "day");
+    ctx.font = `400 52px ${BODY}`;
+    const daysWidth = ctx.measureText(days).width;
+    ctx.font = `600 56px ${BODY}`;
+    text(draw, fit(ctx, wall.name, CONTENT - daysWidth - 40), PAD, y, {
+      size: 56,
+      weight: 600,
+      pose: motion,
+    });
+    text(draw, days, VIDEO_WIDTH - PAD, y, { size: 52, align: "right", alpha: 0.8, pose: motion });
+    ctx.save();
+    ctx.globalAlpha = 0.3 * motion.alpha;
+    ctx.fillStyle = ink;
+    ctx.fillRect(PAD, y + 34, CONTENT, 3);
+    ctx.restore();
+    y += 110;
+  }
+  tagline(
+    draw,
+    slide.spread
+      ? "No home crag, just a lot of good ones."
+      : "Where the approach is muscle memory.",
+    y + 50,
+    1800,
+  );
+}
+
 function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
   shapes(draw, SCENES.trip);
   eyebrow(draw, "Biggest trip", 560);
@@ -757,6 +808,8 @@ function drawCard(
       return drawNewGrades(draw, slide);
     case "new-ground":
       return drawNewGround(draw, slide);
+    case "home":
+      return drawHome(draw, slide);
     case "trip":
       return drawTrip(draw, slide);
     case "partner":
