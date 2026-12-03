@@ -192,11 +192,13 @@ export const PIECES = {
       star(146, 152, 15, 6, 7, 0.1),
     ],
   },
-  // A tent pitched at the crag, its door open.
-  tent: {
+  // A heart, for the home crag.
+  heart: {
     width: 100,
     height: 90,
-    parts: ["M4 86 L50 6 L96 86 Z M50 40 L64 86 L36 86 Z", "M47 2 L53 2 L53 10 L47 10 Z"],
+    parts: [
+      "M50 86 C50 86 4 58 4 28 C4 14 15 4 28 4 C38 4 46 10 50 18 C54 10 62 4 72 4 C85 4 96 14 96 28 C96 58 50 86 50 86 Z",
+    ],
   },
   // A map pin with its hole.
   pin: {
@@ -396,7 +398,7 @@ export const SCENES: Record<ArtScene, Placement[]> = {
     { piece: "peaks", x: 0.68, y: 0.95, size: 0.44, turn: 0, motion: "still", opacity: 0.1 },
   ]),
   home: place([
-    { piece: "tent", x: 0.82, y: 0.13, size: 0.22, turn: 0, motion: "float" },
+    { piece: "heart", x: 0.82, y: 0.13, size: 0.22, turn: 0, motion: "float" },
     { piece: "pin", x: 0.13, y: 0.9, size: 0.11, turn: -8, motion: "float", opacity: 0.1 },
     { piece: "peaks", x: 0.68, y: 0.95, size: 0.44, turn: 0, motion: "still", opacity: 0.1 },
   ]),

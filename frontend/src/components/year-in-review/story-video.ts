@@ -506,9 +506,7 @@ function drawHome(draw: Draw, slide: Extract<StorySlide, { kind: "home" }>) {
   }
   tagline(
     draw,
-    slide.spread
-      ? "No home crag, just a lot of good ones."
-      : "Where the approach is muscle memory.",
+    slide.spread ? "No home crag, just a lot of good ones." : "Home is where the heart is.",
     y + 50,
     1800,
   );

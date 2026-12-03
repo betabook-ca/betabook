@@ -544,9 +544,7 @@ function HomeSlide({ slide }: { slide: Extract<StorySlide, { kind: "home" }> }) 
         </ul>
       )}
       <Tagline wait={1800}>
-        {slide.spread
-          ? "No home crag, just a lot of good ones."
-          : "Where the approach is muscle memory."}
+        {slide.spread ? "No home crag, just a lot of good ones." : "Home is where the heart is."}
       </Tagline>
     </>
   );
