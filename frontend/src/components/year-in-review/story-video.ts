@@ -639,11 +639,11 @@ function drawOutro(draw: Draw, year: number, logo: HTMLImageElement | null) {
   heading(draw, `That was ${year}.`, 860, 170, pose.pop(t, 200));
   const fade = pose.up(t, 900);
   if (logo && fade.alpha > 0) {
-    const width = 560;
+    const width = 720;
     const height = (width * logo.naturalHeight) / Math.max(1, logo.naturalWidth);
     ctx.save();
     ctx.globalAlpha = fade.alpha;
-    ctx.drawImage(logo, (VIDEO_WIDTH - width) / 2, 1360 + fade.dy * 30, width, height);
+    ctx.drawImage(logo, (VIDEO_WIDTH - width) / 2, 1260 + fade.dy * 30, width, height);
     ctx.restore();
   }
   text(draw, "betabook.ca", VIDEO_WIDTH / 2, 1800, {

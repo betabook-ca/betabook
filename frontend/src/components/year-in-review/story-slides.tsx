@@ -267,7 +267,7 @@ function OutroSlide({
         alt={SITE_LOCKUP_ALT}
         width={500}
         height={320}
-        className={clsx(styles.up, "h-auto w-full max-w-60")}
+        className={clsx(styles.up, "mx-auto h-auto w-full max-w-80")}
         style={delay(500)}
       />
       <div className={clsx(styles.up, "relative z-10 flex flex-col gap-3")} style={delay(700)}>
