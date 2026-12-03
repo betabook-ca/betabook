@@ -85,11 +85,9 @@ export function useStoryVideo({
 }
 
 /** The download control. Hidden where the browser can't make an MP4. */
-const KEEP_NOTE =
-  "Anyone you send this video to can keep it, even after you stop sharing your year.";
 const ERROR_NOTE = "Couldn't make the video. Try again.";
 
-/** Beside Play on the cover: the icon alone, its consequence in a tooltip. */
+/** Beside Play on the cover: the icon alone, named in a tooltip. */
 function CompactDownload({ video }: { video: StoryVideo }) {
   const noteId = useId();
   if (video.status === "rendering")
@@ -110,24 +108,26 @@ function CompactDownload({ video }: { video: StoryVideo }) {
         </Button>
       </span>
     );
-  const note = video.status === "error" ? ERROR_NOTE : KEEP_NOTE;
+  const failed = video.status === "error";
   return (
     <Tooltip.Root delay={200}>
-      <span id={noteId} className="sr-only">
-        {note}
-      </span>
+      {failed && (
+        <span id={noteId} className="sr-only">
+          {ERROR_NOTE}
+        </span>
+      )}
       <Button
         isIconOnly
         size="lg"
         aria-label="Download video"
-        aria-describedby={noteId}
+        aria-describedby={failed ? noteId : undefined}
         onPress={video.start}
         className="size-14 rounded-full bg-current/15 text-current"
       >
         <Download aria-hidden className="size-6" />
       </Button>
       <Tooltip.Content placement="bottom end" className="max-w-xs break-normal">
-        {note}
+        {failed ? ERROR_NOTE : "Download"}
       </Tooltip.Content>
     </Tooltip.Root>
   );

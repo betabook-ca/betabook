@@ -31,9 +31,9 @@ it("offers the download to the owner only, and only where the browser can make a
   expect(screen.queryByRole("button", { name: "Download video" })).not.toBeInTheDocument();
 
   rerender(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
-  // Icon only on the cover; what a file means is said on the button itself.
+  // Icon only on the cover, with no note beside it.
   const download = await screen.findByRole("button", { name: "Download video" });
-  expect(download).toHaveAccessibleDescription(/can keep it, even after you stop sharing/);
+  expect(download).not.toHaveAccessibleDescription();
 
   vi.mocked(canMakeStoryVideo).mockResolvedValue(false);
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
