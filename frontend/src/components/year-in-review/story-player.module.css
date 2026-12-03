@@ -68,6 +68,17 @@
   animation-delay: var(--d, 0ms);
 }
 
+/* Gear behind the cards. A quickdraw hangs from its top carabiner. */
+.float {
+  animation: float 4s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0ms);
+}
+.swing {
+  transform-origin: 50% 0;
+  animation: swing 2.5s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0ms);
+}
+
 @keyframes rise {
   from {
     transform: scaleY(0);
@@ -123,13 +134,32 @@
   }
 }
 
+@keyframes float {
+  from {
+    transform: translateY(6%) rotate(-6deg);
+  }
+  to {
+    transform: translateY(-6%) rotate(6deg);
+  }
+}
+@keyframes swing {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+
 /* Reduced motion: every slide shows its final state at once. */
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .grow,
   .up,
   .pop,
-  .drift {
+  .drift,
+  .float,
+  .swing {
     animation: none;
   }
   .stamp {

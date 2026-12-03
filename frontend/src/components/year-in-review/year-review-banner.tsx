@@ -1,5 +1,5 @@
 import { Button } from "@heroui/react";
-import { Sparkles, X } from "lucide-react";
+import { CalendarDays, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 
@@ -57,7 +57,7 @@ export function YearReviewBanner() {
       aria-label={`Your ${status.year} year in review`}
       className="mb-4 flex items-center gap-3 rounded-panel bg-accent px-4 py-3 text-accent-foreground"
     >
-      <Sparkles aria-hidden="true" className="size-5 shrink-0" />
+      <CalendarDays aria-hidden="true" className="size-5 shrink-0" />
       <p className="min-w-0 flex-1 text-sm font-medium">Your {status.year} in climbing is ready.</p>
       <AppLink
         href={yearReviewPath(status.userId, status.year)}

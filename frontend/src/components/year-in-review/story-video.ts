@@ -10,6 +10,7 @@ import {
   type StorySlide,
   type Voice,
 } from "@/lib/year-in-review";
+import { GEAR, GEAR_SPOTS, gearPose } from "@/lib/year-in-review/story-gear";
 import { CARD_MS, pose, riseAt, tickAt, type Pose } from "@/lib/year-in-review/story-motion";
 
 /** The downloadable story: every card drawn frame by frame on a canvas from
@@ -233,19 +234,30 @@ function heading(draw: Draw, value: string, y: number, size: number, motion: Pos
   return baseline;
 }
 
+/** The gear behind a card, posed for this frame; see story-gear. */
 function shapes(draw: Draw) {
   const { ctx, t, ink } = draw;
-  const drift = Math.sin((t / 6000) * Math.PI);
   ctx.save();
   ctx.fillStyle = ink;
-  ctx.globalAlpha = 0.1;
-  ctx.beginPath();
-  ctx.arc(VIDEO_WIDTH - 80 + drift * 40, 220 - drift * 30, 260, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 0.07;
-  ctx.beginPath();
-  ctx.roundRect(-120 + drift * 30, VIDEO_HEIGHT - 420 - drift * 20, 560, 560, 220);
-  ctx.fill();
+  ctx.globalAlpha = 0.15;
+  for (const [position, gear] of GEAR.entries()) {
+    const spot = GEAR_SPOTS[gear.name];
+    const scale = (spot.size * VIDEO_WIDTH) / gear.width;
+    const height = gear.height * scale;
+    const { rotate, lift } = gearPose(gear.motion, t, position * 1700);
+    // A quickdraw turns about its top; the rest turn about their centre.
+    const pivot = gear.motion === "swing" ? -height / 2 : 0;
+    ctx.save();
+    ctx.translate(spot.x * VIDEO_WIDTH, spot.y * VIDEO_HEIGHT + pivot - lift * height);
+    ctx.rotate(((spot.turn + rotate) * Math.PI) / 180);
+    ctx.scale(scale, scale);
+    ctx.translate(-gear.width / 2, gear.motion === "swing" ? 0 : -gear.height / 2);
+    for (const part of gear.parts) {
+      // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- canvas fill, not Array.fill.
+      ctx.fill(new Path2D(part), "evenodd");
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -271,6 +283,7 @@ function drawTitle(draw: Draw, year: number, whose: string) {
 }
 
 function drawDays(draw: Draw, slide: Extract<StorySlide, { kind: "days" }>) {
+  shapes(draw);
   eyebrow(draw, "Days outside", 520);
   big(draw, tickAt(slide.daysOut, draw.t), 820);
   line(draw, slide.daysOut === 1 ? "day out" : "days out", 910, 200);
@@ -315,6 +328,7 @@ function drawTotals(draw: Draw, slide: Extract<StorySlide, { kind: "totals" }>) 
 }
 
 function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>) {
+  shapes(draw);
   const { ctx, t, ink } = draw;
   eyebrow(draw, "Boulder rampage", 520);
   big(draw, tickAt(slide.day.sends, t), 820);
@@ -443,6 +457,7 @@ function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-groun
 }
 
 function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
+  shapes(draw);
   eyebrow(draw, "Biggest trip", 560);
   heading(draw, slide.trip.name, 740, 120, pose.stamp(draw.t, 200));
   big(draw, tickAt(slide.trip.climbingDays, draw.t, 600), 1200, 600);

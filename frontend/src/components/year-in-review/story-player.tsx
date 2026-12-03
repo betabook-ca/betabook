@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import type { StorySlide } from "@/lib/year-in-review";
 
-import { SlideContent, slideTheme } from "./story-slides";
+import { GearLayer, SlideContent, slideTheme } from "./story-slides";
 import { StoryVideoDownload, useStoryVideo } from "./story-video-download";
 
 import styles from "./story-player.module.css";
@@ -131,6 +131,13 @@ export function StoryStage({
   );
 }
 
+/** The cover is a short strip, so it keeps two small pieces in its corners,
+ * clear of the title. */
+const COVER_GEAR = {
+  cam: { x: 0.95, y: 0.22, size: 0.09, turn: 18 },
+  nut: { x: 0.55, y: 0.95, size: 0.035, turn: -14 },
+};
+
 /**
  * The playable recap: a cover card at the top of the page, and the story in
  * a dialog once Play is pressed, never on its own. Full screen on phones, a
@@ -161,20 +168,7 @@ export function YearReviewStoryPlayer({
           "relative flex items-center justify-between gap-4 overflow-hidden rounded-panel px-6 py-6",
         )}
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <span
-            className={clsx(
-              styles.drift,
-              "absolute -top-12 right-24 size-40 rounded-full bg-current opacity-10",
-            )}
-          />
-          <span
-            className={clsx(
-              styles.drift,
-              "absolute -bottom-14 left-1/3 size-32 rounded-[40%] bg-current opacity-[0.08]",
-            )}
-          />
-        </div>
+        <GearLayer spots={COVER_GEAR} />
         <div className="relative flex min-w-0 flex-col gap-1">
           <span className="text-xs font-semibold tracking-widest uppercase opacity-80">
             Year in review

@@ -17,6 +17,7 @@ import {
   type StorySlide,
   type Voice,
 } from "@/lib/year-in-review";
+import { GEAR, GEAR_SPOTS } from "@/lib/year-in-review/story-gear";
 
 import styles from "./story-player.module.css";
 
@@ -106,30 +107,40 @@ function Tagline({ children, wait }: { children: ReactNode; wait: number }) {
   );
 }
 
-/** Soft shapes drifting behind a slide, for colour and movement. */
-function Shapes() {
+const GEAR_MOTION = { float: styles.float, swing: styles.swing };
+
+/** Climbing gear moving behind a card: a shoe bobbing, a quickdraw swinging,
+ * a nut floating, a cam rocking and a brush bobbing. `spots` places each piece; a piece with
+ * no spot is left out. */
+export function GearLayer({ spots = GEAR_SPOTS }: { spots?: Partial<typeof GEAR_SPOTS> }) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      <span
-        className={clsx(
-          styles.drift,
-          "absolute -top-10 -right-12 size-48 rounded-full bg-current opacity-10",
-        )}
-      />
-      <span
-        className={clsx(
-          styles.drift,
-          "absolute -bottom-16 -left-10 size-56 rounded-[40%] bg-current opacity-[0.07]",
-        )}
-        style={delay(-2000)}
-      />
-      <span
-        className={clsx(
-          styles.drift,
-          "absolute top-1/3 right-6 size-10 rotate-12 rounded-md bg-current opacity-15",
-        )}
-        style={delay(-4000)}
-      />
+      {GEAR.map((gear, position) => {
+        const spot = spots[gear.name];
+        if (!spot) return null;
+        return (
+          <span
+            key={gear.name}
+            className="absolute block"
+            style={{
+              left: `${spot.x * 100}%`,
+              top: `${spot.y * 100}%`,
+              width: `${spot.size * 100}%`,
+              transform: `translate(-50%, -50%) rotate(${spot.turn}deg)`,
+            }}
+          >
+            <svg
+              viewBox={`0 0 ${gear.width} ${gear.height}`}
+              className={clsx(GEAR_MOTION[gear.motion], "block h-auto w-full opacity-15")}
+              style={delay(position * -1700)}
+            >
+              {gear.parts.map((part) => (
+                <path key={part} d={part} fill="currentColor" fillRule="evenodd" />
+              ))}
+            </svg>
+          </span>
+        );
+      })}
     </div>
   );
 }
@@ -222,7 +233,7 @@ function TitleSlide({ year, whose }: { year: number; whose: string }) {
   );
   return (
     <>
-      <Shapes />
+      <GearLayer />
       <Eyebrow>Year in review</Eyebrow>
       <p
         className="font-display text-[7.5rem] leading-none font-semibold"
@@ -253,7 +264,7 @@ function OutroSlide({
 }) {
   return (
     <>
-      <Shapes />
+      <GearLayer />
       <Eyebrow>Year in review</Eyebrow>
       <p
         className={clsx(styles.pop, "font-display text-6xl leading-tight font-semibold")}
@@ -305,6 +316,7 @@ function DaysSlide({
 }) {
   return (
     <>
+      <GearLayer />
       <Eyebrow>Days outside</Eyebrow>
       <Big>
         <Ticker value={daysOut} />
@@ -383,7 +395,7 @@ function HardestSlide({
   const one = sends.length === 1;
   return (
     <>
-      <Shapes />
+      <GearLayer />
       <Eyebrow>
         {one ? `Hardest send · ${DISCIPLINE_LABELS[sends[0].type]}` : "Hardest sends"}
       </Eyebrow>
@@ -431,6 +443,7 @@ function HardestSlide({
 function RampageSlide({ day, voice }: { day: DayHighlight; voice: Voice }) {
   return (
     <>
+      <GearLayer />
       <Eyebrow>Boulder rampage</Eyebrow>
       <div className="flex flex-wrap gap-x-10 gap-y-4">
         <div>
@@ -478,7 +491,7 @@ function NewGradesSlide({
   const one = disciplines.length === 1;
   return (
     <>
-      <Shapes />
+      <GearLayer />
       <Eyebrow>New grade unlocked</Eyebrow>
       <ul className="flex flex-col gap-6">
         {disciplines.map((discipline, index) => {
@@ -582,7 +595,7 @@ export function SlideContent({
     case "totals":
       return (
         <>
-          <Shapes />
+          <GearLayer />
           <Eyebrow>The year at a glance</Eyebrow>
           <div className="flex flex-col gap-6">
             <div>
@@ -615,7 +628,7 @@ export function SlideContent({
     case "new-ground":
       return (
         <>
-          <Shapes />
+          <GearLayer />
           <Eyebrow>Exploring new areas</Eyebrow>
           <Big>
             <Ticker value={slide.areas} />
@@ -644,6 +657,7 @@ export function SlideContent({
     case "trip":
       return (
         <>
+          <GearLayer />
           <Eyebrow>Biggest trip</Eyebrow>
           <p
             className={clsx(styles.stamp, "font-display text-5xl leading-tight font-semibold")}
@@ -670,7 +684,7 @@ export function SlideContent({
     case "partner":
       return (
         <>
-          <Shapes />
+          <GearLayer />
           <Eyebrow>Favourite partner</Eyebrow>
           <span className={clsx(styles.pop, "block w-fit")} style={delay(200)}>
             <UserAvatar

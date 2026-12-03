@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { CalendarDays } from "lucide-react";
 
 import { AppLink } from "@/components/ui/app-link";
 import { cardClass } from "@/components/ui/card";
@@ -20,7 +20,7 @@ export function YearReviewCard({ ownerId }: { ownerId: string }) {
       aria-label={`Your ${status.year} year in review`}
       className={`flex flex-wrap items-center gap-3 ${cardClass("sm", "bordered")}`}
     >
-      <Sparkles aria-hidden="true" className="size-5 shrink-0 text-accent" />
+      <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-accent" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="font-semibold">Your {status.year} in climbing</span>
         <span className="text-sm text-muted">
