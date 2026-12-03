@@ -100,6 +100,10 @@
   animation: burst 1.6s linear infinite;
   animation-delay: var(--d, 0ms);
 }
+.punch {
+  animation: punch 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
 
 @keyframes rise {
   from {
@@ -210,6 +214,16 @@
     opacity: calc(var(--o) * 2.2);
   }
 }
+@keyframes punch {
+  0%,
+  100% {
+    transform: scale(0.85);
+  }
+  40%,
+  50% {
+    transform: scale(1.12);
+  }
+}
 @keyframes burst {
   0%,
   36% {
@@ -243,7 +257,8 @@
   .bumpRight,
   .bumpLeft,
   .flash,
-  .burst {
+  .burst,
+  .punch {
     animation: none;
   }
   .stamp {

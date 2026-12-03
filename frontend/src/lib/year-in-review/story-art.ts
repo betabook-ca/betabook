@@ -13,7 +13,8 @@ export type ArtMotion =
   | "bump-right"
   | "bump-left"
   | "flash"
-  | "burst";
+  | "burst"
+  | "punch";
 
 type Piece = {
   /** The path's own box. */
@@ -95,7 +96,7 @@ const CAM_HOLES = [-165, -138, -111, -69, -42, -15]
   .join(" ");
 
 /** A fist seen from the side, knuckles to the right, with its wrist; the
- * thumb's crease and the gaps between fingers are cut out. */
+ * gaps between its fingers are cut out. */
 const FIST = [
   "M2 24 L46 21 L46 55 L2 52 Z",
   [
@@ -103,7 +104,6 @@ const FIST = [
     "C99 33 96 35 92 35 C98 35 99 40 99 43 C99 48 96 50 92 50 C98 50 99 55 99 58",
     "C99 63 95 66 88 66 L54 66 C47 66 42 61 42 54 Z",
     "M70 19 L92 19 L92 21 L70 21 Z M70 34 L92 34 L92 36 L70 36 Z M70 49 L92 49 L92 51 L70 51 Z",
-    "M50 33 C60 28 72 27 82 29 L82 32 C72 30 60 31 50 36 Z",
   ].join(" "),
 ];
 const flipX = (path: string) => mapPoints(path, (x, y) => [100 - x, y]);
@@ -274,6 +274,43 @@ export const PIECES = {
   // Fists for the partner card: one pointing right, one left.
   "fist-right": { width: 100, height: 70, parts: FIST },
   "fist-left": { width: 100, height: 70, parts: FIST.map(flipX) },
+  // A flame, its inner tongue cut out.
+  flame: {
+    width: 80,
+    height: 110,
+    parts: [
+      [
+        "M40 4 C46 22 64 30 70 52 C76 76 62 104 40 106 C18 104 4 86 10 62 C14 48 24 42 26 30",
+        "C34 38 34 46 34 50 C40 40 42 24 40 4 Z",
+        "M40 60 C46 70 54 76 52 88 C50 96 46 100 40 100 C33 100 28 94 30 86 C32 78 38 72 40 60 Z",
+      ].join(" "),
+    ],
+  },
+  // A crown: three points tipped with balls, a band and a jewel.
+  crown: {
+    width: 120,
+    height: 88,
+    parts: [
+      `M10 80 L6 26 L34 48 L60 14 L86 48 L114 26 L110 80 Z M14 66 L106 66 L106 71 L14 71 Z ${circle(60, 50, 6)}`,
+      circle(6, 20, 6),
+      circle(60, 8, 7),
+      circle(114, 20, 6),
+    ],
+  },
+  // A fist punched toward the viewer: four knuckles along the top, the gaps
+  // between fingers cut out.
+  "fist-front": {
+    width: 94,
+    height: 100,
+    parts: [
+      [
+        "M10 40 C10 30 14 24 19 24 C24 24 28 30 28 34 C28 26 32 20 37 20 C42 20 46 26 46 30",
+        "C46 24 50 18 55 18 C60 18 64 24 64 30 C64 26 68 22 73 22 C78 22 82 28 82 36",
+        "L84 70 C84 86 72 96 52 96 L36 96 C20 96 10 86 10 70 Z",
+        "M27 36 L29.5 36 L29.5 56 L27 56 Z M45 32 L47.5 32 L47.5 56 L45 56 Z M63 32 L65.5 32 L65.5 56 L63 56 Z",
+      ].join(" "),
+    ],
+  },
   // The little burst where the fists meet.
   spark: { width: 40, height: 40, parts: [rays(20, 20, 9, 19, 8, 3.5)] },
 } satisfies Record<string, Piece>;
@@ -308,13 +345,43 @@ const GEAR: Spot[] = [
   { piece: "brush", x: 0.2, y: 0.1, size: 0.09, turn: -65, motion: "float" },
 ];
 
-export type ArtScene = "gear" | "rampage" | "explore" | "trip" | "partner";
+export type ArtScene = "gear" | "rampage" | "grades" | "explore" | "trip" | "partner";
 
 export const SCENES: Record<ArtScene, Placement[]> = {
   gear: place(GEAR),
+  // The big cards: no gear, only a bolt, a flame, a crown and a fist punched
+  // toward the viewer, with a burst behind it as it lands.
   rampage: place([
-    ...GEAR,
+    { piece: "crown", x: 0.84, y: 0.13, size: 0.2, turn: 12, motion: "float" },
     { piece: "lightning", x: 0.8, y: 0.33, size: 0.3, turn: 0, motion: "flash", opacity: 0.35 },
+    { piece: "flame", x: 0.12, y: 0.9, size: 0.14, turn: -8, motion: "float", opacity: 0.12 },
+    { piece: "spark", x: 0.82, y: 0.88, size: 0.3, turn: 0, motion: "burst", phase: 0 },
+    {
+      piece: "fist-front",
+      x: 0.82,
+      y: 0.88,
+      size: 0.2,
+      turn: -10,
+      motion: "punch",
+      phase: 0,
+      opacity: 0.12,
+    },
+  ]),
+  grades: place([
+    { piece: "crown", x: 0.84, y: 0.12, size: 0.2, turn: 12, motion: "float" },
+    { piece: "lightning", x: 0.55, y: 0.13, size: 0.2, turn: 0, motion: "flash", opacity: 0.3 },
+    { piece: "flame", x: 0.12, y: 0.9, size: 0.14, turn: -8, motion: "float", opacity: 0.12 },
+    { piece: "spark", x: 0.8, y: 0.9, size: 0.3, turn: 0, motion: "burst", phase: 0 },
+    {
+      piece: "fist-front",
+      x: 0.8,
+      y: 0.9,
+      size: 0.2,
+      turn: -10,
+      motion: "punch",
+      phase: 0,
+      opacity: 0.12,
+    },
   ]),
   explore: place([
     { piece: "compass", x: 0.82, y: 0.13, size: 0.24, turn: 12, motion: "float" },
@@ -328,12 +395,11 @@ export const SCENES: Record<ArtScene, Placement[]> = {
     { piece: "duffel", x: 0.15, y: 0.92, size: 0.16, turn: -6, motion: "float", opacity: 0.1 },
     { piece: "van", x: 0.68, y: 0.94, size: 0.38, turn: 0, motion: "float", opacity: 0.1 },
   ]),
-  // The fists bump together over the card, a spark where they meet.
+  // The fists bump together below the card's text, a spark where they meet.
   partner: place([
-    { piece: "fist-right", x: 0.32, y: 0.2, size: 0.3, turn: 0, motion: "bump-right", phase: 0 },
-    { piece: "fist-left", x: 0.68, y: 0.2, size: 0.3, turn: 0, motion: "bump-left", phase: 0 },
-    { piece: "spark", x: 0.5, y: 0.2, size: 0.12, turn: 0, motion: "burst", phase: 0 },
-    { piece: "shoe", x: 0.7, y: 0.955, size: 0.34, turn: -6, motion: "float", opacity: 0.1 },
+    { piece: "fist-right", x: 0.32, y: 0.87, size: 0.3, turn: 0, motion: "bump-right", phase: 0 },
+    { piece: "fist-left", x: 0.68, y: 0.87, size: 0.3, turn: 0, motion: "bump-left", phase: 0 },
+    { piece: "spark", x: 0.5, y: 0.87, size: 0.12, turn: 0, motion: "burst", phase: 0 },
   ]),
 };
 
@@ -376,6 +442,12 @@ const FLASH: [number, number][] = [
   [0.57, 1],
   [1, 1],
 ];
+const PUNCH: [number, number][] = [
+  [0, 0.85],
+  [0.4, 1.12],
+  [0.5, 1.12],
+  [1, 0.85],
+];
 const BURST_ALPHA: [number, number][] = [
   [0, 0],
   [0.36, 0],
@@ -407,6 +479,7 @@ export function artPose(motion: ArtMotion, t: number, phase: number) {
   else if (motion === "bump-right") pose.shift = track(BUMP, cycle(BUMP_MS), true);
   else if (motion === "bump-left") pose.shift = -track(BUMP, cycle(BUMP_MS), true);
   else if (motion === "flash") pose.alpha = track(FLASH, cycle(FLASH_MS));
+  else if (motion === "punch") pose.scale = track(PUNCH, cycle(BUMP_MS), true);
   else if (motion === "burst") {
     pose.alpha = track(BURST_ALPHA, cycle(BUMP_MS));
     pose.scale = track(BURST_SCALE, cycle(BUMP_MS));

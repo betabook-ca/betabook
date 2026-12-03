@@ -115,6 +115,7 @@ const ART_MOTION: Record<ArtMotion, string | undefined> = {
   "bump-left": styles.bumpLeft,
   flash: styles.flash,
   burst: styles.burst,
+  punch: styles.punch,
 };
 
 /** The art moving behind a card: climbing gear on most, travel pieces on the
@@ -401,7 +402,7 @@ function HardestSlide({
   const one = sends.length === 1;
   return (
     <>
-      <StoryArt art={SCENES.gear} />
+      <StoryArt art={SCENES.grades} />
       <Eyebrow>
         {one ? `Hardest send · ${DISCIPLINE_LABELS[sends[0].type]}` : "Hardest sends"}
       </Eyebrow>
@@ -497,7 +498,7 @@ function NewGradesSlide({
   const one = disciplines.length === 1;
   return (
     <>
-      <StoryArt art={SCENES.gear} />
+      <StoryArt art={SCENES.grades} />
       <Eyebrow>New grade unlocked</Eyebrow>
       <ul className="flex flex-col gap-6">
         {disciplines.map((discipline, index) => {

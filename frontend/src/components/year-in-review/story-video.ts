@@ -384,7 +384,7 @@ function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>
 /** One discipline gets the whole card; two or three stack, boulder first. */
 function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>) {
   const { ctx, t } = draw;
-  shapes(draw);
+  shapes(draw, SCENES.grades);
   const [first] = slide.sends;
   if (slide.sends.length === 1 && first) {
     eyebrow(draw, `Hardest send · ${DISCIPLINE_LABELS[first.type]}`, 640);
@@ -560,7 +560,7 @@ function quote(draw: Draw, words: string, top: number, size: number, max: number
  * discipline gets a bigger grade. */
 function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grades" }>) {
   const { ctx, t, ink } = draw;
-  shapes(draw);
+  shapes(draw, SCENES.grades);
   const one = slide.disciplines.length === 1;
   eyebrow(draw, "New grade unlocked", one ? 600 : 480);
   let cursor = one ? 700 : 580;
