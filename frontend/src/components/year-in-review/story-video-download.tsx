@@ -1,7 +1,7 @@
 import { Button, Tooltip } from "@heroui/react";
 import { clsx } from "clsx";
 import { Download, Share } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { openShareSheet } from "@/hooks/use-native-share";
 import type { StorySlide } from "@/lib/year-in-review";
@@ -13,28 +13,26 @@ import {
   saveStoryVideo,
 } from "./story-video";
 
-/** `preparing` starts as soon as the owner's page opens, so the file is
- * ready by the time they reach for it. */
-type Status = "preparing" | "ready" | "error";
+/** `ready`: made, and kept for every later tap. */
+type Status = "idle" | "preparing" | "ready" | "error";
 
 export type StoryVideo = {
   /** Null until the browser has been asked; false hides the option. */
   supported: boolean | null;
   status: Status;
   progress: number;
-  /** Phones hand the file to the share sheet; other browsers save it. */
+  /** Phones hand the file to the share sheet and never offer a download. */
   shares: boolean;
-  /** Shares or saves the made video, from its own tap, as often as asked. */
-  deliver: () => void;
-  /** Makes the video again after a failure. */
-  retry: () => void;
+  /** Makes the video on the first tap (or after a failure); later taps
+   * share or save the one already made. Does nothing while it's made. */
+  press: () => void;
 };
 
 const FILE_TYPE = "video/mp4";
 
 /**
- * Makes the story as an MP4 for the owner only, once per visit, starting
- * when the page opens. The file is kept, so sharing it again or saving it
+ * Makes the story as an MP4 for the owner only, once per visit, when they
+ * first ask for it. The file is kept, so sharing it again or saving it
  * after the share sheet closes doesn't make it again. One instance per
  * player, so the cover and the closing card show the same state.
  */
@@ -50,16 +48,11 @@ export function useStoryVideo({
   enabled: boolean;
 }): StoryVideo {
   const [supported, setSupported] = useState<boolean | null>(null);
-  const [status, setStatus] = useState<Status>("preparing");
+  const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [file, setFile] = useState<File | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const controller = useRef<AbortController | null>(null);
   const name = `betabook-${year}-year-in-review.mp4`;
-  // The slides are rebuilt on every render, so they mustn't restart the
-  // video; it is drawn from the latest ones when it starts.
-  const draw = useEffectEvent((signal: AbortSignal) =>
-    renderStoryVideo({ slides, whose, onProgress: setProgress, signal }),
-  );
 
   useEffect(() => {
     if (!enabled) return;
@@ -74,45 +67,54 @@ export function useStoryVideo({
     };
   }, [enabled]);
 
-  useEffect(() => {
-    if (!enabled || supported !== true) return;
-    const abort = new AbortController();
-    async function make() {
-      setStatus("preparing");
-      setProgress(0);
-      try {
-        const blob = await draw(abort.signal);
-        setFile(new File([blob], name, { type: FILE_TYPE }));
-        setStatus("ready");
-      } catch {
-        if (!abort.signal.aborted) setStatus("error");
-      }
-    }
-    void make();
-    return () => abort.abort();
-  }, [enabled, supported, attempt, name]);
+  // A render still running when the page closes is thrown away.
+  useEffect(() => () => controller.current?.abort(), []);
 
-  // Asked with an empty file, so the icon is right before the video exists.
+  // Asked with an empty file, so a phone shows Share before the video exists.
   const [shares] = useState(() =>
     typeof window === "undefined"
       ? false
       : canShareStoryVideo(new File([], name, { type: FILE_TYPE })),
   );
 
+  async function make() {
+    const abort = new AbortController();
+    controller.current = abort;
+    setStatus("preparing");
+    setProgress(0);
+    try {
+      const blob = await renderStoryVideo({
+        slides,
+        whose,
+        onProgress: setProgress,
+        signal: abort.signal,
+      });
+      const made = new File([blob], name, { type: FILE_TYPE });
+      setFile(made);
+      setStatus("ready");
+      // A computer saves it at once. A phone waits for the next tap: Safari
+      // opens the share sheet only while a tap is being handled, and the
+      // render outlasts the first one.
+      if (!shares) saveStoryVideo(made, made.name);
+    } catch {
+      if (!abort.signal.aborted) setStatus("error");
+    }
+    if (controller.current === abort) controller.current = null;
+  }
+
   return {
     supported: enabled ? supported : false,
     status,
     progress,
     shares,
-    deliver: () => {
-      if (!file) return;
-      // Safari opens the share sheet only during a tap, which is why the
-      // file is made ahead of it.
+    press: () => {
+      if (status === "preparing") return;
+      if (!file) {
+        void make();
+        return;
+      }
       if (shares) openShareSheet({ files: [file] }).catch(() => saveStoryVideo(file, file.name));
       else saveStoryVideo(file, file.name);
-    },
-    retry: () => {
-      if (status === "error") setAttempt((count) => count + 1);
     },
   };
 }
@@ -154,9 +156,10 @@ function CompactDownload({ video }: { video: StoryVideo }) {
         aria-label={label}
         aria-describedby={preparing || failed ? noteId : undefined}
         onPress={() => {
-          if (preparing) setOpen(true);
-          else if (failed) video.retry();
-          else video.deliver();
+          // The tap that starts the video keeps the tooltip up, so its
+          // progress shows; later taps while it's made bring it back.
+          if (video.status !== "ready") setOpen(true);
+          video.press();
         }}
         className={clsx(
           "size-14 rounded-full bg-current/15 text-current transition-opacity",
@@ -190,7 +193,7 @@ export function StoryVideoDownload({
         size="lg"
         variant="ghost"
         isDisabled={preparing}
-        onPress={video.status === "error" ? video.retry : video.deliver}
+        onPress={video.press}
         className="w-fit rounded-full bg-current/15 text-current"
       >
         <Icon aria-hidden className="size-5" />

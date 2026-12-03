@@ -31,6 +31,7 @@ const SLIDES: StorySlide[] = [
   { kind: "outro", year: 2026 },
 ];
 const BLOB = new Blob(["mp4"], { type: "video/mp4" });
+const NAME = "betabook-2026-year-in-review.mp4";
 
 beforeEach(() => {
   vi.mocked(canMakeStoryVideo).mockResolvedValue(true);
@@ -56,10 +57,12 @@ it("offers the download to the owner only, and only where the browser can make a
   const { rerender } = render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Ada's" />);
   await act(async () => {});
   expect(screen.queryByRole("button", { name: "Download video" })).not.toBeInTheDocument();
-  expect(renderStoryVideo).not.toHaveBeenCalled();
 
   rerender(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
-  expect(await screen.findByRole("button", { name: "Download video" })).toBeInTheDocument();
+  const download = await screen.findByRole("button", { name: "Download video" });
+  // Nothing is made until it's asked for.
+  expect(download).not.toHaveAccessibleDescription();
+  expect(renderStoryVideo).not.toHaveBeenCalled();
 
   vi.mocked(canMakeStoryVideo).mockResolvedValue(false);
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
@@ -67,55 +70,67 @@ it("offers the download to the owner only, and only where the browser can make a
   expect(screen.getAllByRole("button", { name: "Download video" })).toHaveLength(1);
 });
 
-it("starts making the video when the page opens, greyed out until it's ready", async () => {
+it("makes the video on the first tap, greyed out until it's saved", async () => {
   const held = holdRender();
   const user = userEvent.setup();
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
   const download = await screen.findByRole("button", { name: "Download video" });
-  await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(1));
+
+  await user.click(download);
+  expect(renderStoryVideo).toHaveBeenCalledTimes(1);
   expect(download).toHaveAccessibleDescription("Preparing download");
   // Greyed out, but never aria-disabled: HeroUI then ignores the tap.
   expect(download).not.toHaveAttribute("aria-disabled");
-
-  // A tap explains the wait instead of starting anything.
-  await user.click(download);
   expect(await screen.findByRole("tooltip")).toHaveTextContent("Preparing download… 40%");
+
+  // Another tap while it's made changes nothing.
+  await user.click(download);
+  expect(renderStoryVideo).toHaveBeenCalledTimes(1);
   expect(saveStoryVideo).not.toHaveBeenCalled();
 
   await act(async () => held.finish(BLOB));
-  // The tooltip still open from that tap now names the action.
-  await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(/^Download$/));
+  await waitFor(() => expect(saveStoryVideo).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(saveStoryVideo).mock.calls[0][1]).toBe(NAME);
+  // The tooltip still up from the first tap now names the action.
+  expect(download).toHaveAccessibleDescription("Download");
 });
 
-it("saves the one video as often as asked", async () => {
+it("saves the made video again without making it again", async () => {
   const user = userEvent.setup();
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
   const download = await screen.findByRole("button", { name: "Download video" });
-  await waitFor(() => expect(download).not.toHaveAccessibleDescription());
+  await user.click(download);
+  await waitFor(() => expect(saveStoryVideo).toHaveBeenCalledTimes(1));
 
   await user.click(download);
   await user.click(download);
-  expect(saveStoryVideo).toHaveBeenCalledTimes(2);
-  expect(vi.mocked(saveStoryVideo).mock.calls[0][1]).toBe("betabook-2026-year-in-review.mp4");
+  expect(saveStoryVideo).toHaveBeenCalledTimes(3);
+  const [first, ...rest] = vi.mocked(saveStoryVideo).mock.calls.map(([file]) => file);
+  expect(rest.every((file) => file === first)).toBe(true);
   expect(renderStoryVideo).toHaveBeenCalledTimes(1);
 });
 
-it("on a phone, shares the made video from a tap, and again after the sheet closes", async () => {
+it("on a phone, offers Share only, and shares the one video from every later tap", async () => {
   vi.mocked(canShareStoryVideo).mockReturnValue(true);
   const user = userEvent.setup();
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
-  // Share from the start, so the icon doesn't change under the climber.
   const share = await screen.findByRole("button", { name: "Share video" });
-  await waitFor(() => expect(share).not.toHaveAccessibleDescription());
+  expect(screen.queryByRole("button", { name: "Download video" })).not.toBeInTheDocument();
+  expect(renderStoryVideo).not.toHaveBeenCalled();
+
+  // Safari allows the sheet only during a tap, and the render outlasts the
+  // first, so that tap makes the video and nothing else.
+  await user.click(share);
+  // Once made, the tooltip still up from that tap asks for the next one.
+  await waitFor(() => expect(share).toHaveAccessibleDescription("Share"));
   expect(openShareSheet).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Download video" })).not.toBeInTheDocument();
 
   await user.click(share);
-  await user.click(screen.getByRole("button", { name: "Share video" }));
+  await user.click(share);
   const calls = vi.mocked(openShareSheet).mock.calls;
   expect(calls).toHaveLength(2);
-  expect(calls[0][0].files?.map((file) => [file.name, file.type])).toEqual([
-    ["betabook-2026-year-in-review.mp4", "video/mp4"],
-  ]);
+  expect(calls[0][0].files?.map((file) => [file.name, file.type])).toEqual([[NAME, "video/mp4"]]);
   expect(calls[1][0].files?.[0]).toBe(calls[0][0].files?.[0]);
   expect(renderStoryVideo).toHaveBeenCalledTimes(1);
   expect(saveStoryVideo).not.toHaveBeenCalled();
@@ -126,17 +141,18 @@ it("makes the video again from a tap after it fails", async () => {
   const user = userEvent.setup();
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
   const download = await screen.findByRole("button", { name: "Download video" });
-  await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(1));
+  await user.click(download);
   await act(async () => held.fail());
   await waitFor(() =>
     expect(download).toHaveAccessibleDescription("Couldn't make the video. Try again."),
   );
+  expect(saveStoryVideo).not.toHaveBeenCalled();
 
   vi.mocked(renderStoryVideo).mockResolvedValue(BLOB);
   await user.click(download);
-  await waitFor(() => expect(download).not.toHaveAccessibleDescription());
+  await waitFor(() => expect(saveStoryVideo).toHaveBeenCalledTimes(1));
   expect(renderStoryVideo).toHaveBeenCalledTimes(2);
-  expect(saveStoryVideo).not.toHaveBeenCalled();
+  expect(download).toHaveAccessibleDescription("Download");
 });
 
 it("keeps the closing card's download to the button and its progress", () => {
@@ -145,8 +161,7 @@ it("keeps the closing card's download to the button and its progress", () => {
     status: "preparing",
     progress: 0.25,
     shares: false,
-    deliver: vi.fn<() => void>(),
-    retry: vi.fn<() => void>(),
+    press: vi.fn<() => void>(),
   };
   render(<StoryVideoDownload video={video} />);
   expect(screen.getByRole("button", { name: "Download video" })).toBeDisabled();
