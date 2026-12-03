@@ -52,6 +52,28 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const NamesOnly: Story = {};
+export const BrokenClimb: Story = {
+  args: {
+    initial: {
+      climbs: [
+        {
+          id: -3,
+          name: "Snapped Flake",
+          areaId: -1,
+          areaName: "Cedar Grove",
+          grade: 4,
+          type: "boulder",
+          description: null,
+          brokenOn: "2026-05-01",
+          avgRating: 3.5,
+          sendCount: 12,
+        },
+      ],
+      areaBreadcrumbs: { [-1]: [{ id: -2, name: "North Woods" }] },
+      hasNextPage: false,
+    },
+  },
+};
 export const Empty: Story = {
   args: { initial: { climbs: [], areaBreadcrumbs: {}, hasNextPage: false } },
 };

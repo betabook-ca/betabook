@@ -48,14 +48,20 @@ export function JournalEntryStatus({
  *
  * A narrow leading column — the date, or on a climb's page the climber —
  * anchors each row while its notes use the reading column. The edit button
- * ends the short status line, so it takes no column of its own. */
+ * ends the short status line, so it takes no column of its own.
+ *
+ * Catalog climb rows (area pages, Find climbs) use the same shape so a climb
+ * reads the same wherever it's listed: the discipline takes the status spot
+ * and the ascent count ends the status line as its `aside`. */
 export function JournalEntryLayout({
   leading,
   title,
   href,
+  linkLabel,
   location,
   grade,
   status,
+  aside,
   date,
   dateDisplay = "full",
   tags,
@@ -63,14 +69,20 @@ export function JournalEntryLayout({
   photos,
   media,
   actions,
+  padded = false,
 }: {
   /** Replaces the date column, e.g. with the climber's avatar. */
   leading?: ReactNode;
   title: ReactNode;
   href?: string;
+  /** The title link's accessible name, when the visible title alone is ambiguous. */
+  linkLabel?: string;
   location?: ReactNode;
   grade?: ReactNode;
   status?: ReactNode;
+  /** A value at the right end of the status line, under the grade — a
+   * catalog row's ascent count. */
+  aside?: ReactNode;
   date: string | null;
   dateDisplay?: "full" | "day" | "continued" | "grouped";
   tags?: ReactNode;
@@ -79,8 +91,18 @@ export function JournalEntryLayout({
   /** Below the comment — a send's video control. */
   media?: ReactNode;
   actions?: ReactNode;
+  /** Pads the row's own sides, for a list without padding of its own, and
+   * highlights it on hover and focus like a ListRow. The press layer then
+   * stays inside the row instead of bleeding past it. */
+  padded?: boolean;
 }) {
   const longPress = useLongPressRow();
+  const rowClass = padded
+    ? clsx(
+        rowActionsClass(false),
+        "px-4 focus-within:bg-surface-secondary/60 hover:bg-surface-secondary/60",
+      )
+    : rowActionsClass(true);
 
   const header = (
     <>
@@ -88,7 +110,7 @@ export function JournalEntryLayout({
         <div className="flex min-w-0 flex-1 items-baseline gap-x-3">
           <div className="min-w-0 flex-1 text-base leading-6 font-bold [overflow-wrap:anywhere]">
             {href ? (
-              <RowTitleLink href={href} className="leading-6 font-bold">
+              <RowTitleLink href={href} aria-label={linkLabel} className="leading-6 font-bold">
                 {title}
               </RowTitleLink>
             ) : (
@@ -106,10 +128,16 @@ export function JournalEntryLayout({
         {status && <div className="flex shrink-0 items-center">{status}</div>}
         {status && location && <span aria-hidden>·</span>}
         {location && <div className="relative z-10 max-w-full min-w-0 truncate">{location}</div>}
+        {aside && <div className="ml-auto shrink-0 pl-2 text-xs tabular-nums">{aside}</div>}
         {actions && (
           // The negative margins keep the button's tap target from growing
           // the line, and line its icon up with the grade's right edge.
-          <div className="relative z-10 -my-1 -mr-2 ml-auto shrink-0 pointer-coarse:-my-2.5 pointer-coarse:-mr-3.5">
+          <div
+            className={clsx(
+              "relative z-10 -my-1 -mr-2 shrink-0 pointer-coarse:-my-2.5 pointer-coarse:-mr-3.5",
+              !aside && "ml-auto",
+            )}
+          >
             <RowActionsProvider value={longPress.context}>{actions}</RowActionsProvider>
           </div>
         )}
@@ -126,7 +154,7 @@ export function JournalEntryLayout({
     return (
       <article
         {...longPress.rowProps}
-        className={clsx("relative isolate scroll-mt-14 py-3", rowActionsClass(true))}
+        className={clsx("relative isolate scroll-mt-14 py-3", rowClass)}
       >
         <div className="flex items-center gap-3">
           <div className="relative z-10 shrink-0">{leading}</div>
@@ -144,7 +172,7 @@ export function JournalEntryLayout({
       {...longPress.rowProps}
       className={clsx(
         "relative isolate scroll-mt-14 py-3",
-        rowActionsClass(true),
+        rowClass,
         dateDisplay !== "grouped" &&
           "grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[3.5rem_minmax(0,1fr)] sm:gap-x-4",
         dateDisplay === "continued" &&
@@ -152,7 +180,10 @@ export function JournalEntryLayout({
       )}
     >
       {dateDisplay !== "grouped" && <DateColumn date={date} dateDisplay={dateDisplay} />}
-      <div className="relative min-w-0">
+      {/* Beside a date column, the title link's overlay stops at the text
+       * column. Without one, the article bounds it, so a padded row's sides
+       * open the entry too. */}
+      <div className={clsx("min-w-0", dateDisplay !== "grouped" && "relative")}>
         {header}
         {body}
       </div>
