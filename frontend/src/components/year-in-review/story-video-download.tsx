@@ -1,6 +1,6 @@
-import { Button } from "@heroui/react";
-import { Download } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Button, Tooltip } from "@heroui/react";
+import { Download, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { StorySlide } from "@/lib/year-in-review";
 
@@ -85,8 +85,64 @@ export function useStoryVideo({
 }
 
 /** The download control. Hidden where the browser can't make an MP4. */
-export function StoryVideoDownload({ video }: { video: StoryVideo }) {
+const KEEP_NOTE =
+  "Anyone you send this video to can keep it, even after you stop sharing your year.";
+const ERROR_NOTE = "Couldn't make the video. Try again.";
+
+/** Beside Play on the cover: the icon alone, its consequence in a tooltip. */
+function CompactDownload({ video }: { video: StoryVideo }) {
+  const noteId = useId();
+  if (video.status === "rendering")
+    return (
+      <span className="flex items-center gap-1">
+        <span role="status" className="text-sm font-semibold tabular-nums">
+          <span className="sr-only">Making your video… </span>
+          {Math.round(video.progress * 100)}%
+        </span>
+        <Button
+          isIconOnly
+          variant="ghost"
+          aria-label="Cancel the video"
+          onPress={video.cancel}
+          className="text-current"
+        >
+          <X aria-hidden className="size-5" />
+        </Button>
+      </span>
+    );
+  const note = video.status === "error" ? ERROR_NOTE : KEEP_NOTE;
+  return (
+    <Tooltip.Root delay={200}>
+      <span id={noteId} className="sr-only">
+        {note}
+      </span>
+      <Button
+        isIconOnly
+        size="lg"
+        aria-label="Download video"
+        aria-describedby={noteId}
+        onPress={video.start}
+        className="size-14 rounded-full bg-current/15 text-current"
+      >
+        <Download aria-hidden className="size-6" />
+      </Button>
+      <Tooltip.Content placement="bottom end" className="max-w-xs break-normal">
+        {note}
+      </Tooltip.Content>
+    </Tooltip.Root>
+  );
+}
+
+export function StoryVideoDownload({
+  video,
+  compact = false,
+}: {
+  video: StoryVideo;
+  /** The cover's icon-only control. */
+  compact?: boolean;
+}) {
   if (!video.supported) return null;
+  if (compact) return <CompactDownload video={video} />;
   if (video.status === "rendering")
     return (
       <div className="flex flex-wrap items-center gap-3">
@@ -110,9 +166,7 @@ export function StoryVideoDownload({ video }: { video: StoryVideo }) {
         Download video
       </Button>
       <p className="max-w-xs text-xs opacity-80">
-        {video.status === "error"
-          ? "Couldn't make the video. Try again."
-          : "Anyone you send this video to can keep it, even after you stop sharing your year."}
+        {video.status === "error" ? ERROR_NOTE : KEEP_NOTE}
       </p>
     </div>
   );

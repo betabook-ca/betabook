@@ -30,8 +30,9 @@ it("offers the download to the owner only, and only where the browser can make a
   expect(screen.queryByRole("button", { name: "Download video" })).not.toBeInTheDocument();
 
   rerender(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
-  expect(await screen.findByRole("button", { name: "Download video" })).toBeInTheDocument();
-  expect(screen.getByText(/can keep it, even after you stop sharing/)).toBeInTheDocument();
+  // Icon only on the cover; what a file means is said on the button itself.
+  const download = await screen.findByRole("button", { name: "Download video" });
+  expect(download).toHaveAccessibleDescription(/can keep it, even after you stop sharing/);
 
   vi.mocked(canMakeStoryVideo).mockResolvedValue(false);
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
@@ -53,7 +54,7 @@ it("shows progress while it renders, saves the file, and can be cancelled", asyn
   await user.click(await screen.findByRole("button", { name: "Download video" }));
   expect(screen.getByRole("status")).toHaveTextContent("Making your video… 40%");
 
-  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  await user.click(screen.getByRole("button", { name: "Cancel the video" }));
   expect(await screen.findByRole("button", { name: "Download video" })).toBeInTheDocument();
   expect(saveStoryVideo).not.toHaveBeenCalled();
 

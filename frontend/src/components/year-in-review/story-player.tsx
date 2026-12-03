@@ -234,26 +234,20 @@ export function YearReviewStoryPlayer({
             Year in review
           </span>
           <span className="font-display text-4xl font-semibold">{year}, the story</span>
-          <span className="text-sm opacity-80">
-            {slides.length} cards · about {Math.round((slides.length * SLIDE_MS) / 1000)} seconds
-          </span>
         </div>
-        <div className="relative flex shrink-0 flex-col items-end gap-3">
+        <div className="relative flex shrink-0 items-center gap-2">
           <Button
+            isIconOnly
             size="lg"
+            aria-label="Play"
             onPress={state.open}
-            className="rounded-full bg-[var(--palette-paper)] text-[var(--palette-ink)]"
+            className="size-14 rounded-full bg-[var(--palette-paper)] text-[var(--palette-ink)]"
           >
-            <Play aria-hidden className="size-5 fill-current" />
-            Play
+            <Play aria-hidden className="size-6 translate-x-0.5 fill-current" />
           </Button>
+          {video.supported && <StoryVideoDownload video={video} compact />}
         </div>
       </section>
-      {video.supported && (
-        <div className="-mt-3 flex justify-end">
-          <StoryVideoDownload video={video} />
-        </div>
-      )}
       <Modal.Backdrop isOpen={state.isOpen} onOpenChange={state.setOpen}>
         <Modal.Container placement="center" className="max-md:p-0">
           <Modal.Dialog
