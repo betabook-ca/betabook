@@ -2,6 +2,7 @@ import {
   expect,
   test as base,
   type ConsoleMessage,
+  type Locator,
   type Page,
   type TestInfo,
 } from "@playwright/test";
@@ -72,4 +73,10 @@ export async function openStory(page: Page, info: TestInfo, id: string) {
         .map((animation) => animation.finished.catch(() => {})),
     ),
   );
+}
+
+export async function box(locator: Locator) {
+  const value = await locator.boundingBox();
+  if (!value) throw new Error("Expected a visible element");
+  return value;
 }

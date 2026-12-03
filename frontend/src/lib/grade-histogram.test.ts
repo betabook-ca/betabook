@@ -200,3 +200,13 @@ describe("buildLoggedGradeRows", () => {
     ]);
   });
 });
+
+it("keeps a single posted row when another ordinal shares the same displayed grade", () => {
+  const rows = buildLoggedGradeRows("sport", [{ grade: 2, feel: "high", count: 3 }], 1, {
+    boulder: "hueco",
+    rope: "french",
+  });
+  expect(rows.map(({ label, total, isPosted }) => ({ label, total, isPosted }))).toEqual([
+    { label: "2", total: 3, isPosted: true },
+  ]);
+});

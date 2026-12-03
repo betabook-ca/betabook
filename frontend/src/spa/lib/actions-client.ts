@@ -1,4 +1,5 @@
 import { SESSION_REFRESH_EVENT } from "@/lib/api-client";
+import { clearBootstrapData } from "@/spa/bootstrap";
 
 import type { ActionArgs, ActionName, ClientResult } from "./action-contracts";
 export type {
@@ -46,6 +47,7 @@ function serializeArg(arg: unknown): unknown {
 async function callAction<N extends ActionName>(
   name: N,
   args: ActionArgs<N>,
+  signal?: AbortSignal,
 ): Promise<ClientResult<N>> {
   try {
     const photo =
@@ -56,6 +58,7 @@ async function callAction<N extends ActionName>(
     const response = await fetch(`/api/actions/${encodeURIComponent(name)}`, {
       method: "POST",
       credentials: "same-origin",
+      signal,
       ...(photo
         ? { body: photo }
         : {
@@ -74,6 +77,7 @@ async function callAction<N extends ActionName>(
 
     if (!result || typeof result.ok !== "boolean") throw new Error("Invalid action result");
     if (result.ok && !NO_REFRESH_ACTIONS.has(name)) {
+      clearBootstrapData();
       window.dispatchEvent(new CustomEvent("betabook:router-refresh"));
       if (SESSION_REFRESH_ACTIONS.has(name)) {
         window.dispatchEvent(new Event(SESSION_REFRESH_EVENT));
@@ -164,7 +168,8 @@ export const updateClimbList = actionProxy("updateClimbList");
 export const updateDisplayName = actionProxy("updateDisplayName");
 export const updateJournalEntry = actionProxy("updateJournalEntry");
 export const updateSend = actionProxy("updateSend");
-export const uploadJournalPhoto = actionProxy("uploadJournalPhoto");
+export const uploadJournalPhoto = (data: FormData, signal?: AbortSignal) =>
+  callAction("uploadJournalPhoto", [data], signal);
 export const uploadProfilePhoto = actionProxy("uploadProfilePhoto");
 
 export const submitContact = actionProxy("submitContactMessage");

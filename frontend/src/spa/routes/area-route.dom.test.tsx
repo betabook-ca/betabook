@@ -51,3 +51,17 @@ it("refines public area rows without reloading its header or replacing the focus
   await act(async () => finish?.(Response.json(rows)));
   expect(field).toHaveFocus();
 });
+
+it("rejects an area URL with a noncanonical ID before loading catalog data", () => {
+  const fetcher = vi.fn<typeof fetch>().mockReturnValue(new Promise(() => {}));
+  vi.stubGlobal("fetch", fetcher);
+  render(
+    <MemoryRouter initialEntries={["/areas/01"]}>
+      <Routes>
+        <Route path="/areas/:id" element={<AreaRoute viewerId={null} />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("heading", { name: /area not found/i })).toBeVisible();
+  expect(fetcher).not.toHaveBeenCalled();
+});

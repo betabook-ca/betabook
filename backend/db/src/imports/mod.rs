@@ -220,7 +220,7 @@ pub async fn import_sends(
         .map(|r| {
             r["climbId"]
                 .as_i64()
-                .filter(|n| (1..=9_007_199_254_740_991).contains(n))
+                .and_then(betabook_domain::public_catalog::positive_id)
                 .ok_or_else(|| invalid("Invalid import rows"))
         })
         .collect::<Result<Vec<_>, _>>()?;

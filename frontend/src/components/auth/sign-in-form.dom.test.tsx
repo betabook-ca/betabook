@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
@@ -34,6 +34,8 @@ it("waits for a Turnstile token, sends it once and requests a new one after the 
   await fillCredentials(user);
   const submit = screen.getByRole("button", { name: "Sign in" });
   expect(submit).toBeDisabled();
+  fireEvent.submit(submit.closest("form")!);
+  expect(signInEmail).not.toHaveBeenCalled();
   expect(turnstile.render).toHaveBeenCalledWith(
     expect.any(HTMLElement),
     expect.objectContaining({ sitekey: "site-key" }),
@@ -46,6 +48,8 @@ it("waits for a Turnstile token, sends it once and requests a new one after the 
     expect.objectContaining({ headers: { "x-captcha-response": "token-1" } }),
   );
 
+  fireEvent.submit(submit.closest("form")!);
+  expect(signInEmail).toHaveBeenCalledOnce();
   const options = signInEmail.mock.calls[0][1];
   await act(async () => {
     options.onError({

@@ -1,20 +1,9 @@
-import type { AnchorHTMLAttributes, MouseEvent } from "react";
+import type { ComponentProps } from "react";
 
-type LinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
-  href: string | { pathname?: string | null; search?: string | null; hash?: string | null };
-  prefetch?: unknown;
-  replace?: unknown;
-  scroll?: unknown;
-  shallow?: unknown;
-  locale?: unknown;
-  onNavigate?: unknown;
-};
+import { isExternalHref, serializeHref } from "@/spa/lib/link-href";
+import type RouterLink from "@/spa/lib/router-link";
 
-function toHref(href: LinkProps["href"]) {
-  return typeof href === "string"
-    ? href
-    : `${href.pathname ?? ""}${href.search ?? ""}${href.hash ?? ""}`;
-}
+type LinkProps = ComponentProps<typeof RouterLink>;
 
 /** Stands in for RouterLink in tests, which have no app router: a plain
  * anchor without the router-only props that, like the real Link, keeps a
@@ -24,21 +13,30 @@ export default function Link({
   prefetch: _prefetch,
   replace: _replace,
   scroll: _scroll,
-  shallow: _shallow,
-  locale: _locale,
-  onNavigate: _onNavigate,
+  onNavigate,
   onClick,
   children,
   ...props
 }: LinkProps) {
+  const destination = serializeHref(href);
   return (
     <a
-      href={toHref(href)}
+      href={destination}
       {...props}
-      onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+      onClick={(event) => {
         onClick?.(event);
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-        if (!event.defaultPrevented && event.button === 0 && !modified) event.preventDefault();
+        if (
+          isExternalHref(destination) ||
+          event.defaultPrevented ||
+          event.button !== 0 ||
+          modified ||
+          (props.target && props.target !== "_self") ||
+          props.download != null
+        )
+          return;
+        onNavigate?.({ preventDefault: () => event.preventDefault() });
+        event.preventDefault();
       }}
     >
       {children}

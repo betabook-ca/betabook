@@ -1,10 +1,10 @@
 "use client";
 
-import { Button, Modal, useOverlayState, type UseOverlayStateReturn } from "@heroui/react";
+import { Modal, useOverlayState, type UseOverlayStateReturn } from "@heroui/react";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { MediaPager } from "@/components/ui/media-pager";
 import { formatDate } from "@/lib/format-date";
 import type { JournalPhoto } from "@/lib/logbook-types";
 
@@ -178,20 +178,28 @@ function LightboxContent({
   const photo = photos[index] ?? photos[0];
   const last = photos.length - 1;
   const go = (next: number) => setIndex(Math.min(last, Math.max(0, next)));
+  const imageContainer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const dialog = imageContainer.current?.closest<HTMLElement>('[role="dialog"]');
+    if (!dialog) return;
+    function pagePhoto(event: KeyboardEvent) {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const delta = event.key === "ArrowLeft" ? -1 : 1;
+      setIndex((current) => Math.min(last, Math.max(0, current + delta)));
+    }
+    dialog.addEventListener("keydown", pagePhoto);
+    return () => dialog.removeEventListener("keydown", pagePhoto);
+  }, [last]);
   return (
     <Modal.Dialog aria-label={subject} className="w-full max-w-4xl">
       <Modal.Header>
         <Modal.Heading className="break-words">{subject}</Modal.Heading>
         <Modal.CloseTrigger />
       </Modal.Header>
-      <Modal.Body
-        className="flex flex-col items-center gap-3"
-        onKeyDown={(event: React.KeyboardEvent) => {
-          if (event.key === "ArrowLeft") go(index - 1);
-          if (event.key === "ArrowRight") go(index + 1);
-        }}
-      >
+      <Modal.Body className="flex flex-col items-center gap-3">
         <div
+          ref={imageContainer}
           className="flex w-full justify-center"
           onTouchStart={(event) => {
             touchStart.current = event.touches[0]?.clientX ?? null;
@@ -211,31 +219,7 @@ function LightboxContent({
             className="h-auto max-h-[75dvh] w-auto max-w-full rounded-lg object-contain"
           />
         </div>
-        {photos.length > 1 && (
-          <div className="flex w-full items-center justify-between gap-3 border-t border-separator pt-3">
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === 0}
-              onPress={() => go(index - 1)}
-            >
-              <ChevronLeft aria-hidden className="size-4" />
-              Previous
-            </Button>
-            <span role="status" className="text-sm text-muted tabular-nums">
-              {index + 1} of {photos.length}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === last}
-              onPress={() => go(index + 1)}
-            >
-              Next
-              <ChevronRight aria-hidden className="size-4" />
-            </Button>
-          </div>
-        )}
+        <MediaPager index={index} count={photos.length} onPage={go} />
       </Modal.Body>
     </Modal.Dialog>
   );

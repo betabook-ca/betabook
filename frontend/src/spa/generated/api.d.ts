@@ -2448,6 +2448,9 @@ export interface components {
             id: number;
             title: string;
         };
+        ClimbListChoices: {
+            lists: components["schemas"]["ClimbListChoice"][];
+        };
         ClimbRecord: {
             /** Format: int64 */
             areaId: number;
@@ -2556,6 +2559,12 @@ export interface components {
         };
         /** @enum {string} */
         ContributionKind: "climb" | "area";
+        DailyTripView: {
+            breadcrumbs: {
+                [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
+            };
+            rows: components["schemas"]["DayRows"];
+        };
         DayRows: {
             entries: components["schemas"]["JournalEntry"][];
             entriesCapped: boolean;
@@ -2574,6 +2583,10 @@ export interface components {
             /** Format: int64 */
             suggestedGrade: number | null;
             videos: string[] | null;
+        };
+        ExpiredTrip: {
+            /** @constant */
+            expired: true;
         };
         ExportClimbItem: {
             /** Format: int64 */
@@ -2633,7 +2646,13 @@ export interface components {
         FeedKind: "send" | "repeat" | "session" | "training" | "goal";
         FeedPage: {
             days: components["schemas"]["FeedDay"][];
+            focusSend?: components["schemas"]["FeedSendAnchor"] | null;
             hasMore: boolean;
+        };
+        FeedSendAnchor: {
+            date: string;
+            /** Format: int64 */
+            id: number;
         };
         /** @enum {string} */
         FeedView: "all" | "sends";
@@ -2660,6 +2679,9 @@ export interface components {
         FriendshipStatus: "none" | "incoming" | "outgoing" | "friends";
         /** @enum {string} */
         GoalCadence: "none" | "week" | "month" | "year";
+        GoalContributions: {
+            items: components["schemas"]["GoalItem"][];
+        };
         /** @enum {string} */
         GoalGradeMatch: "exact" | "at-least";
         GoalHistoryPage: {
@@ -2989,6 +3011,8 @@ export interface components {
             /** @constant */
             type: "error";
         };
+        /** @enum {string} */
+        ListAudience: "private" | "friends" | "public";
         ListItem: {
             /** Format: int64 */
             addedAt: number;
@@ -3005,6 +3029,12 @@ export interface components {
             position: number;
             sent: boolean | null;
             type: components["schemas"]["ClimbType"];
+        };
+        ListItems: {
+            areaBreadcrumbs: {
+                [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
+            };
+            items: components["schemas"]["ListItem"][];
         };
         ListShareLink: {
             expiresAt: string | null;
@@ -3064,6 +3094,40 @@ export interface components {
             page: components["schemas"]["FriendsPage"];
             suggestions: components["schemas"]["SuggestedClimberRow"][] | null;
             view: components["schemas"]["FriendsView"];
+        };
+        MemberListDetail: {
+            header: components["schemas"]["ProfileHeaderData"];
+            list: components["schemas"]["ListSummary"];
+            /** @constant */
+            mode: "detail";
+            page: components["schemas"]["ListItems"];
+            share: components["schemas"]["ListShareLink"] | null;
+            shareOrigin: string;
+        };
+        MemberListIndex: {
+            audience: components["schemas"]["ListAudience"] | null;
+            header: components["schemas"]["ProfileHeaderData"];
+            lists: components["schemas"]["ListSummary"][];
+            /** @constant */
+            mode: "index";
+        };
+        MemberTripPage: {
+            header: components["schemas"]["ProfileHeaderData"];
+            notes: string | null;
+            notesHtml: string | null;
+            share: components["schemas"]["TripShareLink"] | null;
+            timezone: string | null;
+            trip: components["schemas"]["MemberTripSummary"];
+            view: components["schemas"]["DailyTripView"];
+        };
+        MemberTripPage2: {
+            header: components["schemas"]["ProfileHeaderData"];
+            notes: string | null;
+            notesHtml: string | null;
+            share: components["schemas"]["TripShareLink"] | null;
+            timezone: string | null;
+            trip: components["schemas"]["MemberTripSummary"];
+            view: components["schemas"]["TripAnalyticsView"];
         };
         /** @description Only member routes return a trip's internal database ID. */
         MemberTripSummary: {
@@ -3134,6 +3198,19 @@ export interface components {
             journal: boolean;
             lists: boolean;
             trips: boolean;
+        };
+        ProfileAnalyticsPage: {
+            header: components["schemas"]["ProfileHeaderData"];
+            highlightSessions: components["schemas"]["HighlightSession"][] | null;
+            layout: components["schemas"]["StoredAnalyticsLayout"] | null;
+            /** Format: int64 */
+            nowMs: number;
+            overview: components["schemas"]["ClimberOverview"];
+            rows: components["schemas"]["AnalyticsSend"][];
+            showAnnouncement: boolean;
+            tags: string[];
+            /** Format: int64 */
+            viewerCreatedAt: number;
         };
         ProfileHeaderData: {
             access: components["schemas"]["ProfileAccess"];
@@ -3343,6 +3420,38 @@ export interface components {
             /** Format: int64 */
             updatedAt: number;
         };
+        SharedAccess: {
+            /** @constant */
+            status: "expired";
+        } | {
+            project: components["schemas"]["SharedProject"];
+            sessions: components["schemas"]["SharedSession"][];
+            /** @constant */
+            status: "visible";
+        };
+        SharedListPage: {
+            list: components["schemas"]["SharedListSummary"];
+            /** @constant */
+            mode: "shared";
+            owner: components["schemas"]["SharedOwner"];
+            page: components["schemas"]["ListItems"];
+            viewerId: string | null;
+        } | {
+            /** @constant */
+            mode: "expired";
+        } | {
+            /** Format: int64 */
+            listId: number;
+            /** @constant */
+            mode: "owner";
+            ownerId: string;
+        };
+        SharedListSummary: {
+            /** Format: int64 */
+            climbCount: number;
+            description: string | null;
+            title: string;
+        };
         SharedOwner: {
             id: string;
             image: string | null;
@@ -3394,6 +3503,22 @@ export interface components {
             /** Format: int64 */
             id: number;
             tags: string[];
+        };
+        SharedTripPage: {
+            notes: string | null;
+            notesHtml: string | null;
+            owner: components["schemas"]["SharedOwner"];
+            timezone: string | null;
+            trip: components["schemas"]["TripSummary"];
+            view: components["schemas"]["DailyTripView"];
+        };
+        SharedTripPage2: {
+            notes: string | null;
+            notesHtml: string | null;
+            owner: components["schemas"]["SharedOwner"];
+            timezone: string | null;
+            trip: components["schemas"]["TripSummary"];
+            view: components["schemas"]["TripAnalyticsView"];
         };
         /** @enum {string} */
         SharingAudience: "private" | "friends" | "public";
@@ -3488,6 +3613,21 @@ export interface components {
         };
         /** @enum {string} */
         TourStatus: "completed" | "dismissed";
+        TripAnalytics: {
+            sends: components["schemas"]["AnalyticsSend"][];
+            sessions?: components["schemas"]["AnalyticsSession"][];
+        };
+        TripAnalyticsView: {
+            analytics: components["schemas"]["TripAnalytics"];
+        };
+        TripIndex: {
+            header: components["schemas"]["ProfileHeaderData"];
+            timezone: string | null;
+            trips: components["schemas"]["MemberTripSummary"][];
+        };
+        TripRedirect: {
+            redirectTo: string;
+        };
         TripShareLink: {
             expiresAt: string | null;
             token: string;
@@ -7278,9 +7418,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        lists: components["schemas"]["ClimbListChoice"][];
-                    };
+                    "application/json": components["schemas"]["ClimbListChoices"];
                 };
             };
             default: components["responses"]["Error"];
@@ -7719,35 +7857,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        list: {
-                            climbCount: number;
-                            description: string | null;
-                            title: string;
-                        };
-                        /** @constant */
-                        mode: "shared";
-                        owner: {
-                            id: string;
-                            image: string | null;
-                            name: string;
-                        };
-                        page: {
-                            areaBreadcrumbs: {
-                                [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
-                            };
-                            items: components["schemas"]["ListItem"][];
-                        };
-                        viewerId: string | null;
-                    } | {
-                        /** @constant */
-                        mode: "expired";
-                    } | {
-                        listId: number;
-                        /** @constant */
-                        mode: "owner";
-                        ownerId: string;
-                    };
+                    "application/json": components["schemas"]["SharedListPage"];
                 };
             };
             default: components["responses"]["Error"];
@@ -7770,15 +7880,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        project: components["schemas"]["SharedProject"];
-                        sessions: components["schemas"]["SharedSession"][];
-                        /** @constant */
-                        status: "visible";
-                    } | {
-                        /** @constant */
-                        status: "expired";
-                    };
+                    "application/json": components["schemas"]["SharedAccess"];
                 };
             };
             default: components["responses"]["Error"];
@@ -7801,28 +7903,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        notes: string | null;
-                        notesHtml: string | null;
-                        owner: {
-                            id: string;
-                            image: string | null;
-                            name: string;
-                        };
-                        timezone: string | null;
-                        trip: components["schemas"]["TripSummary"];
-                        view: {
-                            breadcrumbs: {
-                                [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
-                            };
-                            rows: components["schemas"]["DayRows"];
-                        };
-                    } | {
-                        /** @constant */
-                        expired: true;
-                    } | {
-                        redirectTo: string;
-                    };
+                    "application/json": components["schemas"]["SharedTripPage"] | components["schemas"]["ExpiredTrip"] | components["schemas"]["TripRedirect"];
                 };
             };
             default: components["responses"]["Error"];
@@ -7845,28 +7926,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        notes: string | null;
-                        notesHtml: string | null;
-                        owner: {
-                            id: string;
-                            image: string | null;
-                            name: string;
-                        };
-                        timezone: string | null;
-                        trip: components["schemas"]["TripSummary"];
-                        view: {
-                            analytics: {
-                                sends: components["schemas"]["AnalyticsSend"][];
-                                sessions?: components["schemas"]["AnalyticsSession"][];
-                            };
-                        };
-                    } | {
-                        /** @constant */
-                        expired: true;
-                    } | {
-                        redirectTo: string;
-                    };
+                    "application/json": components["schemas"]["SharedTripPage2"] | components["schemas"]["ExpiredTrip"] | components["schemas"]["TripRedirect"];
                 };
             };
             default: components["responses"]["Error"];
@@ -7980,17 +8040,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        highlightSessions: components["schemas"]["HighlightSession"][] | null;
-                        layout: components["schemas"]["StoredAnalyticsLayout"] | null;
-                        nowMs: number;
-                        overview: components["schemas"]["ClimberOverview"];
-                        rows: components["schemas"]["AnalyticsSend"][];
-                        showAnnouncement: boolean;
-                        tags: string[];
-                        viewerCreatedAt: number;
-                    };
+                    "application/json": components["schemas"]["ProfileAnalyticsPage"];
                 };
             };
             default: components["responses"]["Error"];
@@ -8069,14 +8119,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @enum {unknown} */
-                        audience: "private" | "friends" | "public" | null;
-                        header: components["schemas"]["ProfileHeaderData"];
-                        lists: components["schemas"]["ListSummary"][];
-                        /** @constant */
-                        mode: "index";
-                    };
+                    "application/json": components["schemas"]["MemberListIndex"];
                 };
             };
             default: components["responses"]["Error"];
@@ -8110,20 +8153,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        list: components["schemas"]["ListSummary"];
-                        /** @constant */
-                        mode: "detail";
-                        page: {
-                            areaBreadcrumbs: {
-                                [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
-                            };
-                            items: components["schemas"]["ListItem"][];
-                        };
-                        share: components["schemas"]["ListShareLink"] | null;
-                        shareOrigin: string;
-                    };
+                    "application/json": components["schemas"]["MemberListDetail"];
                 };
             };
             default: components["responses"]["Error"];
@@ -8210,11 +8240,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        timezone: string | null;
-                        trips: components["schemas"]["MemberTripSummary"][];
-                    };
+                    "application/json": components["schemas"]["TripIndex"];
                 };
             };
             default: components["responses"]["Error"];
@@ -8238,20 +8264,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        notes: string | null;
-                        notesHtml: string | null;
-                        share: components["schemas"]["TripShareLink"] | null;
-                        timezone: string | null;
-                        trip: components["schemas"]["MemberTripSummary"];
-                        view: {
-                            breadcrumbs: {
-                                [key: string]: components["schemas"]["AreaBreadcrumbItem"][];
-                            };
-                            rows: components["schemas"]["DayRows"];
-                        };
-                    };
+                    "application/json": components["schemas"]["MemberTripPage"];
                 };
             };
             default: components["responses"]["Error"];
@@ -8275,20 +8288,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        header: components["schemas"]["ProfileHeaderData"];
-                        notes: string | null;
-                        notesHtml: string | null;
-                        share: components["schemas"]["TripShareLink"] | null;
-                        timezone: string | null;
-                        trip: components["schemas"]["MemberTripSummary"];
-                        view: {
-                            analytics: {
-                                sends: components["schemas"]["AnalyticsSend"][];
-                                sessions?: components["schemas"]["AnalyticsSession"][];
-                            };
-                        };
-                    };
+                    "application/json": components["schemas"]["MemberTripPage2"];
                 };
             };
             default: components["responses"]["Error"];
@@ -8721,9 +8721,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GoalPage"] | components["schemas"]["GoalHistoryPage"] | {
-                        items: components["schemas"]["GoalItem"][];
-                    };
+                    "application/json": components["schemas"]["GoalPage"] | components["schemas"]["GoalHistoryPage"] | components["schemas"]["GoalContributions"];
                 };
             };
             default: components["responses"]["Error"];

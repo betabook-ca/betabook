@@ -60,7 +60,7 @@ export function LandingSection({ title, children }: { title: string; children: R
 
 export function FeatureList({ features }: { features: LandingFeature[] }) {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul role="list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {features.map((feature) => (
         <li key={feature.title} className={`flex flex-col gap-2 ${cardClass("sm")}`}>
           <SubsectionHeading>{feature.title}</SubsectionHeading>
@@ -106,7 +106,7 @@ export function QuestionList({ questions }: { questions: LandingQuestion[] }) {
 
 export function LandingLinks({ links }: { links: LandingPageLink[] }) {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul role="list" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {links.map((link) => (
         <li key={link.path} className={`flex flex-col gap-1 ${cardClass("sm")}`}>
           <AppLink href={link.path} className="self-start font-semibold">

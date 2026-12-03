@@ -105,9 +105,9 @@ test(
     await expect(
       page.getByText("Personal best V6, from Sep 2025 (V2) to Sep 2026.", { exact: true }),
     ).toHaveCount(1);
-    await chart.focus();
-    await expect(chart).toBeFocused();
-    await chart.press("ArrowRight");
+    const firstMonth = chart.getByRole("button", { name: /Sep 2025/ });
+    await expect(firstMonth).toHaveJSProperty("tabIndex", 0);
+    await firstMonth.focus();
     await expect(chart.getByRole("button", { name: /Sep 2025/ })).toBeFocused();
     await expect(page.getByRole("tooltip")).toContainText("Sep 2025 · V2");
     await expect(page.getByRole("tooltip").getByText("Cedar Arete", { exact: true })).toBeVisible();

@@ -11,6 +11,8 @@ import {
 } from "@/lib/grades";
 import { ascentStyleOn } from "@/lib/sends";
 
+import { activityCalendar, activityVolume, activityFrequency } from "./user-analytics-calendar";
+
 /** Which slice of a climber's log the analytics page is reading — grades
  * only compare within one discipline, so "all" keeps per-discipline
  * groupings for every grade-axis chart while the volume stats merge. */
@@ -265,7 +267,6 @@ export function inSelectedYears(date: string | null, selectedYears: readonly num
 /** Aggregates one user's full send log into everything the analytics page
  * shows, filtered to `scope` and optionally selected years, with every grade
  * label in the reader's chosen scales. Pure — see user-analytics.test.ts. */
-// oxlint-disable-next-line complexity -- one branch per independent stat computed in a single pass
 export function buildUserAnalytics(
   allSends: AnalyticsSendRow[],
   scope: DisciplineScope,
@@ -292,135 +293,16 @@ export function buildUserAnalytics(
   const disciplines = CLIMB_TYPES.filter((d) => sends.some((s) => s.climbType === d));
 
   // Hardest send per discipline — first (earliest-dated) send at the top grade.
-  const hardest: HardestSend[] = [];
-  for (const type of disciplines) {
-    const scale = gradeArray(type, prefs);
-    const graded = gradedSends(sends, type);
-    if (graded.length === 0) continue;
-    let top = graded[0];
-    for (const s of graded.slice(1)) {
-      if (s.grade > top.grade) {
-        top = s;
-      } else if (s.grade === top.grade && s.dateSent != null) {
-        if (top.dateSent == null || s.dateSent < top.dateSent) {
-          top = s;
-        }
-      }
-    }
-    hardest.push({
-      type,
-      grade: top.grade,
-      label: scale[top.grade],
-      climbId: top.climbId,
-      climbName: top.climbName,
-      dateSent: top.dateSent,
-    });
-  }
+  const hardest = hardestByDiscipline(disciplines, prefs, sends);
 
-  // One pass for both styles: the counts take every send, the hardest only
-  // sends on the scope's native scale. `sends` is already the scope's, so
-  // only the grade needs checking; under "all" there is no hardest.
-  const type = scope === "all" ? null : scope;
-  type Top = { send: AnalyticsSendRow; grade: number } | null;
-  const counts = { flash: 0, onsight: 0 };
-  const tops: Record<"flash" | "onsight", Top> = { flash: null, onsight: null };
-  for (const s of sends) {
-    const style = s.ascentStyle;
-    if (style === "redpoint") continue;
-    counts[style] += 1;
-    const grade = type && onNativeScale(s.suggestedGrade, type);
-    const top = tops[style];
-    if (grade != null && (top == null || grade > top.grade)) tops[style] = { send: s, grade };
-  }
-  const hardestOf = (top: Top): HardestSend | null =>
-    top && type
-      ? {
-          type,
-          grade: top.grade,
-          label: gradeArray(type, prefs)[top.grade],
-          climbId: top.send.climbId,
-          climbName: top.send.climbName,
-          dateSent: top.send.dateSent,
-        }
-      : null;
-
-  const sendsByDay: Record<string, number> = {};
-  for (const s of dated) sendsByDay[s.dateSent] = (sendsByDay[s.dateSent] ?? 0) + 1;
-  const sendDays = Object.keys(sendsByDay).sort();
-  const sessionCounts: Record<string, number> = {};
-  if (periodSessions !== undefined) {
-    for (const session of periodSessions) {
-      if (scope !== "all" && session.climbType !== scope) continue;
-      sessionCounts[session.entryDate] =
-        (sessionCounts[session.entryDate] ?? 0) + (session.count ?? 1);
-    }
-  }
-  const calendarCounts = periodSessions === undefined ? sendsByDay : sessionCounts;
-  const days = Object.keys(calendarCounts).sort();
-  const calendarYears = [...new Set(days.map((day) => Number(day.slice(0, 4))))].sort(
-    (a, b) => a - b,
+  const styleStats = ascentStyleStats(sends, scope, prefs);
+  const { days, dateSpan, calendarCounts, calendarYears, years } = activityCalendar(
+    dated,
+    periodSessions,
+    scope,
   );
-  const years = [...new Set(sendDays.map((d) => Number(d.slice(0, 4))))].sort((a, b) => a - b);
-
-  const dateSpan: [string, string] | null =
-    sendDays.length > 0 ? [sendDays[0], sendDays[sendDays.length - 1]] : null;
-
-  let daysPerMonth: number | null = null;
-  if (days.length > 0) {
-    const [fy, fm] = days[0].split("-").map(Number);
-    const [ly, lm] = days[days.length - 1].split("-").map(Number);
-    const monthSpan = (ly - fy) * 12 + (lm - fm) + 1;
-    daysPerMonth = days.length / monthSpan;
-  }
-
-  let longestStreak: UserAnalytics["longestStreak"] = null;
-  let longestLayoff: UserAnalytics["longestLayoff"] = null;
-  let streak = 1;
-  for (let i = 0; i < days.length; i += 1) {
-    if (i > 0) {
-      const gap = daysBetween(days[i - 1], days[i]) ?? 0;
-      streak = gap === 1 ? streak + 1 : 1;
-      // A gap of 1 is back-to-back climbing days, not a break — only an
-      // actual day off the wall counts, so a climber who never missed a day
-      // reports no layoff rather than "1d".
-      if (gap > 1 && (!longestLayoff || gap > longestLayoff.days)) {
-        longestLayoff = { days: gap, from: days[i - 1], to: days[i] };
-      }
-    }
-    if (!longestStreak || streak > longestStreak.days) {
-      longestStreak = { days: streak, end: days[i] };
-    }
-  }
-
-  const byYear = new Map<number, number>();
-  const byMonth = new Map<string, number>();
-  const byWeekday = new Map<number, number>();
-  for (const s of dated) {
-    const year = Number(s.dateSent.slice(0, 4));
-    const month = s.dateSent.slice(0, 7);
-    const weekday = new Date(`${s.dateSent}T00:00:00Z`).getUTCDay();
-    byYear.set(year, (byYear.get(year) ?? 0) + 1);
-    byMonth.set(month, (byMonth.get(month) ?? 0) + 1);
-    byWeekday.set(weekday, (byWeekday.get(weekday) ?? 0) + 1);
-  }
-  const daysByMonth = new Map<string, number>();
-  for (const day of days)
-    daysByMonth.set(day.slice(0, 7), (daysByMonth.get(day.slice(0, 7)) ?? 0) + 1);
-  const activeMonths = [...new Set([...byMonth.keys(), ...daysByMonth.keys()])].sort();
-  const volume: MonthlyVolume[] = [];
-  if (activeMonths.length) {
-    const index = (month: string) => Number(month.slice(0, 4)) * 12 + Number(month.slice(5)) - 1;
-    for (
-      let m = index(activeMonths[0]);
-      m <= index(activeMonths[activeMonths.length - 1]);
-      m += 1
-    ) {
-      const year = Math.floor(m / 12);
-      if (selectedYears.length && !selectedYears.includes(year)) continue;
-      const month = `${year}-${String((m % 12) + 1).padStart(2, "0")}`;
-      volume.push({ month, sends: byMonth.get(month) ?? 0, days: daysByMonth.get(month) ?? 0 });
-    }
-  }
+  const { daysPerMonth, longestStreak, longestLayoff } = activityFrequency(days, selectedYears);
+  const { byYear, byMonth, byWeekday, volume } = activityVolume(dated, days, selectedYears);
   const styleRatesByGrade = disciplines.map((type) => {
     const scale = gradeArray(type, prefs);
     // Keyed by label: ordinals the scale prints alike share one row.
@@ -468,6 +350,96 @@ export function buildUserAnalytics(
   }
 
   // Grade-axis charts, one group per discipline.
+  const { progression, pyramid, breakthroughs } = buildGradeProgression(
+    disciplines,
+    prefs,
+    dated,
+    sends,
+  );
+
+  return {
+    volume,
+    styleRatesByGrade,
+    scope,
+    sendCount: sends.length,
+    datelessCount: sends.length - dated.length,
+    dateSpan,
+    disciplines,
+    hardest,
+    ...styleStats,
+    daysOut: days.length,
+    daysPerMonth,
+    bestYear,
+    areaCount: areaCounts.size,
+    topArea,
+    progression,
+    pyramid,
+    breakthroughs,
+    calendarCounts,
+    calendarYears,
+    years,
+    longestStreak,
+    longestLayoff,
+    busiestMonth,
+    favoriteWeekday,
+  };
+}
+
+function ascentStyleStats(
+  sends: AnalyticsSendRow[],
+  scope: DisciplineScope,
+  prefs: GradePreferences,
+) {
+  // One pass for both styles: the counts take every send, the hardest only
+  // sends on the scope's native scale. `sends` is already the scope's, so
+  // only the grade needs checking; under "all" there is no hardest.
+  const type = scope === "all" ? null : scope;
+  type Top = { send: AnalyticsSendRow; grade: number } | null;
+  const counts = { flash: 0, onsight: 0 };
+  const tops: Record<"flash" | "onsight", Top> = { flash: null, onsight: null };
+  for (const s of sends) {
+    const style = s.ascentStyle;
+    if (style === "redpoint") continue;
+    counts[style] += 1;
+    const grade = type && onNativeScale(s.suggestedGrade, type);
+    const top = tops[style];
+    if (
+      grade != null &&
+      (top == null ||
+        grade > top.grade ||
+        (grade === top.grade &&
+          s.dateSent != null &&
+          (top.send.dateSent == null || s.dateSent < top.send.dateSent)))
+    ) {
+      tops[style] = { send: s, grade };
+    }
+  }
+  const hardestOf = (top: Top): HardestSend | null =>
+    top && type
+      ? {
+          type,
+          grade: top.grade,
+          label: gradeArray(type, prefs)[top.grade],
+          climbId: top.send.climbId,
+          climbName: top.send.climbName,
+          dateSent: top.send.dateSent,
+        }
+      : null;
+
+  return {
+    flashCount: counts.flash,
+    onsightCount: counts.onsight,
+    hardestFlash: hardestOf(tops.flash),
+    hardestOnsight: hardestOf(tops.onsight),
+  };
+}
+
+function buildGradeProgression(
+  disciplines: ClimbType[],
+  prefs: GradePreferences,
+  dated: (AnalyticsSendRow & { dateSent: string })[],
+  sends: AnalyticsSendRow[],
+) {
   const progression: DisciplineProgression[] = [];
   const pyramid: DisciplinePyramid[] = [];
   const breakthroughs: Breakthrough[] = [];
@@ -524,36 +496,39 @@ export function buildUserAnalytics(
   breakthroughs.sort((a, b) =>
     a.dateSent < b.dateSent ? 1 : a.dateSent > b.dateSent ? -1 : b.grade - a.grade,
   );
+  return { progression, pyramid, breakthroughs };
+}
 
-  return {
-    volume,
-    styleRatesByGrade,
-    scope,
-    sendCount: sends.length,
-    datelessCount: sends.length - dated.length,
-    dateSpan,
-    disciplines,
-    hardest,
-    flashCount: counts.flash,
-    onsightCount: counts.onsight,
-    hardestFlash: hardestOf(tops.flash),
-    hardestOnsight: hardestOf(tops.onsight),
-    daysOut: days.length,
-    daysPerMonth,
-    bestYear,
-    areaCount: areaCounts.size,
-    topArea,
-    progression,
-    pyramid,
-    breakthroughs,
-    calendarCounts,
-    calendarYears,
-    years,
-    longestStreak,
-    longestLayoff,
-    busiestMonth,
-    favoriteWeekday,
-  };
+function hardestByDiscipline(
+  disciplines: ClimbType[],
+  prefs: GradePreferences,
+  sends: AnalyticsSendRow[],
+) {
+  const hardest: HardestSend[] = [];
+  for (const type of disciplines) {
+    const scale = gradeArray(type, prefs);
+    const graded = gradedSends(sends, type);
+    if (graded.length === 0) continue;
+    let top = graded[0];
+    for (const s of graded.slice(1)) {
+      if (s.grade > top.grade) {
+        top = s;
+      } else if (s.grade === top.grade && s.dateSent != null) {
+        if (top.dateSent == null || s.dateSent < top.dateSent) {
+          top = s;
+        }
+      }
+    }
+    hardest.push({
+      type,
+      grade: top.grade,
+      label: scale[top.grade],
+      climbId: top.climbId,
+      climbName: top.climbName,
+      dateSent: top.dateSent,
+    });
+  }
+  return hardest;
 }
 
 function maxEntry<K, V>(map: Map<K, number>, make: (key: K, count: number) => V): V | null {

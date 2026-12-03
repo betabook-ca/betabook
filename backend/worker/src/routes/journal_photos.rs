@@ -1,6 +1,6 @@
 //! See docs/features/journal-photos.md.
 
-use axum::{http::HeaderMap, response::Response};
+use axum::response::Response;
 use betabook_db::feed::FeedPage;
 use betabook_db::journal::JournalEntry;
 use betabook_db::journal_photos::{
@@ -18,8 +18,8 @@ use betabook_domain::journal_photos::{
 use serde::Serialize;
 use worker::{Bucket, Env, HttpMetadata};
 
-use super::actions::{ImageTransform, action_err, action_value, allow_rate_limit, transform_image};
-use crate::auth::session::require_member_session;
+use super::actions::images::{ImageTransform, transform_image};
+use super::actions::{action_err, action_value, allow_rate_limit};
 use crate::state::{ApiError, AppState};
 
 const BUCKET_BINDING: &str = "JOURNAL_PHOTOS";
@@ -203,11 +203,11 @@ async fn store_photo(
             key,
         })),
         Ok(Err(refusal)) => {
-            let _ = bucket.delete(&key).await;
+            crate::observability::report_failure("journal_photo_delete", bucket.delete(&key).await);
             Ok(Err(refusal.message()))
         }
         Err(err) => {
-            let _ = bucket.delete(&key).await;
+            crate::observability::report_failure("journal_photo_delete", bucket.delete(&key).await);
             Err(err.into())
         }
     }
@@ -215,13 +215,9 @@ async fn store_photo(
 
 pub(crate) async fn handle_upload(
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
     photo: Option<(Option<String>, Vec<u8>)>,
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(err) => return super::actions::session_error(err),
-    };
     let owner = session.user.id.as_str();
     let Some((content_type, data)) = photo else {
         return Ok(action_err("Choose a photo to upload."));
@@ -261,11 +257,17 @@ pub(crate) async fn handle_upload(
     let photo = match store_photo(state, &bucket, owner, &data, source, now).await {
         Ok(Ok(photo)) => photo,
         Ok(Err(message)) => {
-            let _ = release_upload(state.db(), owner, &month).await;
+            crate::observability::report_failure(
+                "journal_photo_refund",
+                release_upload(state.db(), owner, &month).await,
+            );
             return Ok(action_err(message));
         }
         Err(err) => {
-            let _ = release_upload(state.db(), owner, &month).await;
+            crate::observability::report_failure(
+                "journal_photo_refund",
+                release_upload(state.db(), owner, &month).await,
+            );
             return Err(err);
         }
     };
@@ -287,27 +289,6 @@ async fn delete_keys(bucket: &Bucket, keys: Vec<String>) -> Result<(), worker::E
         return Ok(());
     }
     bucket.delete_multiple(keys).await
-}
-
-pub(crate) async fn delete_account_photos(state: &AppState, user_id: &str) -> Result<(), ApiError> {
-    let Ok(bucket) = state.env().bucket(BUCKET_BINDING) else {
-        return Ok(());
-    };
-    let prefix = format!("{user_id}/");
-    let mut cursor: Option<String> = None;
-    loop {
-        let mut list = bucket.list().prefix(&prefix);
-        if let Some(c) = cursor.take() {
-            list = list.cursor(c);
-        }
-        let page = list.execute().await?;
-        let keys: Vec<String> = page.objects().into_iter().map(|obj| obj.key()).collect();
-        delete_keys(&bucket, keys).await?;
-        if !page.truncated() {
-            return Ok(());
-        }
-        cursor = page.cursor();
-    }
 }
 
 pub async fn run_daily_cleanup(env: &Env, now_ms: i64) -> Result<(), String> {

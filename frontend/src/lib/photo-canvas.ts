@@ -11,13 +11,9 @@ import {
  * file that gets uploaded. Isolated in its own module so the cropper
  * component can be tested in jsdom, which has neither `OffscreenCanvas` nor
  * `createImageBitmap`, by passing a stand-in for `cropToSquarePhoto`.
- *
- * Every browser in the project's baseline (see package.json) has both APIs
- * and WebP encoding, so there is no fallback path to keep alive here. */
+ */
 
 export type CropSquare = (source: Blob, area: CropArea, rotation: QuarterTurn) => Promise<File>;
-
-const CROPPED_PHOTO_FILENAME = "profile-photo.webp";
 
 export const cropToSquarePhoto: CropSquare = async (source, area, rotation) => {
   // `from-image` applies EXIF orientation, which is also what the cropper's
@@ -56,7 +52,13 @@ export const cropToSquarePhoto: CropSquare = async (source, area, rotation) => {
       type: "image/webp",
       quality: PROFILE_PHOTO_UPLOAD_QUALITY,
     });
-    return new File([blob], CROPPED_PHOTO_FILENAME, { type: "image/webp" });
+    if (blob.type === "image/webp")
+      return new File([blob], "profile-photo.webp", { type: blob.type });
+    const jpeg = await square.convertToBlob({
+      type: "image/jpeg",
+      quality: PROFILE_PHOTO_UPLOAD_QUALITY,
+    });
+    return new File([jpeg], "profile-photo.jpg", { type: jpeg.type });
   } finally {
     bitmap.close();
   }

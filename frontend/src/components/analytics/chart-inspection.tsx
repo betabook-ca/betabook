@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type PointerEvent } from "react";
 
 /* oxlint-disable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions -- Arrow keys inspect the data points in this named chart group. */
 import {
@@ -19,13 +19,15 @@ export function ChartInspection({
   children: ReactNode;
   details?: Record<string, ChartDetailGroup>;
 }) {
+  const instructions = useId();
   const container = useRef<HTMLDivElement>(null);
   const pressedDetail = useRef<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [position, setPosition] = useState({ x: 8, y: 8 });
   const showPointer = (event: PointerEvent<HTMLDivElement>) => {
-    const mark = (event.target as Element).closest("[data-chart-detail]");
+    if (!(event.target instanceof Element)) return;
+    const mark = event.target.closest("[data-chart-detail]");
     if (!mark) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     setDetail(mark.getAttribute("data-chart-detail"));
@@ -38,7 +40,11 @@ export function ChartInspection({
         : Math.max(4, Math.min(event.clientY - bounds.top - 52, bounds.height - 48)),
     });
   };
-  const index = useRef(-1);
+  const lastMark = useRef<Element | null>(null);
+  function clearInspection() {
+    lastMark.current = null;
+    setDetail(null);
+  }
   const openDetail = (key: string | null) => {
     if (key && uniqueChartClimbs(details?.[key]?.rows ?? []).length > CHART_PREVIEW_LIMIT)
       setOpened(key);
@@ -48,7 +54,8 @@ export function ChartInspection({
   useEffect(() => {
     if (!detail || openedGroup) return;
     const dismissOutside = (event: Event) => {
-      if (!container.current?.contains(event.target as Node)) setDetail(null);
+      if (event.target instanceof Node && !container.current?.contains(event.target))
+        clearInspection();
     };
     document.addEventListener("pointerdown", dismissOutside);
     return () => document.removeEventListener("pointerdown", dismissOutside);
@@ -58,20 +65,23 @@ export function ChartInspection({
       ref={container}
       role="group"
       aria-label={label}
+      aria-describedby={instructions}
       tabIndex={0}
       className="relative min-w-0 rounded-panel focus-visible:status-focused [&_[data-chart-detail]]:cursor-crosshair [&_[data-chart-detail]:hover]:brightness-125"
       onPointerMove={showPointer}
       onPointerOver={showPointer}
       onPointerDown={(event) => {
         showPointer(event);
-        const target = event.target as Element;
+        const target = event.target;
+        if (!(target instanceof Element)) return;
         pressedDetail.current =
           target.closest("[data-chart-detail]")?.getAttribute("data-chart-detail") ??
           (target.closest('[role="tooltip"]') ? detail : null);
       }}
       onClick={(event) => {
-        if (!event.currentTarget.contains(event.target as Node)) return;
-        const mark = (event.target as Element).closest("[data-chart-detail]");
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target))
+          return;
+        const mark = event.target.closest("[data-chart-detail]");
         const key = mark?.getAttribute("data-chart-detail") ?? pressedDetail.current;
         if (key) {
           setDetail(key);
@@ -80,40 +90,49 @@ export function ChartInspection({
         pressedDetail.current = null;
       }}
       onPointerLeave={(event) => {
-        if (event.pointerType !== "touch") setDetail(null);
+        if (event.pointerType !== "touch") clearInspection();
       }}
-      onBlur={() => setDetail(null)}
+      onBlur={clearInspection}
       onKeyDown={(event) => {
-        if (!event.currentTarget.contains(event.target as Node)) return;
+        if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target))
+          return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           openDetail(detail);
           return;
         }
-        const marks = event.currentTarget.querySelectorAll("[data-chart-detail]");
+        const marks = Array.from(event.currentTarget.querySelectorAll("[data-chart-detail]"));
         if (!marks.length) return;
         if (event.key === "Escape") {
-          setDetail(null);
+          clearInspection();
           return;
         }
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
-        index.current =
+        const cursor =
+          lastMark.current && lastMark.current.getAttribute("data-chart-detail") === detail
+            ? marks.indexOf(lastMark.current)
+            : -1;
+        const index =
           event.key === "Home"
             ? 0
             : event.key === "End"
               ? marks.length - 1
               : Math.max(
                   0,
-                  Math.min(marks.length - 1, index.current + (event.key === "ArrowLeft" ? -1 : 1)),
+                  Math.min(marks.length - 1, cursor + (event.key === "ArrowLeft" ? -1 : 1)),
                 );
-        const mark = marks[index.current];
+        const mark = marks[index];
+        lastMark.current = mark;
         setDetail(mark.getAttribute("data-chart-detail"));
         const bounds = event.currentTarget.getBoundingClientRect();
         const point = mark.getBoundingClientRect();
         setPosition({ x: Math.max(4, Math.min(point.x - bounds.x, bounds.width - 224)), y: 4 });
       }}
     >
+      <span className="sr-only" id={instructions}>
+        Use the left and right arrow keys to explore the chart.
+      </span>
       {children}
       <div
         className="absolute z-10 w-max max-w-[min(13rem,calc(100%-8px))] text-xs"

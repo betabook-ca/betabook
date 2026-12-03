@@ -1,6 +1,6 @@
 import { clsx } from "clsx";
 import { Square, SquareCheck } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ComponentProps, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
@@ -18,11 +18,14 @@ function linkUrl(url: string): string {
   return /^(?:https?:\/\/|mailto:)/i.test(safe) ? safe : "";
 }
 
+const InsideMarkdownLink = createContext(false);
+
 function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
-  if (!href) return <>{children}</>;
+  const nested = useContext(InsideMarkdownLink);
+  if (nested || !href) return <>{children}</>;
   return (
     <ExternalLink href={href} rel="nofollow ugc">
-      {children}
+      <InsideMarkdownLink value={true}>{children}</InsideMarkdownLink>
     </ExternalLink>
   );
 }
@@ -40,9 +43,9 @@ function componentsFor(top: HeadingLevel): Components {
     h1: heading(top, 0),
     h2: heading(top, 1),
     h3: heading(top, 2),
-    h4: heading(top, 2),
-    h5: heading(top, 2),
-    h6: heading(top, 2),
+    h4: heading(top, 3),
+    h5: heading(top, 4),
+    h6: heading(top, 5),
     a: ({ href, children }) => <MarkdownLink href={href}>{children}</MarkdownLink>,
     // Images are rendered as links, not loaded. A remote image would expose
     // each viewer's IP address to its host.
@@ -52,6 +55,7 @@ function componentsFor(top: HeadingLevel): Components {
     },
     ul: ({ className, children }) => (
       <ul
+        role="list"
         className={clsx(
           "space-y-1",
           className?.includes("contains-task-list") ? "list-none" : "list-disc pl-5",
@@ -128,62 +132,20 @@ const COMPONENTS: Record<HeadingLevel, Components> = {
 
 const REMARK_PLUGINS = [remarkGfm, remarkBreaks];
 
-type MarkdownNode = {
-  type: string;
-  value?: string;
-  children?: MarkdownNode[];
-  tagName?: string;
-  properties?: Record<string, unknown>;
-};
-
-/** Constructs underline elements from exact, balanced inline markers. All
- * other raw nodes still go through ReactMarkdown's escaping path. */
-function rehypeTripUnderline() {
-  function transform(node: MarkdownNode) {
-    if (!node.children) return;
-    const groups: MarkdownNode[][] = [[]];
-    for (const child of node.children) {
-      const current = groups[groups.length - 1];
-      if (child.type === "raw" && child.value === "<u>") {
-        groups.push([]);
-      } else if (child.type === "raw" && child.value === "</u>" && groups.length > 1) {
-        groups.pop();
-        groups[groups.length - 1].push({
-          type: "element",
-          tagName: "u",
-          properties: {},
-          children: current,
-        });
-      } else {
-        transform(child);
-        current.push(child);
-      }
-    }
-    while (groups.length > 1) {
-      const unclosed = groups.pop() ?? [];
-      groups[groups.length - 1].push({ type: "raw", value: "<u>" }, ...unclosed);
-    }
-    node.children = groups[0];
-  }
-  return transform;
-}
-
-const TRIP_REHYPE_PLUGINS = [rehypeTripUnderline];
-
 /** Renders user-written Markdown. Images become links, and raw HTML stays
- * escaped except for the exact paired underline markers in trip notes. */
+ * escaped unless a caller supplies a plugin for its own markup. */
 export function Markdown({
   children,
   headingLevel = 3,
   className,
-  tripUnderline = false,
+  rehypePlugins,
 }: {
   children: string;
   /** Heading level to use for `#`, so headings nest under the page's own
    * heading. */
   headingLevel?: HeadingLevel;
   className?: string;
-  tripUnderline?: boolean;
+  rehypePlugins?: ComponentProps<typeof ReactMarkdown>["rehypePlugins"];
 }) {
   return (
     // Uses block layout instead of a flex column, so text can wrap around a
@@ -191,7 +153,7 @@ export function Markdown({
     <div className={clsx("space-y-3 text-sm leading-relaxed break-words", className)}>
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
-        rehypePlugins={tripUnderline ? TRIP_REHYPE_PLUGINS : undefined}
+        rehypePlugins={rehypePlugins}
         components={COMPONENTS[headingLevel]}
         urlTransform={linkUrl}
       >

@@ -43,10 +43,17 @@
     "**/node_modules",
     ".claude",
     ".next",
+    "next-env.d.ts",
+    ".wrangler",
+    ".vinext",
+    ".open-next",
+    "playwright-report",
     "dist",
     "dist-spa",
     "target",
     "storybook-static",
-    "test-results"
+    "test-results",
+    "tests/worker-bindings",
+    "worker-configuration.d.ts"
   ]
 }

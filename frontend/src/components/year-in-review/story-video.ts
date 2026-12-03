@@ -909,19 +909,24 @@ export async function renderStoryVideo({
 
   const total = slides.reduce((sum, slide) => sum + Math.round((cardMs(slide) / 1000) * FPS), 0);
   let frame = 0;
+  // Frames go in one at a time, in order: each is drawn on the one canvas
+  // and must reach the encoder before the next overwrites it.
   for (const slide of slides) {
     const frames = Math.round((cardMs(slide) / 1000) * FPS);
     for (let index = 0; index < frames; index += 1) {
       if (signal.aborted) {
+        // oxlint-disable-next-line no-await-in-loop -- cancelling ends the loop.
         await output.cancel();
         throw new DOMException("Cancelled", "AbortError");
       }
       drawCard(ctx, slide, (index * 1000) / FPS, whose, brand, colours);
+      // oxlint-disable-next-line no-await-in-loop -- frames encode in order from one canvas.
       await source.add(frame / FPS, 1 / FPS);
       frame += 1;
       if (frame % 10 === 0) {
         onProgress(frame / total);
         // Lets the page paint the progress between batches.
+        // oxlint-disable-next-line no-await-in-loop -- yields to paint between batches.
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }

@@ -1,17 +1,63 @@
 use super::{Change, Description, FACTS, Result};
 use crate::{DbError, DbExecutor};
-use serde_json::{Value, json};
+use betabook_domain::public_catalog::AreaBreadcrumbItem;
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
+
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewPerson {
+    pub name: String,
+    pub image: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewApprover {
+    pub id: String,
+    pub name: String,
+    pub image: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewQueueRow {
+    pub id: i64,
+    pub requested_at: i64,
+    pub description: Description,
+    pub requester: Option<ReviewPerson>,
+    pub already_approved: bool,
+    pub approvers: Vec<ReviewApprover>,
+    pub missing_area_names: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+#[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewQueue {
+    pub managed_areas: Vec<AreaBreadcrumbItem>,
+    pub rows: Vec<ReviewQueueRow>,
+    pub next_href: Option<String>,
+    pub has_previous: bool,
+}
 
 pub async fn review_queue(
     db: &impl DbExecutor,
     user: &str,
     after: Option<(i64, i64)>,
-) -> Result<Value> {
+) -> Result<ReviewQueue> {
     let grants=db.query_all("SELECT a.id,a.name FROM areas a JOIN admin_area_scopes s ON s.area_id=a.id JOIN user u ON u.id=s.user_id AND u.role='admin' WHERE u.id=? ORDER BY a.name",&[user.into()]).await?;
     let areas: Vec<_> = grants
         .iter()
-        .map(|r| Ok(json!({"id":r.get_i64("id")?,"name":r.get_string("name")?})))
+        .map(|r| {
+            Ok(AreaBreadcrumbItem {
+                id: r.get_i64("id")?,
+                name: r.get_string("name")?,
+            })
+        })
         .collect::<std::result::Result<_, DbError>>()?;
     let sql=format!("WITH RECURSIVE managed(id) AS (
  SELECT s.area_id FROM admin_area_scopes s JOIN user u ON u.id=s.user_id AND u.role='admin' WHERE u.id=?1
@@ -43,9 +89,17 @@ pub async fn review_queue(
         let id = row.get_i64("id")?;
         scopes.push(json!({"id":id,"areas":scope}));
         let image = row.get_opt_string("requesterImage")?;
-        rows.push(json!({"id":id,"requestedAt":row.get_i64("requested_at")?,"description":desc,
-       "requester":row.get_opt_string("requesterName")?.map(|name|json!({"name":name,"image":image})),
-       "approvers":[],"missingAreaNames":[],"alreadyApproved":false}));
+        rows.push(ReviewQueueRow {
+            id,
+            requested_at: row.get_i64("requested_at")?,
+            description: desc,
+            requester: row
+                .get_opt_string("requesterName")?
+                .map(|name| ReviewPerson { name, image }),
+            approvers: Vec::new(),
+            missing_area_names: Vec::new(),
+            already_approved: false,
+        });
     }
     if !rows.is_empty() {
         let votes=db.query_all("WITH RECURSIVE required(request,area) AS (
@@ -56,20 +110,23 @@ pub async fn review_queue(
  FROM required r JOIN areas a ON a.id=r.area LEFT JOIN change_request_approvals v ON v.request_id=r.request LEFT JOIN user u ON u.id=v.user_id ORDER BY v.created_at,u.id",
  &[json!(scopes).to_string().into()]).await?;
         for row in &mut rows {
-            let id = row["id"].as_i64();
             let mut areas = HashMap::new();
             let mut covered = HashSet::new();
             let mut approvers = Vec::new();
             let mut seen = HashSet::new();
             for v in &votes {
-                if Some(v.get_i64("request")?) != id {
+                if v.get_i64("request")? != row.id {
                     continue;
                 }
                 let area = v.get_i64("area")?;
                 areas.insert(area, v.get_string("areaName")?);
                 if let Some(who) = v.get_opt_string("id")? {
                     if seen.insert(who.clone()) {
-                        approvers.push(json!({"id":who,"name":v.get_string("name")?,"image":v.get_opt_string("image")?}));
+                        approvers.push(ReviewApprover {
+                            id: who,
+                            name: v.get_string("name")?,
+                            image: v.get_opt_string("image")?,
+                        });
                     }
                     if v.get_bool("covered")? {
                         covered.insert(area);
@@ -82,16 +139,19 @@ pub async fn review_queue(
                 .map(|(_, n)| n)
                 .collect();
             missing.sort();
-            row["alreadyApproved"] = json!(seen.contains(user));
-            row["approvers"] = json!(approvers);
-            row["missingAreaNames"] = json!(missing);
+            row.already_approved = seen.contains(user);
+            row.approvers = approvers;
+            row.missing_area_names = missing;
         }
     }
-    let next = rows.last().filter(|_| more).map(|row| {
-        format!(
-            "/admin/requests?after={}&at={}",
-            row["id"], row["requestedAt"]
-        )
-    });
-    Ok(json!({"managedAreas":areas,"rows":rows,"nextHref":next,"hasPrevious":after.is_some()}))
+    let next = rows
+        .last()
+        .filter(|_| more)
+        .map(|row| format!("/admin/requests?after={}&at={}", row.id, row.requested_at));
+    Ok(ReviewQueue {
+        managed_areas: areas,
+        rows,
+        next_href: next,
+        has_previous: after.is_some(),
+    })
 }

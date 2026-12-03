@@ -50,7 +50,10 @@ export function ProfilePhotoSettings({
     // cropped square, so a big phone photo is welcome here.
     const problem = sourcePhotoProblem(chosen);
     setError(problem);
-    if (problem) return;
+    if (problem) {
+      setFile(null);
+      return;
+    }
 
     setFile(chosen);
     cropperState.open();
@@ -68,7 +71,6 @@ export function ProfilePhotoSettings({
         // The row re-renders from the server with the new photo; closing
         // first keeps the cropper from outliving the file it framed.
         cropperState.close();
-        setFile(null);
       } catch {
         setError(PROFILE_PHOTO_UPLOAD_FAILED_MESSAGE);
       }
@@ -92,7 +94,7 @@ export function ProfilePhotoSettings({
         </div>
         {/* Selection problems belong here rather than in the cropper: the
             cropper never opened. */}
-        {error !== null && !cropperState.isOpen && <InlineAlert>{error}</InlineAlert>}
+        {error !== null && file === null && <InlineAlert>{error}</InlineAlert>}
       </div>
 
       <ProfilePhotoCropper
@@ -100,7 +102,13 @@ export function ProfilePhotoSettings({
         state={cropperState}
         onCropped={handleCropped}
         isPending={isPending}
-        error={cropperState.isOpen ? error : null}
+        onClose={() => {
+          if (file && !cropperState.isOpen) {
+            setFile(null);
+            setError(null);
+          }
+        }}
+        error={error}
         cropSquare={cropSquare}
       />
     </SettingsRow>

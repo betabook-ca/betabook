@@ -3,10 +3,10 @@
 import { Button } from "@heroui/react";
 import { useEffect, useEffectEvent, useRef, useState, useTransition, type ReactNode } from "react";
 
+import { fitTourFrame } from "@/components/product-tours/fit-tour-frame";
 import { PRODUCT_TOUR_LOADERS } from "@/components/product-tours/registry";
 import { TourOverlay } from "@/components/product-tours/tour-overlay";
 import type { ProductTourPage } from "@/components/product-tours/types";
-import { useTourFrame } from "@/components/product-tours/use-tour-frame";
 import { AppLink } from "@/components/ui/app-link";
 import { cardClass } from "@/components/ui/card";
 import { InlineAlert } from "@/components/ui/inline-alert";
@@ -58,8 +58,6 @@ export function TourExperience({
   const completion = useRef(0);
   const [pending, startTransition] = useTransition();
   const page = useRef<HTMLDivElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
-  const height = useTourFrame(frame);
   const exitPath = productTourExitPath(userId, from);
   function exit() {
     router.replace(exitPath);
@@ -122,7 +120,7 @@ export function TourExperience({
 
   if (index < 0) return children;
   return (
-    <div ref={frame} style={{ height }} className="flex h-[80dvh] flex-col gap-4">
+    <div ref={fitTourFrame} className="flex h-[80dvh] flex-col gap-4">
       <div
         className={`flex shrink-0 flex-wrap items-center justify-between gap-3 text-sm ${cardClass("sm")}`}
       >

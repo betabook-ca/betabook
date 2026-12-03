@@ -1,11 +1,11 @@
 "use client";
 
 import { Menu, useOverlayState } from "@heroui/react";
-import { useState, useTransition } from "react";
 
 import { TripDialog } from "@/components/trips/trip-dialog";
 import { ActionsMenu } from "@/components/ui/actions-menu";
 import { ConfirmDeleteDialog } from "@/components/ui/confirm-delete-dialog";
+import { useDeleteConfirmation } from "@/hooks/use-delete-confirmation";
 import type { LookupFetcher } from "@/hooks/use-search-lookup";
 import { useViewGuard } from "@/hooks/use-view-guard";
 import type { CompanionOption } from "@/lib/journal-companions";
@@ -31,24 +31,12 @@ export function TripActions({
   const router = useRouter();
   const captureView = useViewGuard(userId, trip.id);
   const editState = useOverlayState();
-  const deleteState = useOverlayState();
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
-
-  function handleDelete() {
-    setDeleteError(null);
-    const isCurrent = captureView();
-    startTransition(async () => {
-      const result = await deleteTrip(trip.id);
-      if (!isCurrent()) return;
-      if (!result.ok) {
-        setDeleteError(result.error);
-        return;
-      }
-      deleteState.close();
+  const deletion = useDeleteConfirmation(() => deleteTrip(trip.id), {
+    captureView,
+    onDeleted: () => {
       if (leaveOnDelete) router.push(tripsHref(userId));
-    });
-  }
+    },
+  });
 
   return (
     <>
@@ -57,8 +45,7 @@ export function TripActions({
         onAction={(key) => {
           if (key === "edit") editState.open();
           else {
-            setDeleteError(null);
-            deleteState.open();
+            deletion.open();
           }
         }}
       >
@@ -74,12 +61,9 @@ export function TripActions({
       />
 
       <ConfirmDeleteDialog
-        state={deleteState}
+        {...deletion.dialog}
         noun="trip"
         description="Deleting a trip won't delete any climbs — your sessions and sends stay in your logbook."
-        onConfirm={handleDelete}
-        isPending={pending}
-        error={deleteError}
       />
     </>
   );

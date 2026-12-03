@@ -2,9 +2,10 @@
 
 import { Button, Modal, useOverlayState, type UseOverlayStateReturn } from "@heroui/react";
 import { clsx } from "clsx";
-import { ChevronLeft, ChevronRight, ExternalLink, Play } from "lucide-react";
+import { ExternalLink, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { MediaPager } from "@/components/ui/media-pager";
 import {
   readSendVideos,
   sendVideoEmbedUrl,
@@ -103,11 +104,11 @@ export function SendVideoThumbnail({
   /** `sm` for a thumbnail too small to carry a label, like a form's preview. */
   size?: "sm" | "md";
 }) {
-  const [failed, setFailed] = useState(false);
-  const thumbnail = failed ? null : sendVideoThumbnailUrl(video);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const thumbnail = sendVideoThumbnailUrl(video);
   return (
     <span className="relative flex size-full items-center justify-center overflow-hidden bg-surface-tertiary">
-      {thumbnail ? (
+      {thumbnail && thumbnail !== failedUrl ? (
         <img
           src={thumbnail}
           alt=""
@@ -117,7 +118,7 @@ export function SendVideoThumbnail({
 
           referrerPolicy="no-referrer"
           // Unreachable from here (offline, blocked): fall back to the label.
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(thumbnail)}
           // YouTube pads every poster to 4:3 with black bars; covering the
           // clip's own frame crops them away.
           className="size-full object-cover"
@@ -285,8 +286,9 @@ function SendVideoDialogContent({
   startAt: number;
 }) {
   // Mounted fresh each time the dialog opens, so it starts where it was asked to.
-  const [index, setIndex] = useState(startAt);
-  const { video, title, caption } = items[index] ?? items[0];
+  const [requested, setIndex] = useState(startAt);
+  const index = Math.min(Math.max(0, requested), items.length - 1);
+  const { video, title, caption } = items[index];
   const landscape = shape(video) === "landscape";
   return (
     <Modal.Dialog
@@ -305,31 +307,7 @@ function SendVideoDialogContent({
           {caption && <div className="min-w-0 text-sm text-muted">{caption}</div>}
           <WatchElsewhereLink video={video} />
         </div>
-        {items.length > 1 && (
-          <div className="flex w-full items-center justify-between gap-3 border-t border-separator pt-3">
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === 0}
-              onPress={() => setIndex(index - 1)}
-            >
-              <ChevronLeft aria-hidden className="size-4" />
-              Previous
-            </Button>
-            <span role="status" className="text-sm text-muted tabular-nums">
-              {index + 1} of {items.length}
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              isDisabled={index === items.length - 1}
-              onPress={() => setIndex(index + 1)}
-            >
-              Next
-              <ChevronRight aria-hidden className="size-4" />
-            </Button>
-          </div>
-        )}
+        <MediaPager index={index} count={items.length} onPage={setIndex} />
       </Modal.Body>
     </Modal.Dialog>
   );

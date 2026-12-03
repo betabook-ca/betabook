@@ -163,19 +163,41 @@ fn two_devices_receive_independent_event_types() -> Result<(), DbError> {
 }
 
 #[test]
-fn summarizes_the_day_by_its_latest_send() -> Result<(), DbError> {
+fn groups_eligible_sends_by_logging_day_across_climb_dates() -> Result<(), DbError> {
     let db = migrated_db();
     run_async(async {
         fixture(&db).await?;
-        send(&db, 2, DAY).await?;
+        send(&db, 2, TODAY).await?;
         send(&db, 3, DAY).await?;
+        for (climb, sent) in [(1, DAY), (2, TODAY), (3, DAY)] {
+            betabook_db::send_alerts::record_alert_send(&db, "climber", climb, sent, TODAY).await?;
+        }
+        let page = betabook_db::feed::get_feed_page_with_anchor(
+            &db,
+            "friend",
+            "sends",
+            None,
+            20,
+            Default::default(),
+            Some(2),
+        )
+        .await?;
+        assert_eq!(
+            page.days
+                .iter()
+                .map(|day| (day.date.as_str(), day.activities.len()))
+                .collect::<Vec<_>>(),
+            [(TODAY, 1), (DAY, 2)]
+        );
         let summary = PushSummary {
             name: "Climber".to_owned(),
             sends: 3,
-            latest_climb: "Mid".to_owned(),
+            latest_send_id: 2,
+            latest_date: TODAY.into(),
+            climbs: vec!["Hard".into(), "Mid".into(), "Easy".into()],
         };
-        assert_eq!(push_summary(&db, "climber", DAY).await?, Some(summary));
-        assert_eq!(push_summary(&db, "climber", TODAY).await?, None);
+        assert_eq!(push_summary(&db, "climber", TODAY).await?, Some(summary));
+        assert_eq!(push_summary(&db, "climber", DAY).await?, None);
         Ok(())
     })
 }
@@ -340,6 +362,118 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
                 .as_deref(),
             Some("stranger@example.test")
         );
+        Ok(())
+    })
+}
+
+#[test]
+fn resolves_only_feed_visible_notification_targets_beyond_the_first_page() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        send(&db, 2, TODAY).await?;
+        db.execute(
+            "INSERT INTO friendships(user_id,friend_id,status,requested_by) VALUES
+                ('friend','quiet','accepted','quiet'), ('pending','quiet','accepted','quiet'),
+                ('quiet','stranger','accepted','quiet')",
+            &[],
+        )
+        .await?;
+        db.execute(
+            "INSERT INTO sends(user_id,climb_id,ascent_style,date_sent)
+             VALUES('quiet',1,'redpoint',?),('quiet',2,'redpoint',?)",
+            &[TODAY.into(), DAY.into()],
+        )
+        .await?;
+        for (viewer, target, expected) in [
+            ("friend", 1, Some((1, DAY))),
+            ("friend", 99, None),
+            ("pending", 1, None),
+            ("stranger", 1, None),
+        ] {
+            let page = betabook_db::feed::get_feed_page_with_anchor(
+                &db,
+                viewer,
+                "all",
+                None,
+                1,
+                Default::default(),
+                Some(target),
+            )
+            .await?;
+            assert!(page.has_more);
+            assert_eq!(page.days[0].date, TODAY);
+            assert_eq!(
+                page.focus_send.as_ref().map(|s| (s.id, s.date.as_str())),
+                expected
+            );
+        }
+        db.execute("UPDATE user SET is_private=1 WHERE id='climber'", &[])
+            .await?;
+        let page = betabook_db::feed::get_feed_page_with_anchor(
+            &db,
+            "friend",
+            "all",
+            None,
+            1,
+            Default::default(),
+            Some(1),
+        )
+        .await?;
+        assert!(page.has_more);
+        assert!(page.focus_send.is_none());
+        Ok(())
+    })
+}
+
+#[test]
+fn push_subscriptions_keep_the_recent_devices_and_current_account_choices() -> Result<(), DbError> {
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        let phones: Vec<_> = (0..16)
+            .map(|i| device(&format!("https://push.example/phone-{i:02}")))
+            .collect();
+        for phone in &phones[..15] {
+            save_push_subscription(&db, "friend", phone, Some((true, false))).await?;
+        }
+        db.execute("UPDATE push_subscriptions SET created_at=1", &[])
+            .await?;
+        save_push_subscription(&db, "friend", &phones[0], None).await?;
+        save_push_subscription(&db, "quiet", &phones[15], Some((false, true))).await?;
+        save_push_subscription(&db, "friend", &phones[15], Some((true, false))).await?;
+        let targets = friend_request_push_targets(&db, "friend").await?;
+        assert_eq!(targets.len(), 15);
+        assert!(targets.contains(&phones[0]));
+        assert!(!targets.contains(&phones[1]));
+        assert!(targets.contains(&phones[15]));
+        assert!(send_push_targets(&db, "climber", DAY).await?.is_empty());
+        Ok(())
+    })
+}
+
+#[test]
+fn send_target_query_returns_only_the_delivery_budget_and_overflow_marker() -> Result<(), DbError> {
+    use betabook_db::send_alerts::MAX_PUSH_DELIVERIES;
+
+    let db = migrated_db();
+    run_async(async {
+        fixture(&db).await?;
+        for i in 0..=(MAX_PUSH_DELIVERIES / 15) {
+            let user = format!("recipient-{i:02}");
+            db.execute(
+                "INSERT INTO user(id,name,email) VALUES(?1,?1,?1 || '@example.test')",
+                &[user.as_str().into()],
+            )
+            .await?;
+            db.execute("INSERT INTO friendships(user_id,friend_id,status,requested_by) VALUES('climber',?,'accepted','climber')", &[user.as_str().into()]).await?;
+            for j in 0..15 {
+                let target = device(&format!("https://push.example/{user}/{j:02}"));
+                save_push_subscription(&db, &user, &target, Some((false, true))).await?;
+            }
+        }
+        let targets = send_push_targets(&db, "climber", DAY).await?;
+        assert_eq!(targets.len(), MAX_PUSH_DELIVERIES + 1);
         Ok(())
     })
 }

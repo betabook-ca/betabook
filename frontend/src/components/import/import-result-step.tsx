@@ -50,7 +50,7 @@ export function ImportResultStep({
           <summary className={`text-sm text-muted ${TEXT_BUTTON_CLASS}`}>
             View rows needing attention
           </summary>
-          <ul className="mt-2 flex flex-col gap-1 text-xs text-muted">
+          <ul role="list" className="mt-2 flex flex-col gap-1 text-xs text-muted">
             {failures.slice(0, MAX_LISTED_FAILURES).map((item) => (
               <li key={`${item.rowIndex}-${item.reason}`}>
                 Row {item.rowIndex + 1}

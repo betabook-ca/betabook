@@ -52,7 +52,7 @@ export function ChartDetailsDialog({
           </Modal.Header>
           <Modal.Body>
             <div className="max-h-[60vh] overflow-auto">
-              <ul aria-label="Climbs" className="space-y-0.5 text-xs">
+              <ul role="list" aria-label="Climbs" className="space-y-0.5 text-xs">
                 {rows.map((row) => (
                   <li key={row.climbId} className="break-words">
                     {row.climbName}
@@ -74,9 +74,13 @@ export function ChartClimbDetails({
   className,
   style,
   hideSingleCount = false,
+  excludeFromTabOrder,
+  onFocus,
 }: {
   label: string;
   hideSingleCount?: boolean;
+  excludeFromTabOrder?: boolean;
+  onFocus?: () => void;
   sends: ChartSend[];
   children: ReactNode;
   className?: string;
@@ -98,6 +102,8 @@ export function ChartClimbDetails({
         <Button
           variant="ghost"
           className={className}
+          excludeFromTabOrder={excludeFromTabOrder}
+          onFocus={onFocus}
           style={style}
           aria-label={`${label}${countLabel ? `: ${countLabel}` : ""}. ${hasMore ? "Show all climbs" : "Preview climbs"}`}
           aria-haspopup={hasMore ? "dialog" : undefined}

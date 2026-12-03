@@ -101,7 +101,7 @@ export function CompanionPicker({
         }}
       />
       {value.length > 0 && (
-        <ul aria-label="Selected friends" className="flex flex-wrap gap-2">
+        <ul role="list" aria-label="Selected friends" className="flex flex-wrap gap-2">
           {value.map((friend) => (
             <li key={friend.id} className="max-w-full min-w-0">
               <Button

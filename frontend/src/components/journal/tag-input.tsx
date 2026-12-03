@@ -2,7 +2,12 @@
 
 import type { FieldWidth } from "@/components/ui/field";
 import { TagsField } from "@/components/ui/tags-field";
-import { isValidJournalTag, MAX_JOURNAL_TAGS, MAX_JOURNAL_TAG_LENGTH } from "@/lib/journal";
+import {
+  normalizeTag,
+  isValidJournalTag,
+  MAX_JOURNAL_TAGS,
+  MAX_JOURNAL_TAG_LENGTH,
+} from "@/lib/journal";
 
 export function TagInput({
   value,
@@ -38,7 +43,8 @@ export function TagInput({
       showHelper={showHelper}
       sentenceLayout={sentenceLayout}
       tags={availableTags}
-      showExamples={showExamples}
+      normalizeTag={normalizeTag}
+      exampleText={showExamples ? "#technical, #moonboard..." : undefined}
       onTagSelected={onTagSelected}
       width={width}
       validateTag={(tag) =>

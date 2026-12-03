@@ -32,6 +32,7 @@ export function ShareProjectDialog({
 }: ShareProjectDialogProps) {
   return (
     <ShareLinkDialog
+      key={climbId}
       state={state}
       name={climbName}
       sentence="Anyone with the link sees your sessions, notes and send."

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 import type { SmokeContext } from "./harness.ts";
-import { apiJson } from "./validate-api.ts";
+import { apiJson, postAction } from "./validate-api.ts";
 
 // A table rebuild drops its indexes and triggers unless the migration restores them.
 const expected = {
@@ -89,11 +89,32 @@ export async function testMigrationObjects(db: D1Database) {
 
 export async function testCatalogEdits({ db, server, signIn }: SmokeContext) {
   const owner = "catalog-edits-user";
-  await signIn(owner);
+  const cookie = await signIn(owner);
   const area = await db
     .prepare("INSERT INTO areas(name) VALUES ('FlintyArea') RETURNING id")
     .first<{ id: number }>();
   assert.ok(area);
+  const update = (description: string) =>
+    postAction(server, cookie, "updateArea", area.id, {
+      __formData: [["description", description]],
+    });
+  assert.deepEqual(await update("x".repeat(4001)), {
+    ok: false,
+    error: "Description must be 4000 characters or fewer",
+  });
+  for (let i = 1; i < 20; i += 1) assert.equal((await update("Local edits")).ok, true);
+  const limited = { ok: false, error: "Too many catalog changes. Try again in a minute." };
+  assert.deepEqual(await update("Blocked edit"), limited);
+  assert.deepEqual(
+    await postAction(server, cookie, "requestAreaEdit", area.id, {
+      __formData: [["name", "Blocked rename"]],
+    }),
+    limited,
+  );
+  assert.equal(
+    await db.prepare("SELECT description FROM areas WHERE id=?").bind(area.id).first("description"),
+    "Local edits",
+  );
   const createClimb = (name: string) =>
     db
       .prepare("INSERT INTO climbs(area_id,name,type,grade) VALUES (?,?,'boulder',5) RETURNING id")
@@ -109,6 +130,16 @@ export async function testCatalogEdits({ db, server, signIn }: SmokeContext) {
     .bind(owner, old.id)
     .first<{ id: number }>();
   assert.ok(sent);
+  const filtered = await apiJson(
+    server.fetch(`/api/users/${owner}/sends?ascentStyle=flash&ascentStyle=flash`, {
+      headers: { cookie },
+    }),
+    "/api/users/{id}/sends",
+  );
+  assert.deepEqual(
+    filtered.sends.map((send) => send.id),
+    [sent.id],
+  );
   const detail = async (id: number) => {
     const response = await server.fetch("/api/public/climbs/" + id);
     assert.equal(response.status, 200);

@@ -1,19 +1,11 @@
-import type { Locator } from "@playwright/test";
-
-import { expect, openStory, test } from "./story";
-
-async function box(locator: Locator) {
-  const value = await locator.boundingBox();
-  if (!value) throw new Error("Expected a visible element");
-  return value;
-}
+import { box, expect, openStory, test } from "./story";
 
 const middle = (value: { y: number; height: number }) => value.y + value.height / 2;
 
 for (const width of [390, 1024]) {
   test(
     `the sign-up invite sits under the name and badges, not beside the avatar, at ${width}px`,
-    { tag: "@layout" },
+    { tag: "@behavior" },
     async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
       await openStory(page, info, "components-auth-shared-profile--preview");

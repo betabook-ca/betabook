@@ -184,7 +184,11 @@ export function ProjectBoard({
       ) : visible.length === 0 ? (
         <EmptyState message="No projects match this filter." />
       ) : (
-        <ul aria-label={sents ? "Sent projects" : "Open projects"} className="flex flex-col gap-3">
+        <ul
+          role="list"
+          aria-label={sents ? "Sent projects" : "Open projects"}
+          className="flex flex-col gap-3"
+        >
           {visible.map((project) => (
             <li key={project.climbId}>
               <ProjectCard

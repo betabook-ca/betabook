@@ -13,7 +13,7 @@ export function CsvWarnings({
   if (warnings.length === 0) return null;
   return (
     <InlineAlert status="warning">
-      <ul className="flex flex-col gap-1">
+      <ul role="list" className="flex flex-col gap-1">
         {warnings.map((warning) => (
           <li key={warning}>
             <SupportText subject={subject}>{warning}</SupportText>

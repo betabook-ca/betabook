@@ -13,7 +13,6 @@ import {
   DEFAULT_AREA_CLIMBS_SORT,
   type AreaClimbsFilter,
 } from "@/lib/filters/area-climbs-filter";
-import { useRouter } from "@/spa/lib/navigation";
 
 function buildClimbsHref(
   areaPath: string,
@@ -36,7 +35,6 @@ export function AreaClimbsToolbar({
   /** Offer Exclude sent; only for a signed-in reader. */
   showExcludeSent?: boolean;
 }) {
-  const router = useRouter();
   const {
     name,
     setName,
@@ -44,7 +42,7 @@ export function AreaClimbsToolbar({
     setFilter: setValue,
     reset,
     sort: shownSort,
-    holdSort,
+    navigateSort,
   } = useFilterFormNavigation({
     initialFilter: {
       disciplines: filter.disciplines,
@@ -90,16 +88,7 @@ export function AreaClimbsToolbar({
           placeholder="Filter climbs…"
         />
       }
-      sortControl={
-        <ClimbListSortControl
-          sort={shownSort ?? sort}
-          onNavigate={(nextSort) => {
-            // Typed text still in the debounce follows with this sort.
-            holdSort(nextSort);
-            router.replace(buildClimbsHref(areaPath, nextSort, filter), { scroll: false });
-          }}
-        />
-      }
+      sortControl={<ClimbListSortControl sort={shownSort ?? sort} onNavigate={navigateSort} />}
       extraFilters={
         <ClimbStatsFields
           ratingRange={value.ratingRange}

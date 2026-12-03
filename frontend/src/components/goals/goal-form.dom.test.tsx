@@ -252,7 +252,7 @@ it("excludes yearly training and preserves custom dates across recurrence toggle
   await user.click(screen.getByRole("checkbox", { name: "Make this a recurring goal" }));
   await user.click(screen.getByRole("button", { name: /Timeframe/ }));
   expect(screen.queryByRole("option", { name: "every year" })).not.toBeInTheDocument();
-  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("option", { name: "every week" }));
   await user.click(screen.getByRole("checkbox", { name: "Make this a recurring goal" }));
   await user.click(screen.getByRole("button", { name: "Create goal" }));
   await waitFor(() =>
@@ -545,4 +545,18 @@ it("starts an explore goal at the same target whether preselected or picked", as
   render(<GoalForm today="2026-09-11" />);
   await user.click(screen.getByRole("button", { name: /Get out & explore/ }));
   expect(screen.getByRole("spinbutton", { name: "Climbing days" })).toHaveValue(8);
+});
+
+it("saves a changed recurring timeframe with its cadence", async () => {
+  const user = userEvent.setup();
+  const save = vi.fn<(draft: unknown) => void>();
+  render(
+    <GoalForm initialCategory="climbing" initialRepeat="month" today="2026-09-11" onSave={save} />,
+  );
+  await user.click(screen.getByRole("button", { name: /Timeframe/ }));
+  await user.click(screen.getByRole("option", { name: "every week" }));
+  await user.click(screen.getByRole("button", { name: "Create goal" }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ period: "week", repeat: "week" })),
+  );
 });

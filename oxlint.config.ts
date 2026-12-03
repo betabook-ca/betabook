@@ -40,23 +40,18 @@ export default defineConfig({
     node: true,
   },
   ignorePatterns: [
-    ".next/**",
     "storybook-static/**",
     "playwright-report/**",
     "test-results/**",
-    "out/**",
     "build/**",
-    "next-env.d.ts",
     "worker-configuration.d.ts",
     "cloudflare-env.d.ts",
     "dist/**",
-    ".open-next/**",
     ".wrangler/**",
     "climbs_data/**",
     ".claude/**",
     // Vendored from HeroUI (heroui.com/install); kept byte-for-byte.
     ".agents/skills/heroui-*/**",
-    "backend/migrations/**",
     "target/**",
     "backend/**",
     "dist-spa/**",
@@ -136,15 +131,14 @@ export default defineConfig({
     "jsx-a11y/no-redundant-roles": ["error", { ul: ["list"], ol: ["list"] }],
 
     // Composite interactive containers (comboboxes, radiogroups) manage roving tabindex and keys across children.
-    "jsx-a11y/no-noninteractive-element-to-interactive-role": "off",
-    "jsx-a11y/click-events-have-key-events": "off",
-    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": "error",
+    "jsx-a11y/click-events-have-key-events": "error",
+    "jsx-a11y/interactive-supports-focus": "error",
 
     // Tests narrowing TypeScript discriminated unions (if (res.kind === "ok") expect(...)) need conditional asserts.
     "vitest/no-conditional-expect": "off",
 
-    // Sequential D1 database seed operations and migrations must execute in strict order, not concurrently.
-    "eslint/no-await-in-loop": "off",
+    "eslint/no-await-in-loop": "error",
 
     // Variable shadowing is safe and standard in small arrow callbacks (e.g. items.find(item => item.id === id)).
     "eslint/no-shadow": "off",
@@ -216,6 +210,39 @@ export default defineConfig({
     "react/no-multi-comp": "off",
   },
   overrides: [
+    {
+      // The combobox owns DOM focus and handles keyboard selection of its active descendant.
+      files: ["frontend/src/components/search/search-results.tsx"],
+      rules: {
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/interactive-supports-focus": "off",
+      },
+    },
+    {
+      // These loops consume a cursor or stream, wait on queued work, or reuse one build/browser context.
+      files: [
+        "frontend/src/components/account/export-sends-button.tsx",
+        "frontend/src/components/goals/goal-panel.tsx",
+        "frontend/src/components/import/use-import-lookup.ts",
+        "frontend/src/components/journal/journal-photo-picker.tsx",
+        "frontend/src/hooks/use-goal-pages.ts",
+        "frontend/src/hooks/use-paged-list.ts",
+        "frontend/src/lib/import-execution.ts",
+        "frontend/src/lib/kaya-import.ts",
+        "frontend/src/lib/kaya-stream-reader.ts",
+        "frontend/src/lib/read-text-capped.ts",
+        "frontend/src/lib/sendage-import.ts",
+        "scripts/build-app.ts",
+        "scripts/generate-api.ts",
+        "scripts/generate-brand-assets.ts",
+      ],
+      rules: { "eslint/no-await-in-loop": "off" },
+    },
+    {
+      // Each scenario drives one browser, mocked interaction, or database fixture in order.
+      files: ["**/*.test.ts", "**/*.test.tsx", "tests/ui/**", "tests/worker/**"],
+      rules: { "eslint/no-await-in-loop": "off" },
+    },
     {
       files: ["frontend/src/**"],
       rules: {

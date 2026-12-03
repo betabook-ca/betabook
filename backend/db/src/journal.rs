@@ -15,7 +15,7 @@ use crate::journal_photos::{
 };
 use crate::member_catalog::get_climb_by_id;
 use crate::sends::{
-    MutationError, SentJournalInsert, build_companion_insert_stmt,
+    MutationError, SendUpdateKind, SentJournalInsert, build_companion_insert_stmt,
     build_companion_replacement_stmts, build_journal_entry_guard_stmt,
     build_mirrored_send_update_stmt, build_send_insert_stmt, build_sent_journal_insert_stmt,
     get_sent_journal_entries, get_user_send_for_climb, journal_hashtags_condition,
@@ -97,12 +97,12 @@ pub struct StoredJournalEntry {
 
 pub(crate) fn row_to_journal_entry(row: &crate::executor::DbRow) -> Result<JournalEntry, DbError> {
     let companions_raw = row.get_string("companions")?;
-    let companions: Vec<JournalCompanion> =
-        serde_json::from_str(&companions_raw).unwrap_or_default();
+    let companions: Vec<JournalCompanion> = serde_json::from_str(&companions_raw)?;
     let tags_raw = row.get_opt_string("tags")?;
     let tags: Vec<String> = tags_raw
         .as_deref()
-        .and_then(|s| serde_json::from_str(s).ok())
+        .map(serde_json::from_str)
+        .transpose()?
         .unwrap_or_default();
     let videos = parse_video_list_json(row.get_opt_string("videos")?.as_deref());
     let climb_type = row
@@ -140,6 +140,9 @@ pub(crate) async fn attach_entry_photos<D: DbExecutor>(
     viewer_id: Option<&str>,
     entries: &mut [JournalEntry],
 ) -> Result<(), DbError> {
+    if viewer_id.is_none() {
+        return Ok(());
+    }
     let ids: Vec<i64> = entries.iter().map(|e| e.id).collect();
     let mut photos = visible_photos(db, viewer_id, &ids, &[]).await?.by_entry;
     for entry in entries.iter_mut() {
@@ -238,7 +241,7 @@ pub async fn get_journal_page<D: DbExecutor>(
             "(
           instr(lower(COALESCE(climbs.name, '')), lower(?)) > 0
           OR instr(lower(COALESCE({vis_body}, '')), lower(?)) > 0
-          OR instr(lower(COALESCE(j.tags, '')), lower(?)) > 0
+          OR EXISTS (SELECT 1 FROM json_each(j.tags) tag WHERE instr(lower(tag.value), lower(?)) > 0)
           OR EXISTS (
             WITH RECURSIVE ancestors(id, parent_id, name) AS (
               SELECT a.id, a.parent_id, a.name FROM areas a WHERE a.id = climbs.area_id
@@ -277,8 +280,8 @@ pub async fn get_journal_page<D: DbExecutor>(
         }
     }
     if let Some(year) = filter.year {
-        params.push(DbParam::Text(format!("{year}-01-01")));
-        params.push(DbParam::Text(format!("{year}-12-31")));
+        params.push(DbParam::Text(format!("{year:04}-01-01")));
+        params.push(DbParam::Text(format!("{year:04}-12-31")));
         conditions.push("j.entry_date >= ? AND j.entry_date <= ?".to_string());
     }
     if !filter.friend_ids.is_empty() {
@@ -374,7 +377,7 @@ pub async fn get_ascent_entry_id<D: DbExecutor>(
             &[DbParam::Text(owner_id.to_string()), DbParam::Int(climb_id)],
         )
         .await?;
-    Ok(row.and_then(|r| r.get_opt_i64("id").ok().flatten()))
+    row.map(|r| r.get_i64("id")).transpose()
 }
 
 pub async fn get_journal_entry<D: DbExecutor>(
@@ -435,7 +438,7 @@ pub async fn has_journal_entries<D: DbExecutor>(
         "SELECT EXISTS (SELECT 1 FROM journal_entries j WHERE j.user_id = ? AND {vis}) AS found"
     );
     let row = db.query_one(&sql, &params).await?;
-    Ok(row.and_then(|r| r.get_opt_i64("found").ok().flatten()) == Some(1))
+    Ok(row.ok_or(DbError::Column("found"))?.get_i64("found")? == 1)
 }
 
 pub async fn get_user_hashtags<D: DbExecutor>(
@@ -488,20 +491,28 @@ fn map_entry_batch_error(err: DbError, invariant_message: &str) -> MutationError
         .unwrap_or_else(|| map_companion_or_invariant_error(err, invariant_message))
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one entry save, written in a single batch from every part of the form"
-)]
+pub struct JournalEntryWrite<'a> {
+    pub user_id: &'a str,
+    pub input: &'a ValidatedJournalInput,
+    pub carries_send_fields: bool,
+    pub companions: Option<&'a [String]>,
+    pub photos: Option<&'a [i64]>,
+    pub now_ms: i64,
+}
+
 pub async fn create_journal_entry_with_sync<D: DbExecutor>(
     db: &D,
-    user_id: &str,
-    input: &ValidatedJournalInput,
     send_input_if_new_ascent: Option<&ValidatedSendInput>,
-    carries_send_fields: bool,
-    companions: Option<&[String]>,
-    photos: Option<&[i64]>,
-    now_ms: i64,
+    write: JournalEntryWrite<'_>,
 ) -> Result<(), MutationError> {
+    let JournalEntryWrite {
+        user_id,
+        input,
+        carries_send_fields,
+        companions,
+        photos,
+        now_ms,
+    } = write;
     let climb = match input.climb_id {
         None => None,
         Some(cid) => Some(
@@ -589,9 +600,10 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
                     user_id,
                     c.id,
                     existing.id,
-                    Some(date_sent),
-                    existing.comment.as_deref(),
-                    None,
+                    SendUpdateKind::Journal {
+                        date_sent,
+                        comment: existing.comment.as_deref(),
+                    },
                     None,
                     now_ms,
                 )?,
@@ -697,20 +709,19 @@ pub async fn create_journal_entry_with_sync<D: DbExecutor>(
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one entry save, written in a single batch from every part of the form"
-)]
 pub async fn update_journal_entry_with_sync<D: DbExecutor>(
     db: &D,
-    user_id: &str,
     entry_id: i64,
-    input: &ValidatedJournalInput,
-    carries_send_fields: bool,
-    companions: Option<&[String]>,
-    photos: Option<&[i64]>,
-    now_ms: i64,
+    write: JournalEntryWrite<'_>,
 ) -> Result<(), MutationError> {
+    let JournalEntryWrite {
+        user_id,
+        input,
+        carries_send_fields,
+        companions,
+        photos,
+        now_ms,
+    } = write;
     let existing = get_journal_entry(db, entry_id, user_id)
         .await?
         .ok_or_else(|| MutationError::Validation("Entry not found".to_string()))?;
@@ -893,4 +904,37 @@ pub async fn remove_my_journal_tag<D: DbExecutor>(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod decoding_tests {
+    use super::*;
+    use crate::executor::{DbRow, DbValue};
+
+    #[test]
+    fn malformed_journal_metadata_reports_a_json_error() {
+        for (companions, tags, valid) in
+            [("[]", "[]", true), ("{}", "[]", false), ("[]", "{}", false)]
+        {
+            let row = DbRow::from_columns(vec![
+                ("id".into(), DbValue::Int(1)),
+                ("kind".into(), DbValue::Text("training".into())),
+                ("sent".into(), DbValue::Int(0)),
+                ("entryDate".into(), DbValue::Text("2026-01-01".into())),
+                ("isAscent".into(), DbValue::Int(0)),
+                ("isSendComment".into(), DbValue::Int(0)),
+                (
+                    "companions".to_owned(),
+                    DbValue::Text(companions.to_owned()),
+                ),
+                ("tags".to_owned(), DbValue::Text(tags.to_owned())),
+            ]);
+            let entry = row_to_journal_entry(&row);
+            if valid {
+                assert!(entry.is_ok());
+            } else {
+                assert!(matches!(entry, Err(DbError::Json(_))));
+            }
+        }
+    }
 }

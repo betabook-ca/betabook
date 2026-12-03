@@ -10,7 +10,7 @@ export function SubareaRail({ subareas }: { subareas: { id: number; name: string
       aria-label="Sub-areas"
       className="lg:sticky lg:top-6 lg:max-h-[70vh] lg:overflow-y-auto lg:pr-1"
     >
-      <ul className="flex flex-col">
+      <ul role="list" className="flex flex-col">
         {subareas.map((subarea) => (
           <li key={subarea.id}>
             <AppLink

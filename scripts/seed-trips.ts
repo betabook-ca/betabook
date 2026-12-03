@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
+import { friendshipPair, syntheticUsers, shiftDate } from "./seed-utils.ts";
+
 type Person = { id: string; email: string };
 type Place = { id: number; name: string };
 type Climb = {
@@ -96,11 +98,6 @@ const MONTHS = [
   "November",
   "December",
 ];
-
-function shiftDate(value: string, days: number): string {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
-}
 
 function monthOf(date: string): string {
   const [year, month] = date.split("-").map(Number);
@@ -247,11 +244,7 @@ function writeNotes(
 /** Runs inside the caller's transaction, after the social seed. Tags need its
  * friendships, and re-running the social seed deletes them. */
 export function seedTrips(db: DatabaseSync, viewerId: string): number {
-  const climbers = db
-    .prepare(
-      "SELECT id, email FROM user WHERE email GLOB 'climber[0-9]*@example.com' AND id <> ? ORDER BY CAST(substr(email, 8) AS INTEGER)",
-    )
-    .all(viewerId) as Person[];
+  const climbers = syntheticUsers(db, viewerId);
 
   let places = db
     .prepare(
@@ -298,7 +291,10 @@ export function seedTrips(db: DatabaseSync, viewerId: string): number {
     // Offset each climber's trips by up to three days, keeping past trips
     // before the seed date.
     const start = plan.kind === "road" ? plan.start : shiftDate(plan.start, index % 4);
-    const name = tripName(plan, place, start);
+    const name =
+      plan.kind === "weekend" && places.length === 1
+        ? `Weekend at ${place.name}, ${monthOf(start)}`
+        : tripName(plan, place, start);
     const friends = friendsOf.all(person.id, person.id, person.id, plan.friends) as Friend[];
 
     let trip = findTrip.get(person.id, name) as { id: number } | undefined;
@@ -379,7 +375,7 @@ export function seedTrips(db: DatabaseSync, viewerId: string): number {
     }
 
     for (const friend of friends) {
-      const [a, b] = person.id < friend.id ? [person.id, friend.id] : [friend.id, person.id];
+      const [a, b] = friendshipPair(person.id, friend.id);
       tag.run(trip.id, friend.id, a, b);
     }
   }

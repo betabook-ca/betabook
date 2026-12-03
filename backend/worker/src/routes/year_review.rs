@@ -4,10 +4,9 @@
 use super::{
     actions::{action_err, action_ok, action_value, allow_rate_limit, map_mutation_result},
     goal_refresh,
-    member_pages::no_store_json,
 };
 use crate::auth::session::{require_member_session, resolve_optional_session};
-use crate::state::{ApiError, AppState};
+use crate::state::{ApiError, AppState, no_store_json};
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
@@ -136,12 +135,8 @@ pub(super) async fn action(
     name: &str,
     args: &[Value],
     state: &AppState,
-    headers: &HeaderMap,
+    session: &betabook_db::auth::AuthSession,
 ) -> Result<Response, ApiError> {
-    let session = match require_member_session(state, headers).await {
-        Ok(s) => s,
-        Err(e) => return crate::routes::actions::session_error(e),
-    };
     let owner = &session.user.id;
     let Some(year) = args
         .first()

@@ -17,7 +17,6 @@ axum.workspace = true
 base64.workspace = true
 betabook-db = { path = "../db", default-features = false, features = ["d1"] }
 betabook-domain = { path = "../domain" }
-bytes.workspace = true
 futures-util.workspace = true
 futures-channel = "0.3"
 percent-encoding = "2"
@@ -31,6 +30,7 @@ time.workspace = true
 tower-service.workspace = true
 url.workspace = true
 worker.workspace = true
+multer = { version = "3", default-features = false }
 
 [features]
 api-spec = ["dep:schemars", "betabook-domain/api-spec", "betabook-db/api-spec"]

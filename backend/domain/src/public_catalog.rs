@@ -9,6 +9,24 @@ pub const DEFAULT_BOULDER_RANGE: [i64; 2] = [0, (BOULDER_HUECO.len() as i64) - 1
 pub const DEFAULT_SPORT_RANGE: [i64; 2] = [0, (ROPE_YDS.len() as i64) - 1];
 pub const DEFAULT_TRAD_RANGE: [i64; 2] = [0, (ROPE_YDS.len() as i64) - 1];
 
+pub const CATALOG_NAME_MAX_LENGTH: usize = 200;
+pub const CATALOG_DESCRIPTION_MAX_LENGTH: usize = 4_000;
+
+/// HTML maxLength counts UTF-16 units, including two for supplementary characters.
+pub fn validate_catalog_text(name: Option<&str>, description: Option<&str>) -> Result<(), String> {
+    if name.is_some_and(|s| s.encode_utf16().count() > CATALOG_NAME_MAX_LENGTH) {
+        return Err(format!(
+            "Name must be {CATALOG_NAME_MAX_LENGTH} characters or fewer"
+        ));
+    }
+    if description.is_some_and(|s| s.encode_utf16().count() > CATALOG_DESCRIPTION_MAX_LENGTH) {
+        return Err(format!(
+            "Description must be {CATALOG_DESCRIPTION_MAX_LENGTH} characters or fewer"
+        ));
+    }
+    Ok(())
+}
+
 pub const MAX_RATING: i64 = 5;
 pub const DEFAULT_RATING_RANGE: [i64; 2] = [0, 0];
 
@@ -60,6 +78,12 @@ impl SubtreeClimbsSort {
     }
 }
 
+/// Identifiers crossing the browser boundary must be exact JavaScript integers.
+pub const MAX_SAFE_ID: i64 = 9_007_199_254_740_991;
+pub fn positive_id(id: i64) -> Option<i64> {
+    (1..=MAX_SAFE_ID).contains(&id).then_some(id)
+}
+
 pub fn parse_id(raw: &str) -> Option<i64> {
     let bytes = raw.as_bytes();
     if bytes.is_empty() || !(b'1'..=b'9').contains(&bytes[0]) {
@@ -68,7 +92,7 @@ pub fn parse_id(raw: &str) -> Option<i64> {
     if !bytes[1..].iter().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    raw.parse::<i64>().ok().filter(|&id| id > 0)
+    raw.parse::<i64>().ok().and_then(positive_id)
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -179,7 +203,7 @@ fn parse_rating_range(values: &[String]) -> [i64; 2] {
         return DEFAULT_RATING_RANGE;
     }
     let clamp = |v: f64| (v.round() as i64).clamp(0, MAX_RATING);
-    [clamp(min_f), clamp(max_f)]
+    [clamp(min_f.min(max_f)), clamp(min_f.max(max_f))]
 }
 
 fn parse_suggestion_limit(raw: Option<&str>) -> Option<usize> {
@@ -204,6 +228,10 @@ pub fn parse_offset(raw: Option<&str>) -> Option<usize> {
     let Ok(val) = raw.trim().parse::<f64>() else {
         return Some(0);
     };
+    bounded_offset(val)
+}
+
+pub fn bounded_offset(val: f64) -> Option<usize> {
     if !val.is_finite() || val.fract() != 0.0 || val < 0.0 {
         return Some(0);
     }
@@ -415,6 +443,8 @@ mod tests {
     #[test]
     fn parses_ids_and_pagination() {
         assert_eq!(parse_id("42"), Some(42));
+        assert_eq!(parse_id("9007199254740992"), None);
+        assert_eq!(parse_rating_range(&["4".into(), "2".into()]), [2, 4]);
         assert_eq!(parse_id("0"), None);
         assert_eq!(parse_id("042"), None);
         assert_eq!(parse_id("1e0"), None);

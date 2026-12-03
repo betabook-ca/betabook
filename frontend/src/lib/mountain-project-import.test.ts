@@ -220,3 +220,20 @@ describe("Mountain Project import", () => {
     expect(onProgress).not.toHaveBeenCalled();
   });
 });
+
+it("explains a CSV download interrupted after the HTTP headers arrived", async () => {
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.error(new TypeError("socket closed"));
+    },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(body, { headers: { "content-type": "text/csv" } })),
+  );
+  await expect(fetchMountainProjectImport("200226064", options())).rejects.toThrow(
+    "The Mountain Project download was interrupted.",
+  );
+});

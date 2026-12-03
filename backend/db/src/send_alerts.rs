@@ -8,6 +8,9 @@ use betabook_domain::sends::days_between;
 use crate::content_access::accepted_friend_ids_sql;
 use crate::{DbError, DbExecutor, DbParam, DbRow};
 
+/// Each push is a Worker subrequest. Fetch one extra row to detect overflow.
+pub const MAX_PUSH_DELIVERIES: usize = 400;
+
 /// Sends dated further back than this many days alert no one.
 const SEND_ALERT_WINDOW_DAYS: i64 = 7;
 
@@ -66,7 +69,6 @@ fn visible_alerts_sql(recipient_id: &str, params: &mut Vec<DbParam>) -> String {
          FROM send_alerts a
          JOIN ({friends}) f ON f.id = a.actor_id
          JOIN user actor ON actor.id = a.actor_id
-         JOIN user me ON me.id = a.recipient_id
          WHERE a.recipient_id = ? AND {allowed}"
     )
 }
@@ -80,9 +82,7 @@ pub async fn unread_count<D: DbExecutor>(db: &D, recipient_id: &str) -> Result<i
             &params,
         )
         .await?;
-    Ok(row
-        .and_then(|r| r.get_opt_i64("count").ok().flatten())
-        .unwrap_or(0))
+    row.ok_or(DbError::Column("count"))?.get_i64("count")
 }
 
 pub async fn mark_read<D: DbExecutor>(
@@ -112,7 +112,9 @@ pub struct PushTarget {
 pub struct PushSummary {
     pub name: String,
     pub sends: i64,
-    pub latest_climb: String,
+    pub climbs: Vec<String>,
+    pub latest_send_id: i64,
+    pub latest_date: String,
 }
 
 /// Registers this device for the user, taking it over from any earlier account.
@@ -128,6 +130,7 @@ pub async fn save_push_subscription<D: DbExecutor>(
          VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id,
            p256dh = excluded.p256dh, auth = excluded.auth,
+           last_registered_at = excluded.created_at,
            push_friend_requests = CASE WHEN ? OR user_id != excluded.user_id THEN excluded.push_friend_requests ELSE push_friend_requests END,
            push_friend_sends = CASE WHEN ? OR user_id != excluded.user_id THEN excluded.push_friend_sends ELSE push_friend_sends END
          RETURNING push_friend_requests, push_friend_sends",
@@ -223,7 +226,8 @@ pub async fn send_push_targets<D: DbExecutor>(
              JOIN push_subscriptions p ON p.user_id = recipient.id
              JOIN user actor ON actor.id = ?
              WHERE p.push_friend_sends = 1 AND {allowed}
-             ORDER BY p.endpoint"
+             ORDER BY p.endpoint LIMIT {}",
+            MAX_PUSH_DELIVERIES + 1
         ),
         &params,
     )
@@ -241,30 +245,39 @@ fn push_target(row: &DbRow) -> Result<PushTarget, DbError> {
     })
 }
 
-/// The climber's name, their send count that day and the latest climb sent.
+pub async fn record_alert_send<D: DbExecutor>(
+    db: &D,
+    actor: &str,
+    climb_id: i64,
+    sent: &str,
+    logged: &str,
+) -> Result<(), DbError> {
+    db.execute("UPDATE sends SET alert_logged_day=? WHERE user_id=? AND climb_id=? AND date_sent=? AND alert_logged_day IS NULL AND EXISTS (SELECT 1 FROM user WHERE id=sends.user_id AND is_private=0)",
+        &[DbParam::Text(logged.into()), DbParam::Text(actor.into()), DbParam::Int(climb_id), DbParam::Text(sent.into())]).await?;
+    Ok(())
+}
+
 pub async fn push_summary<D: DbExecutor>(
     db: &D,
-    actor_id: &str,
-    day: &str,
+    actor: &str,
+    logged: &str,
 ) -> Result<Option<PushSummary>, DbError> {
-    let Some(row) = db
-        .query_one(
-            "SELECT u.name, count(*) OVER () AS sends, c.name AS climbName
-             FROM sends s JOIN user u ON u.id = s.user_id JOIN climbs c ON c.id = s.climb_id
-             WHERE s.user_id = ? AND s.date_sent = ?
-             ORDER BY s.id DESC LIMIT 1",
-            &[
-                DbParam::Text(actor_id.to_owned()),
-                DbParam::Text(day.to_owned()),
-            ],
-        )
-        .await?
-    else {
+    let rows = db.query_all("SELECT u.name, count(*) OVER () AS sends, c.name AS climb,
+        s.id AS latestId, s.date_sent AS latestDate
+        FROM sends s JOIN user u ON u.id=s.user_id JOIN climbs c ON c.id=s.climb_id
+        WHERE s.user_id=? AND s.alert_logged_day=? AND s.date_sent IS NOT NULL AND u.is_private=0 ORDER BY s.date_sent DESC, s.id DESC LIMIT 3",
+        &[DbParam::Text(actor.into()), DbParam::Text(logged.into())]).await?;
+    let Some(first) = rows.first() else {
         return Ok(None);
     };
     Ok(Some(PushSummary {
-        name: row.get_string("name")?,
-        sends: row.get_i64("sends")?,
-        latest_climb: row.get_string("climbName")?,
+        name: first.get_string("name")?,
+        sends: first.get_i64("sends")?,
+        latest_send_id: first.get_i64("latestId")?,
+        latest_date: first.get_string("latestDate")?,
+        climbs: rows
+            .iter()
+            .map(|row| row.get_string("climb"))
+            .collect::<Result<_, _>>()?,
     }))
 }

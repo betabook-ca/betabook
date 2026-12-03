@@ -1,10 +1,11 @@
+use crate::sends::MutationError;
 use betabook_domain::grades::ClimbType;
-use betabook_domain::public_catalog::PublicAreaDetails;
+use betabook_domain::public_catalog::{PublicAreaDetails, validate_catalog_text};
 use serde::Serialize;
 
 use crate::executor::{DbError, DbExecutor, DbParam};
-use crate::fts::to_fts_prefix_query;
 use crate::public_catalog::LARGE_AREA_SUBTREE_AREAS;
+pub use crate::public_catalog::area_name_condition;
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -57,33 +58,7 @@ pub struct ClimbListChoice {
 
 pub fn area_id_condition(area_id: i64, params: &mut Vec<DbParam>) -> String {
     params.push(DbParam::Int(area_id));
-    "climbs.area_id IN (
-      WITH RECURSIVE subtree(id) AS (
-        SELECT ? UNION ALL SELECT a.id FROM areas a JOIN subtree s ON a.parent_id = s.id
-      ) SELECT id FROM subtree
-    )"
-    .to_string()
-}
-
-pub fn area_name_condition(area_name: Option<&str>, params: &mut Vec<DbParam>) -> Option<String> {
-    let raw = area_name.filter(|s| !s.is_empty())?;
-    let query = to_fts_prefix_query(raw);
-    if query.is_empty() {
-        return Some("0".to_string());
-    }
-    params.push(DbParam::Text(query));
-    Some(
-        "areas.id IN (
-      WITH RECURSIVE matched(id) AS (
-        SELECT matched_area.id FROM areas matched_area
-        JOIN areas_fts ON areas_fts.rowid = matched_area.id
-        WHERE areas_fts MATCH ?
-        UNION
-        SELECT child.id FROM areas child JOIN matched ON child.parent_id = matched.id
-      ) SELECT id FROM matched
-    )"
-        .to_string(),
-    )
+    crate::public_catalog::in_area_subtree_sql("climbs.area_id")
 }
 
 pub async fn get_area_with_subtree_size<D: DbExecutor>(
@@ -184,7 +159,8 @@ pub async fn create_area<D: DbExecutor>(
     parent_id: i64,
     name: &str,
     description: Option<&str>,
-) -> Result<i64, DbError> {
+) -> Result<i64, MutationError> {
+    validate_catalog_text(Some(name), description).map_err(MutationError::Validation)?;
     let row = db
         .query_one(
             "INSERT INTO areas (parent_id, name, description) VALUES (?, ?, ?) RETURNING id",
@@ -199,14 +175,15 @@ pub async fn create_area<D: DbExecutor>(
         )
         .await?
         .ok_or(DbError::Column("id"))?;
-    row.get_i64("id")
+    Ok(row.get_i64("id")?)
 }
 
 pub async fn update_area_description<D: DbExecutor>(
     db: &D,
     area_id: i64,
     description: Option<&str>,
-) -> Result<(), DbError> {
+) -> Result<(), MutationError> {
+    validate_catalog_text(None, description).map_err(MutationError::Validation)?;
     db.execute(
         "UPDATE areas SET description = ? WHERE id = ?",
         &[
@@ -228,7 +205,8 @@ pub async fn create_climb<D: DbExecutor>(
     climb_type: ClimbType,
     grade: i64,
     description: Option<&str>,
-) -> Result<i64, DbError> {
+) -> Result<i64, MutationError> {
+    validate_catalog_text(Some(name), description).map_err(MutationError::Validation)?;
     let row = db
         .query_one(
             "INSERT INTO climbs (area_id, name, type, grade, description) VALUES (?, ?, ?, ?, ?) RETURNING id",
@@ -245,14 +223,15 @@ pub async fn create_climb<D: DbExecutor>(
         )
         .await?
         .ok_or(DbError::Column("id"))?;
-    row.get_i64("id")
+    Ok(row.get_i64("id")?)
 }
 
 pub async fn update_climb_description<D: DbExecutor>(
     db: &D,
     climb_id: i64,
     description: Option<&str>,
-) -> Result<(), DbError> {
+) -> Result<(), MutationError> {
+    validate_catalog_text(None, description).map_err(MutationError::Validation)?;
     db.execute(
         "UPDATE climbs SET description = ? WHERE id = ?",
         &[

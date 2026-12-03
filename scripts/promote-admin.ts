@@ -12,14 +12,17 @@ import { DatabaseSync } from "node:sqlite";
  */
 import { requireLocalDb } from "./d1-local.ts";
 
-// better-auth lowercases emails at sign-up, so match the same way — a
-// mixed-case argument would otherwise miss an existing account.
+// Auth normalizes email addresses at signup.
 const email = process.argv[2]?.trim().toLowerCase();
 if (!email) throw new Error("Usage: pnpm promote-admin <email>");
 
 const db = new DatabaseSync(requireLocalDb());
-const result = db.prepare(`UPDATE user SET role = 'admin' WHERE email = ?`).run(email);
+try {
+  const result = db.prepare(`UPDATE user SET role = 'admin' WHERE email = ?`).run(email);
 
-if (result.changes === 0) throw new Error(`No user found with email ${email}`);
+  if (result.changes === 0) throw new Error(`No user found with email ${email}`);
 
-console.log(`${email} is now an admin.`);
+  console.log(`${email} is now an admin.`);
+} finally {
+  db.close();
+}
