@@ -7,12 +7,12 @@
 
 /** Milliseconds each card plays, in the player and in the video. */
 export const CARD_MS = 5000;
-export const MOTION_MS = { up: 550, pop: 500, stamp: 600, rise: 700, grow: 650, tick: 1100 };
+const MOTION_MS = { up: 550, pop: 500, stamp: 600, rise: 700, grow: 650, tick: 1100 };
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 /** How far an animation that starts at `delay` and lasts `duration` has run at `t`, 0–1. */
-export function progressAt(t: number, delay: number, duration: number): number {
+function progressAt(t: number, delay: number, duration: number): number {
   return clamp((t - delay) / duration);
 }
 

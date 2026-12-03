@@ -17,7 +17,7 @@ import styles from "./story-player.module.css";
  * itself. Arrow strips on the left and right edges (and the arrow keys) go
  * back and forward; segments along the top show where the reader is.
  */
-export function StoryStage({
+function StoryStage({
   slides,
   whose,
   onClose,

@@ -1,10 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { StorySlide } from "@/lib/year-in-review";
 
-import { StoryStage, YearReviewStoryPlayer } from "./story-player";
+import { YearReviewStoryPlayer } from "./story-player";
 
 const SLIDES: StorySlide[] = [
   { kind: "title", year: 2026 },
@@ -16,8 +16,9 @@ const card = () => screen.getByRole("group").getAttribute("aria-label");
 
 it("moves only when the reader asks, by edge arrow or arrow key", async () => {
   const user = userEvent.setup();
-  const close = vi.fn<() => void>();
-  render(<StoryStage slides={SLIDES} whose="Your" onClose={close} />);
+  render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" />);
+  await user.click(screen.getByRole("button", { name: "Play" }));
+  await screen.findByRole("group");
   expect(card()).toBe("Your year in climbing, card 1 of 3");
   expect(screen.getByText("Your 2026 logbook, unpacked.")).toBeInTheDocument();
   // Nothing plays by itself: no pause control, nothing timed to advance.
@@ -40,7 +41,7 @@ it("moves only when the reader asks, by edge arrow or arrow key", async () => {
   expect(card()).toMatch(/card 1 of 3/);
   await user.keyboard("{ArrowRight}{ArrowRight}");
   await user.click(screen.getByRole("button", { name: "See the full recap" }));
-  expect(close).toHaveBeenCalledOnce();
+  await waitFor(() => expect(screen.queryByRole("group")).not.toBeInTheDocument());
 });
 
 it("plays nothing until Play is pressed, and shows nothing for an empty year", async () => {
