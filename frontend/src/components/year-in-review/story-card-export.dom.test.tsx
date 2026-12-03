@@ -58,3 +58,21 @@ it("opens the share sheet with the card's image on a phone that can share files"
   ]);
   expect(downloadBlob).not.toHaveBeenCalled();
 });
+
+it("keeps the drawn image when the same card renders again", async () => {
+  vi.mocked(useNativeShare).mockReturnValue(false);
+  vi.mocked(canShareFiles).mockReturnValue(false);
+  vi.mocked(renderStoryCard).mockClear();
+  const { rerender } = render(
+    <StoryCardExport slide={{ kind: "title", year: 2026 }} position={1} whose="Your" year={2026} />,
+  );
+  const button = screen.getByRole("button", { name: "Download this card" });
+  await vi.waitFor(() => expect(button).toBeEnabled());
+
+  // An equal card built afresh, as a parent re-render does.
+  rerender(
+    <StoryCardExport slide={{ kind: "title", year: 2026 }} position={1} whose="Your" year={2026} />,
+  );
+  expect(button).toBeEnabled();
+  expect(renderStoryCard).toHaveBeenCalledOnce();
+});

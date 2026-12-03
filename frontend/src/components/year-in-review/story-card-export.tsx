@@ -8,7 +8,7 @@ import type { StorySlide } from "@/lib/year-in-review";
 
 import { renderStoryCard, storyCardFileName } from "./story-video";
 
-type Drawn = { slide: StorySlide; file: File };
+type Drawn = { key: string; file: File };
 
 /**
  * One card as a 1080×1920 PNG, drawn like the video's frame once the card
@@ -32,14 +32,19 @@ export function StoryCardExport({
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [failed, setFailed] = useState(false);
 
+  // The card's content, so a re-render that rebuilds an equal slide doesn't
+  // redraw the image or turn the button off while it does.
+  const key = JSON.stringify(slide);
+
   useEffect(() => {
     let current = true;
+    const card = JSON.parse(key) as StorySlide;
     async function draw() {
       try {
-        const blob = await renderStoryCard({ slide, whose });
+        const blob = await renderStoryCard({ slide: card, whose });
         if (!current) return;
-        const name = storyCardFileName(year, position, slide.kind);
-        setDrawn({ slide, file: new File([blob], name, { type: "image/png" }) });
+        const name = storyCardFileName(year, position, card.kind);
+        setDrawn({ key, file: new File([blob], name, { type: "image/png" }) });
         setFailed(false);
       } catch {
         if (current) setFailed(true);
@@ -49,10 +54,10 @@ export function StoryCardExport({
     return () => {
       current = false;
     };
-  }, [slide, whose, year, position]);
+  }, [key, whose, year, position]);
 
   // A file drawn for the previous card must not go out under this one.
-  const file = drawn?.slide === slide ? drawn.file : null;
+  const file = drawn?.key === key ? drawn.file : null;
   const share = nativeShare && canShareFiles();
 
   async function hand(ready: File) {

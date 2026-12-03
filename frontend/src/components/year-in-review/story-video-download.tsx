@@ -1,12 +1,19 @@
 import { Button, Tooltip } from "@heroui/react";
-import { Download, X } from "lucide-react";
+import { Download, Share, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { openShareSheet } from "@/hooks/use-native-share";
 import type { StorySlide } from "@/lib/year-in-review";
 
-import { canMakeStoryVideo, renderStoryVideo, saveStoryVideo } from "./story-video";
+import {
+  canMakeStoryVideo,
+  canShareStoryVideo,
+  renderStoryVideo,
+  saveStoryVideo,
+} from "./story-video";
 
-type Status = "idle" | "rendering" | "error";
+/** `ready`: made on a phone, waiting for a tap to open the share sheet. */
+type Status = "idle" | "rendering" | "ready" | "error";
 
 export type StoryVideo = {
   /** Null until the browser has been asked; false hides the option. */
@@ -15,6 +22,8 @@ export type StoryVideo = {
   progress: number;
   start: () => void;
   cancel: () => void;
+  /** Opens the share sheet with the made video, from its own tap. */
+  share: () => void;
 };
 
 /**
@@ -36,6 +45,7 @@ export function useStoryVideo({
   const [supported, setSupported] = useState<boolean | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
+  const [file, setFile] = useState<File | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -65,8 +75,17 @@ export function useStoryVideo({
         onProgress: setProgress,
         signal: abort.signal,
       });
-      await saveStoryVideo(blob, `betabook-${year}-year-in-review.mp4`);
-      setStatus("idle");
+      const name = `betabook-${year}-year-in-review.mp4`;
+      const made = new File([blob], name, { type: "video/mp4" });
+      // Safari opens the share sheet only during a tap, and the render takes
+      // seconds, so a phone waits for one more tap on Share.
+      if (canShareStoryVideo(made)) {
+        setFile(made);
+        setStatus("ready");
+      } else {
+        saveStoryVideo(blob, name);
+        setStatus("idle");
+      }
     } catch (error) {
       setStatus(error instanceof DOMException && error.name === "AbortError" ? "idle" : "error");
     }
@@ -81,6 +100,12 @@ export function useStoryVideo({
       if (status !== "rendering") make().catch(() => setStatus("error"));
     },
     cancel: () => controller.current?.abort(),
+    share: () => {
+      if (!file) return;
+      setStatus("idle");
+      setFile(null);
+      openShareSheet({ files: [file] }).catch(() => saveStoryVideo(file, file.name));
+    },
   };
 }
 
@@ -107,6 +132,21 @@ function CompactDownload({ video }: { video: StoryVideo }) {
           <X aria-hidden className="size-5" />
         </Button>
       </span>
+    );
+  if (video.status === "ready")
+    return (
+      <Tooltip.Root delay={200}>
+        <Button
+          isIconOnly
+          size="lg"
+          aria-label="Share video"
+          onPress={video.share}
+          className="size-14 rounded-full bg-current/15 text-current"
+        >
+          <Share aria-hidden className="size-6" />
+        </Button>
+        <Tooltip.Content placement="bottom end">Share</Tooltip.Content>
+      </Tooltip.Root>
     );
   const failed = video.status === "error";
   return (
@@ -153,6 +193,18 @@ export function StoryVideoDownload({
           Cancel
         </Button>
       </div>
+    );
+  if (video.status === "ready")
+    return (
+      <Button
+        size="lg"
+        variant="ghost"
+        onPress={video.share}
+        className="w-fit rounded-full bg-current/15 text-current"
+      >
+        <Share aria-hidden className="size-5" />
+        Share video
+      </Button>
     );
   return (
     <div className="flex flex-col gap-1.5">

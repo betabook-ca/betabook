@@ -1,4 +1,5 @@
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
+import { downloadBlob } from "@/lib/download";
 import {
   busiestMonthLine,
   disciplineBreakdown,
@@ -938,23 +939,13 @@ export async function renderStoryVideo({
   return new Blob([buffer], { type: "video/mp4" });
 }
 
-/** Hands the file to the share sheet on phones (Photos, Instagram,
- * Messages), and downloads it everywhere else. */
-export async function saveStoryVideo(blob: Blob, name: string): Promise<void> {
-  const file = new File([blob], name, { type: "video/mp4" });
+/** Whether a phone's share sheet takes this video file. */
+export function canShareStoryVideo(file: File): boolean {
   const phone = window.matchMedia?.("(pointer: coarse)").matches ?? false;
-  if (phone && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-      return;
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-    }
-  }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return phone && (navigator.canShare?.({ files: [file] }) ?? false);
+}
+
+/** Downloads the video file. */
+export function saveStoryVideo(blob: Blob, name: string): void {
+  downloadBlob(blob, name);
 }

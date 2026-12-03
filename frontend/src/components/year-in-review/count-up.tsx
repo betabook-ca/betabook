@@ -13,6 +13,13 @@ const DURATION_MS = 900;
 export function CountUp({ value, className }: { value: number; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(value);
+  // A new value shows at once; the effect below may then count up to it. The
+  // effect's early returns would otherwise leave the old number on screen.
+  const [target, setTarget] = useState(value);
+  if (target !== value) {
+    setTarget(value);
+    setShown(value);
+  }
 
   useEffect(() => {
     const node = ref.current;
