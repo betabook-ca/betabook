@@ -69,7 +69,7 @@ export function JournalEntryLayout({
   photos,
   media,
   actions,
-  className,
+  padded = false,
 }: {
   /** Replaces the date column, e.g. with the climber's avatar. */
   leading?: ReactNode;
@@ -91,11 +91,18 @@ export function JournalEntryLayout({
   /** Below the comment — a send's video control. */
   media?: ReactNode;
   actions?: ReactNode;
-  /** Side padding for a list without its own, so the title link's overlay
-   * still covers the whole row. */
-  className?: string;
+  /** Pads the row's own sides, for a list without padding of its own, and
+   * highlights it on hover and focus like a ListRow. The press layer then
+   * stays inside the row instead of bleeding past it. */
+  padded?: boolean;
 }) {
   const longPress = useLongPressRow();
+  const rowClass = padded
+    ? clsx(
+        rowActionsClass(false),
+        "px-4 focus-within:bg-surface-secondary/60 hover:bg-surface-secondary/60",
+      )
+    : rowActionsClass(true);
 
   const header = (
     <>
@@ -147,7 +154,7 @@ export function JournalEntryLayout({
     return (
       <article
         {...longPress.rowProps}
-        className={clsx("relative isolate scroll-mt-14 py-3", rowActionsClass(true), className)}
+        className={clsx("relative isolate scroll-mt-14 py-3", rowClass)}
       >
         <div className="flex items-center gap-3">
           <div className="relative z-10 shrink-0">{leading}</div>
@@ -165,12 +172,11 @@ export function JournalEntryLayout({
       {...longPress.rowProps}
       className={clsx(
         "relative isolate scroll-mt-14 py-3",
-        rowActionsClass(true),
+        rowClass,
         dateDisplay !== "grouped" &&
           "grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-3 sm:grid-cols-[3.5rem_minmax(0,1fr)] sm:gap-x-4",
         dateDisplay === "continued" &&
           "before:absolute before:inset-x-0 before:top-0 before:col-start-2 before:h-px before:bg-separator",
-        className,
       )}
     >
       {dateDisplay !== "grouped" && <DateColumn date={date} dateDisplay={dateDisplay} />}

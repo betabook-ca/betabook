@@ -16,7 +16,8 @@ test("a catalog climb row keeps its grade, stars and ascents at the right edge o
   page,
 }, info) => {
   await openStory(page, info, "components-climbs-public-names--names-only");
-  const rows = page.getByRole("listitem");
+  // The climb list's own rows only, should a row ever nest a list of its own.
+  const rows = page.getByRole("main").getByRole("list").first().locator(":scope > li");
   const row = rows.filter({ hasText: "Cedar Arete" });
   const rowBox = await box(row);
   const title = await box(row.getByRole("link", { name: "Cedar Arete", exact: true }));
@@ -57,4 +58,39 @@ test("a catalog climb row keeps its grade, stars and ascents at the right edge o
   expect(longAscents.x + longAscents.width).toBeCloseTo(ascents.x + ascents.width, 0);
   expect(longAscents.y).toBeGreaterThan(longTitle.y + longTitle.height - 4);
   expect(longBox.y + longBox.height).toBeGreaterThan(longAscents.y);
+});
+
+// The title link's overlay covers the row, so its chips must sit above it or
+// the Broken chip's "Broken since" tooltip never shows.
+test("a catalog row's Broken chip sits above the row's link @layout", async ({ page }, info) => {
+  await openStory(page, info, "components-climbs-public-names--broken-climb");
+  const chip = page.locator("[title^='Broken since']");
+  const chipBox = await box(chip);
+  const hit = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest("[title^='Broken since']") != null,
+    { x: chipBox.x + chipBox.width / 2, y: chipBox.y + chipBox.height / 2 },
+  );
+  expect(hit).toBe(true);
+});
+
+// Like the area and climber rows beside it in Find climbs, a climb row
+// highlights on hover and stays inside its list.
+test("a catalog row highlights on hover without painting past the list @layout", async ({
+  page,
+}, info) => {
+  await openStory(page, info, "components-climbs-public-names--names-only");
+  const row = page.locator("main li article").first();
+  // No press layer reaching past the row's own edges.
+  const bleed = await row.evaluate((el) => {
+    const after = getComputedStyle(el, "::after");
+    return after.position === "absolute" ? after.left : "none";
+  });
+  expect(["none", "0px", "auto"]).toContain(bleed);
+  // Hover styles apply only where the device can hover.
+  if (info.project.use.hasTouch) return;
+  const resting = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await row.hover();
+  await expect
+    .poll(() => row.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .not.toBe(resting);
 });

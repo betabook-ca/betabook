@@ -33,6 +33,7 @@ export function CatalogClimbRow({
   href?: string;
   linkLabel?: string;
 }) {
+  const rating = stats?.avgRating ?? null;
   return (
     <li>
       <JournalEntryLayout
@@ -51,14 +52,21 @@ export function CatalogClimbRow({
                 avgSuggestedGrade={stats?.avgSuggestedGrade ?? null}
               />
             </Grade>
-            <span aria-hidden className="text-muted">
-              ·
-            </span>
-            <RatingStars rating={stats?.avgRating ?? null} precision="decimal" />
+            {/* Like a send row, an unrated climb's line ends at its grade. */}
+            {rating != null && (
+              <>
+                <span aria-hidden className="text-muted">
+                  ·
+                </span>
+                <RatingStars rating={rating} precision="decimal" />
+              </>
+            )}
           </span>
         }
         status={
-          <span className="inline-flex items-center gap-1">
+          // Above the title link's overlay, so the Broken chip's "Broken
+          // since" tooltip shows and a click on a chip doesn't open the climb.
+          <span className="relative z-10 inline-flex items-center gap-1">
             <DisciplineChip type={climb.type} />
             {climb.brokenOn && <BrokenChip brokenOn={climb.brokenOn} />}
           </span>
@@ -69,7 +77,7 @@ export function CatalogClimbRow({
         aside={formatCount(stats?.sendCount ?? 0, "ascent")}
         date={null}
         dateDisplay="grouped"
-        className="px-4"
+        padded
       />
     </li>
   );

@@ -18,3 +18,22 @@ it("renders the climbs as a list of items, one link per row", () => {
   expect(within(rows[0]).getByRole("link", { name: "Arete" })).toBeInTheDocument();
   expect(within(rows[1]).getByRole("link", { name: "Slab" })).toBeInTheDocument();
 });
+
+it("ends an unrated climb's grade line at the grade, as a send row does", () => {
+  render(
+    <ClimbList
+      climbs={climbs}
+      sendStats={{
+        1: { avgRating: 4.5, sendCount: 12, avgSuggestedGrade: null },
+        2: { avgRating: null, sendCount: 0, avgSuggestedGrade: null },
+      }}
+    />,
+  );
+  const [rated, unrated] = within(screen.getByRole("list")).getAllByRole("listitem");
+  expect(within(rated).getByText("4.5")).toBeInTheDocument();
+  // One "·" after the grade, one between the discipline and the area.
+  expect(within(rated).getAllByText("·")).toHaveLength(2);
+  expect(within(unrated).getByText("0 ascents")).toBeInTheDocument();
+  expect(within(unrated).queryByText("—")).not.toBeInTheDocument();
+  expect(within(unrated).getAllByText("·")).toHaveLength(1);
+});
