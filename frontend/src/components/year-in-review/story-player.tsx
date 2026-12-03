@@ -57,7 +57,7 @@ export function StoryStage({
   if (!slide) return null;
 
   const edge =
-    "absolute inset-y-0 z-10 flex h-full w-14 min-w-0 items-center justify-center rounded-none bg-transparent text-current opacity-60 hover:opacity-100 data-[hovered=true]:bg-transparent data-[pressed=true]:bg-transparent data-[focus-visible=true]:opacity-100";
+    "absolute inset-y-0 z-10 flex h-full w-10 min-w-0 items-center justify-center rounded-none bg-transparent text-current opacity-60 hover:opacity-100 data-[hovered=true]:bg-transparent data-[pressed=true]:bg-transparent data-[focus-visible=true]:opacity-100";
   return (
     <div
       role="group"
@@ -91,7 +91,7 @@ export function StoryStage({
           <X aria-hidden className="size-5" />
         </Button>
       </div>
-      <div className="relative flex flex-1 flex-col justify-center gap-5 px-16 pb-14">
+      <div className="relative flex flex-1 flex-col justify-center gap-5 px-12 pb-14">
         <div key={`${round}-${slide.kind}`} className="contents">
           <SlideContent
             slide={slide}
@@ -113,7 +113,7 @@ export function StoryStage({
           onPress={() => go(-1)}
           className={clsx(edge, "left-0")}
         >
-          <ChevronLeft aria-hidden className="size-8" />
+          <ChevronLeft aria-hidden className="size-5" />
         </Button>
       )}
       {!last && (
@@ -124,7 +124,7 @@ export function StoryStage({
           onPress={() => go(1)}
           className={clsx(edge, "right-0")}
         >
-          <ChevronRight aria-hidden className="size-8" />
+          <ChevronRight aria-hidden className="size-5" />
         </Button>
       )}
     </div>
