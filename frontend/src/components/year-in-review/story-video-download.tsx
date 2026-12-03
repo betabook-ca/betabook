@@ -1,6 +1,7 @@
 import { Button, Tooltip } from "@heroui/react";
-import { Download, Share, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { clsx } from "clsx";
+import { Download, Share } from "lucide-react";
+import { useEffect, useEffectEvent, useId, useState } from "react";
 
 import { openShareSheet } from "@/hooks/use-native-share";
 import type { StorySlide } from "@/lib/year-in-review";
@@ -12,24 +13,30 @@ import {
   saveStoryVideo,
 } from "./story-video";
 
-/** `ready`: made on a phone, waiting for a tap to open the share sheet. */
-type Status = "idle" | "rendering" | "ready" | "error";
+/** `preparing` starts as soon as the owner's page opens, so the file is
+ * ready by the time they reach for it. */
+type Status = "preparing" | "ready" | "error";
 
 export type StoryVideo = {
   /** Null until the browser has been asked; false hides the option. */
   supported: boolean | null;
   status: Status;
   progress: number;
-  start: () => void;
-  cancel: () => void;
-  /** Opens the share sheet with the made video, from its own tap. */
-  share: () => void;
+  /** Phones hand the file to the share sheet; other browsers save it. */
+  shares: boolean;
+  /** Shares or saves the made video, from its own tap, as often as asked. */
+  deliver: () => void;
+  /** Makes the video again after a failure. */
+  retry: () => void;
 };
 
+const FILE_TYPE = "video/mp4";
+
 /**
- * Makes and saves the story as an MP4, for the owner only. One instance per
- * player, so the cover and the closing card show the same progress and a
- * render keeps going if the story is closed.
+ * Makes the story as an MP4 for the owner only, once per visit, starting
+ * when the page opens. The file is kept, so sharing it again or saving it
+ * after the share sheet closes doesn't make it again. One instance per
+ * player, so the cover and the closing card show the same state.
  */
 export function useStoryVideo({
   slides,
@@ -43,10 +50,16 @@ export function useStoryVideo({
   enabled: boolean;
 }): StoryVideo {
   const [supported, setSupported] = useState<boolean | null>(null);
-  const [status, setStatus] = useState<Status>("idle");
+  const [status, setStatus] = useState<Status>("preparing");
   const [progress, setProgress] = useState(0);
   const [file, setFile] = useState<File | null>(null);
-  const controller = useRef<AbortController | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const name = `betabook-${year}-year-in-review.mp4`;
+  // The slides are rebuilt on every render, so they mustn't restart the
+  // video; it is drawn from the latest ones when it starts.
+  const draw = useEffectEvent((signal: AbortSignal) =>
+    renderStoryVideo({ slides, whose, onProgress: setProgress, signal }),
+  );
 
   useEffect(() => {
     if (!enabled) return;
@@ -61,113 +74,98 @@ export function useStoryVideo({
     };
   }, [enabled]);
 
-  useEffect(() => () => controller.current?.abort(), []);
-
-  async function make() {
+  useEffect(() => {
+    if (!enabled || supported !== true) return;
     const abort = new AbortController();
-    controller.current = abort;
-    setStatus("rendering");
-    setProgress(0);
-    try {
-      const blob = await renderStoryVideo({
-        slides,
-        whose,
-        onProgress: setProgress,
-        signal: abort.signal,
-      });
-      const name = `betabook-${year}-year-in-review.mp4`;
-      const made = new File([blob], name, { type: "video/mp4" });
-      // Safari opens the share sheet only during a tap, and the render takes
-      // seconds, so a phone waits for one more tap on Share.
-      if (canShareStoryVideo(made)) {
-        setFile(made);
+    async function make() {
+      setStatus("preparing");
+      setProgress(0);
+      try {
+        const blob = await draw(abort.signal);
+        setFile(new File([blob], name, { type: FILE_TYPE }));
         setStatus("ready");
-      } else {
-        saveStoryVideo(blob, name);
-        setStatus("idle");
+      } catch {
+        if (!abort.signal.aborted) setStatus("error");
       }
-    } catch (error) {
-      setStatus(error instanceof DOMException && error.name === "AbortError" ? "idle" : "error");
     }
-    if (controller.current === abort) controller.current = null;
-  }
+    void make();
+    return () => abort.abort();
+  }, [enabled, supported, attempt, name]);
+
+  // Asked with an empty file, so the icon is right before the video exists.
+  const [shares] = useState(() =>
+    typeof window === "undefined"
+      ? false
+      : canShareStoryVideo(new File([], name, { type: FILE_TYPE })),
+  );
 
   return {
     supported: enabled ? supported : false,
     status,
     progress,
-    start: () => {
-      if (status !== "rendering") make().catch(() => setStatus("error"));
-    },
-    cancel: () => controller.current?.abort(),
-    share: () => {
+    shares,
+    deliver: () => {
       if (!file) return;
-      setStatus("idle");
-      setFile(null);
-      openShareSheet({ files: [file] }).catch(() => saveStoryVideo(file, file.name));
+      // Safari opens the share sheet only during a tap, which is why the
+      // file is made ahead of it.
+      if (shares) openShareSheet({ files: [file] }).catch(() => saveStoryVideo(file, file.name));
+      else saveStoryVideo(file, file.name);
+    },
+    retry: () => {
+      if (status === "error") setAttempt((count) => count + 1);
     },
   };
 }
 
-/** The download control. Hidden where the browser can't make an MP4. */
 const ERROR_NOTE = "Couldn't make the video. Try again.";
 
-/** Beside Play on the cover: the icon alone, named in a tooltip. */
+function preparingNote(video: StoryVideo) {
+  return `Preparing download… ${Math.round(video.progress * 100)}%`;
+}
+
+/** Beside Play on the cover: the icon alone, named in a tooltip. Greyed out
+ * while the video is made; a tap shows why, since phones have no hover. */
 function CompactDownload({ video }: { video: StoryVideo }) {
   const noteId = useId();
-  if (video.status === "rendering")
-    return (
-      <span className="flex items-center gap-1">
-        <span role="status" className="text-sm font-semibold tabular-nums">
-          <span className="sr-only">Making your video… </span>
-          {Math.round(video.progress * 100)}%
-        </span>
-        <Button
-          isIconOnly
-          variant="ghost"
-          aria-label="Cancel the video"
-          onPress={video.cancel}
-          className="text-current"
-        >
-          <X aria-hidden className="size-5" />
-        </Button>
-      </span>
-    );
-  if (video.status === "ready")
-    return (
-      <Tooltip.Root delay={200}>
-        <Button
-          isIconOnly
-          size="lg"
-          aria-label="Share video"
-          onPress={video.share}
-          className="size-14 rounded-full bg-current/15 text-current"
-        >
-          <Share aria-hidden className="size-6" />
-        </Button>
-        <Tooltip.Content placement="bottom end">Share</Tooltip.Content>
-      </Tooltip.Root>
-    );
+  const [open, setOpen] = useState(false);
+  const preparing = video.status === "preparing";
   const failed = video.status === "error";
+  const Icon = video.shares ? Share : Download;
+  const label = video.shares ? "Share video" : "Download video";
+  const note = preparing
+    ? preparingNote(video)
+    : failed
+      ? ERROR_NOTE
+      : video.shares
+        ? "Share"
+        : "Download";
   return (
-    <Tooltip.Root delay={200}>
-      {failed && (
+    <Tooltip.Root delay={200} isOpen={open} onOpenChange={setOpen}>
+      {(preparing || failed) && (
         <span id={noteId} className="sr-only">
-          {ERROR_NOTE}
+          {preparing ? "Preparing download" : ERROR_NOTE}
         </span>
       )}
       <Button
         isIconOnly
         size="lg"
-        aria-label="Download video"
-        aria-describedby={failed ? noteId : undefined}
-        onPress={video.start}
-        className="size-14 rounded-full bg-current/15 text-current"
+        aria-label={label}
+        aria-disabled={preparing || undefined}
+        aria-describedby={preparing || failed ? noteId : undefined}
+        onPress={() => {
+          if (preparing) setOpen(true);
+          else if (failed) video.retry();
+          else video.deliver();
+        }}
+        className={clsx(
+          "size-14 rounded-full bg-current/15 text-current transition-opacity",
+          preparing && "cursor-default opacity-50",
+        )}
       >
-        <Download aria-hidden className="size-6" />
+        <Icon aria-hidden className="size-6" />
       </Button>
-      <Tooltip.Content placement="bottom end" className="max-w-xs break-normal">
-        {failed ? ERROR_NOTE : "Download"}
+      <Tooltip.Content placement="bottom end" className="max-w-xs break-normal tabular-nums">
+        {note}
       </Tooltip.Content>
     </Tooltip.Root>
   );
@@ -183,40 +181,25 @@ export function StoryVideoDownload({
 }) {
   if (!video.supported) return null;
   if (compact) return <CompactDownload video={video} />;
-  if (video.status === "rendering")
-    return (
-      <div className="flex flex-wrap items-center gap-3">
-        <span role="status" className="text-sm font-medium tabular-nums">
-          Making your video… {Math.round(video.progress * 100)}%
-        </span>
-        <Button size="sm" variant="ghost" onPress={video.cancel} className="text-current">
-          Cancel
-        </Button>
-      </div>
-    );
-  if (video.status === "ready")
-    return (
-      <Button
-        size="lg"
-        variant="ghost"
-        onPress={video.share}
-        className="w-fit rounded-full bg-current/15 text-current"
-      >
-        <Share aria-hidden className="size-5" />
-        Share video
-      </Button>
-    );
+  const preparing = video.status === "preparing";
+  const Icon = video.shares ? Share : Download;
   return (
     <div className="flex flex-col gap-1.5">
       <Button
         size="lg"
         variant="ghost"
-        onPress={video.start}
+        isDisabled={preparing}
+        onPress={video.status === "error" ? video.retry : video.deliver}
         className="w-fit rounded-full bg-current/15 text-current"
       >
-        <Download aria-hidden className="size-5" />
-        Download video
+        <Icon aria-hidden className="size-5" />
+        {video.shares ? "Share video" : "Download video"}
       </Button>
+      {preparing && (
+        <p role="status" className="max-w-xs text-xs tabular-nums opacity-80">
+          {preparingNote(video)}
+        </p>
+      )}
       {video.status === "error" && <p className="max-w-xs text-xs opacity-80">{ERROR_NOTE}</p>}
     </div>
   );
