@@ -353,7 +353,15 @@ const GEAR: Spot[] = [
   { piece: "brush", x: 0.2, y: 0.1, size: 0.09, turn: -65, motion: "float" },
 ];
 
-export type ArtScene = "gear" | "rampage" | "grades" | "explore" | "home" | "trip" | "partner";
+export type ArtScene =
+  | "gear"
+  | "rampage"
+  | "grades"
+  | "explore"
+  | "home"
+  | "trip"
+  | "partner"
+  | "partner-heart";
 
 export const SCENES: Record<ArtScene, Placement[]> = {
   gear: place(GEAR),
@@ -401,6 +409,10 @@ export const SCENES: Record<ArtScene, Placement[]> = {
     { piece: "heart", x: 0.82, y: 0.13, size: 0.22, turn: 0, motion: "float" },
     { piece: "pin", x: 0.13, y: 0.9, size: 0.11, turn: -8, motion: "float", opacity: 0.1 },
     { piece: "peaks", x: 0.68, y: 0.95, size: 0.44, turn: 0, motion: "still", opacity: 0.1 },
+  ]),
+  // Behind the partner card, with the fist bump under its text.
+  "partner-heart": place([
+    { piece: "heart", x: 0.82, y: 0.13, size: 0.22, turn: 0, motion: "float" },
   ]),
   trip: place([
     { piece: "plane", x: 0.82, y: 0.12, size: 0.18, turn: 40, motion: "float" },

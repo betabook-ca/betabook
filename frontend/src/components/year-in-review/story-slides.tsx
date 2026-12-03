@@ -275,7 +275,10 @@ function OutroSlide({
       <StoryArt art={SCENES.gear} />
       <Eyebrow>Year in review</Eyebrow>
       <p
-        className={clsx(styles.pop, "font-display text-6xl leading-tight font-semibold")}
+        className={clsx(
+          styles.pop,
+          "font-display text-4xl leading-tight font-semibold whitespace-nowrap md:text-5xl",
+        )}
         style={delay(200)}
       >
         That was {year}.
@@ -754,6 +757,7 @@ export function SlideContent({
     case "partner":
       return (
         <>
+          <StoryArt art={SCENES["partner-heart"]} />
           <Eyebrow>Favourite partner</Eyebrow>
           <span className={clsx(styles.pop, "block w-fit")} style={delay(200)}>
             <UserAvatar

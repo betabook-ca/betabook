@@ -527,6 +527,7 @@ function initials(name: string) {
 
 function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>) {
   const { ctx, t, ink } = draw;
+  shapes(draw, SCENES["partner-heart"]);
   eyebrow(draw, "Favourite partner", 420);
   // Initials only: the file can travel anywhere, so no one's photo goes in it.
   const p = pose.pop(t, 200);
@@ -715,7 +716,7 @@ function drawOutro(draw: Draw, year: number, logo: HTMLImageElement | null) {
   const { ctx, t } = draw;
   shapes(draw);
   eyebrow(draw, "Year in review", 640);
-  heading(draw, `That was ${year}.`, 860, 170, pose.pop(t, 200));
+  heading(draw, `That was ${year}.`, 860, 116, pose.pop(t, 200));
   const fade = pose.up(t, 900);
   if (logo && fade.alpha > 0) {
     const width = 720;
