@@ -146,11 +146,12 @@ function CompactDownload({ video }: { video: StoryVideo }) {
           {preparing ? "Preparing download" : ERROR_NOTE}
         </span>
       )}
+      {/* Greyed by hand, not aria-disabled: HeroUI turns off pointer events
+       * on a disabled button, so a tap could never open the tooltip. */}
       <Button
         isIconOnly
         size="lg"
         aria-label={label}
-        aria-disabled={preparing || undefined}
         aria-describedby={preparing || failed ? noteId : undefined}
         onPress={() => {
           if (preparing) setOpen(true);

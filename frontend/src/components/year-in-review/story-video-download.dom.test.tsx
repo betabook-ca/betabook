@@ -73,8 +73,9 @@ it("starts making the video when the page opens, greyed out until it's ready", a
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
   const download = await screen.findByRole("button", { name: "Download video" });
   await waitFor(() => expect(renderStoryVideo).toHaveBeenCalledTimes(1));
-  expect(download).toHaveAttribute("aria-disabled", "true");
   expect(download).toHaveAccessibleDescription("Preparing download");
+  // Greyed out, but never aria-disabled: HeroUI then ignores the tap.
+  expect(download).not.toHaveAttribute("aria-disabled");
 
   // A tap explains the wait instead of starting anything.
   await user.click(download);
@@ -82,16 +83,15 @@ it("starts making the video when the page opens, greyed out until it's ready", a
   expect(saveStoryVideo).not.toHaveBeenCalled();
 
   await act(async () => held.finish(BLOB));
-  await waitFor(() => expect(download).not.toHaveAttribute("aria-disabled"));
   // The tooltip still open from that tap now names the action.
-  expect(screen.getByRole("tooltip")).toHaveTextContent("Download");
+  await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent(/^Download$/));
 });
 
 it("saves the one video as often as asked", async () => {
   const user = userEvent.setup();
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
   const download = await screen.findByRole("button", { name: "Download video" });
-  await waitFor(() => expect(download).not.toHaveAttribute("aria-disabled"));
+  await waitFor(() => expect(download).not.toHaveAccessibleDescription());
 
   await user.click(download);
   await user.click(download);
@@ -106,7 +106,7 @@ it("on a phone, shares the made video from a tap, and again after the sheet clos
   render(<YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />);
   // Share from the start, so the icon doesn't change under the climber.
   const share = await screen.findByRole("button", { name: "Share video" });
-  await waitFor(() => expect(share).not.toHaveAttribute("aria-disabled"));
+  await waitFor(() => expect(share).not.toHaveAccessibleDescription());
   expect(openShareSheet).not.toHaveBeenCalled();
 
   await user.click(share);
