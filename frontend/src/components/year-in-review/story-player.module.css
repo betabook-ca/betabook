@@ -68,7 +68,12 @@
   animation-delay: var(--d, 0ms);
 }
 
-/* Gear behind the cards. A quickdraw hangs from its top carabiner. */
+/* Art behind the cards, at the opacity its placement sets in --o. A
+ * quickdraw hangs from its top carabiner. The bump, flash and burst
+ * keyframes match artPose in story-art.ts, which poses the video. */
+.art {
+  opacity: var(--o, 0.15);
+}
 .float {
   animation: float 4s ease-in-out infinite alternate;
   animation-delay: var(--d, 0ms);
@@ -76,6 +81,23 @@
 .swing {
   transform-origin: 50% 0;
   animation: swing 2.5s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0ms);
+}
+
+.bumpRight {
+  animation: bump-right 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+.bumpLeft {
+  animation: bump-left 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+.flash {
+  animation: flash 3s linear infinite;
+  animation-delay: var(--d, 0ms);
+}
+.burst {
+  animation: burst 1.6s linear infinite;
   animation-delay: var(--d, 0ms);
 }
 
@@ -151,6 +173,64 @@
   }
 }
 
+@keyframes bump-right {
+  0%,
+  100% {
+    transform: translateX(-6%);
+  }
+  40%,
+  50% {
+    transform: translateX(7%);
+  }
+}
+@keyframes bump-left {
+  0%,
+  100% {
+    transform: translateX(6%);
+  }
+  40%,
+  50% {
+    transform: translateX(-7%);
+  }
+}
+@keyframes flash {
+  0%,
+  45%,
+  57%,
+  100% {
+    opacity: var(--o);
+  }
+  47% {
+    opacity: calc(var(--o) * 2.5);
+  }
+  50% {
+    opacity: calc(var(--o) * 0.8);
+  }
+  53% {
+    opacity: calc(var(--o) * 2.2);
+  }
+}
+@keyframes burst {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  42% {
+    opacity: var(--o);
+    transform: scale(1.1);
+  }
+  54% {
+    opacity: var(--o);
+    transform: none;
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
 /* Reduced motion: every slide shows its final state at once. */
 @media (prefers-reduced-motion: reduce) {
   .rise,
@@ -159,7 +239,11 @@
   .pop,
   .drift,
   .float,
-  .swing {
+  .swing,
+  .bumpRight,
+  .bumpLeft,
+  .flash,
+  .burst {
     animation: none;
   }
   .stamp {

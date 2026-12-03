@@ -1,16 +1,16 @@
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
-import { formatDate } from "@/lib/format-date";
 import {
   busiestMonthLine,
   disciplineBreakdown,
   hardestHeadline,
   monthName,
+  storyDate,
   tripLines,
   voiceOf,
   type StorySlide,
   type Voice,
 } from "@/lib/year-in-review";
-import { GEAR, GEAR_SPOTS, gearPose } from "@/lib/year-in-review/story-gear";
+import { artPose, PIECES, SCENES, type Placement } from "@/lib/year-in-review/story-art";
 import { CARD_MS, pose, riseAt, tickAt, type Pose } from "@/lib/year-in-review/story-motion";
 
 /** The downloadable story: every card drawn frame by frame on a canvas from
@@ -234,25 +234,28 @@ function heading(draw: Draw, value: string, y: number, size: number, motion: Pos
   return baseline;
 }
 
-/** The gear behind a card, posed for this frame; see story-gear. */
-function shapes(draw: Draw) {
+/** The art behind a card, posed for this frame; see story-art. */
+function shapes(draw: Draw, art: Placement[] = SCENES.gear) {
   const { ctx, t, ink } = draw;
   ctx.save();
   ctx.fillStyle = ink;
-  ctx.globalAlpha = 0.15;
-  for (const [position, gear] of GEAR.entries()) {
-    const spot = GEAR_SPOTS[gear.name];
-    const scale = (spot.size * VIDEO_WIDTH) / gear.width;
-    const height = gear.height * scale;
-    const { rotate, lift } = gearPose(gear.motion, t, position * 1700);
+  for (const spot of art) {
+    const piece = PIECES[spot.piece];
+    const { rotate, lift, shift, alpha, scale: grow } = artPose(spot.motion, t, spot.phase);
+    const scale = ((spot.size * VIDEO_WIDTH) / piece.width) * grow;
+    const width = piece.width * scale;
+    const height = piece.height * scale;
     // A quickdraw turns about its top; the rest turn about their centre.
-    const pivot = gear.motion === "swing" ? -height / 2 : 0;
+    const swing = spot.motion === "swing";
     ctx.save();
-    ctx.translate(spot.x * VIDEO_WIDTH, spot.y * VIDEO_HEIGHT + pivot - lift * height);
-    ctx.rotate(((spot.turn + rotate) * Math.PI) / 180);
+    ctx.globalAlpha = Math.min(1, spot.opacity * alpha);
+    ctx.translate(spot.x * VIDEO_WIDTH, spot.y * VIDEO_HEIGHT);
+    ctx.rotate((spot.turn * Math.PI) / 180);
+    ctx.translate(shift * width, (swing ? -height / 2 : 0) - lift * height);
+    ctx.rotate((rotate * Math.PI) / 180);
     ctx.scale(scale, scale);
-    ctx.translate(-gear.width / 2, gear.motion === "swing" ? 0 : -gear.height / 2);
-    for (const part of gear.parts) {
+    ctx.translate(-piece.width / 2, swing ? 0 : -piece.height / 2);
+    for (const part of piece.parts) {
       // oxlint-disable-next-line unicorn/no-array-fill-with-reference-type -- canvas fill, not Array.fill.
       ctx.fill(new Path2D(part), "evenodd");
     }
@@ -328,7 +331,7 @@ function drawTotals(draw: Draw, slide: Extract<StorySlide, { kind: "totals" }>) 
 }
 
 function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>) {
-  shapes(draw);
+  shapes(draw, SCENES.rampage);
   const { ctx, t, ink } = draw;
   eyebrow(draw, "Boulder rampage", 520);
   big(draw, tickAt(slide.day.sends, t), 820);
@@ -346,7 +349,7 @@ function drawRampage(draw: Draw, slide: Extract<StorySlide, { kind: "rampage" }>
   }
   const where = slide.day.place ? ` at ${slide.day.place.name}` : "";
   ctx.font = `400 46px ${BODY}`;
-  const lines = wrap(ctx, `${formatDate(slide.day.date)}${where}`, CONTENT, 2);
+  const lines = wrap(ctx, `${storyDate(slide.day.date)}${where}`, CONTENT, 2);
   for (const [index, part] of lines.entries()) line(draw, part, 1000 + index * 58, 800, 46, 0.8);
   let x = PAD;
   let y = 1060 + lines.length * 58;
@@ -392,7 +395,7 @@ function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>
       pose: pose.stamp(t, 300),
     });
     const next = heading(draw, first.climbName, 1120, 76, pose.up(t, 900));
-    line(draw, formatDate(first.dateSent), next + 10, 1100, 48, 0.8);
+    line(draw, storyDate(first.dateSent), next + 10, 1100, 48, 0.8);
     tagline(draw, hardestHeadline(1, slide.year, draw.voice), next + 130, 1300);
     return;
   }
@@ -422,13 +425,13 @@ function drawHardest(draw: Draw, slide: Extract<StorySlide, { kind: "hardest" }>
     ctx.font = `600 54px ${BODY}`;
     const name = fit(ctx, top.climbName, CONTENT);
     text(draw, name, PAD, y + 285, { size: 54, weight: 600, pose: pose.up(t, 600 + wait) });
-    line(draw, formatDate(top.dateSent), y + 340, 700 + wait, 40, 0.8);
+    line(draw, storyDate(top.dateSent), y + 340, 700 + wait, 40, 0.8);
   }
 }
 
 function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-ground" }>) {
   const { ctx, ink } = draw;
-  shapes(draw);
+  shapes(draw, SCENES.explore);
   eyebrow(draw, "Exploring new areas", 520);
   big(draw, tickAt(slide.areas, draw.t), 820);
   line(draw, slide.areas === 1 ? "new area" : "new areas", 910, 200);
@@ -457,7 +460,7 @@ function drawNewGround(draw: Draw, slide: Extract<StorySlide, { kind: "new-groun
 }
 
 function drawTrip(draw: Draw, slide: Extract<StorySlide, { kind: "trip" }>) {
-  shapes(draw);
+  shapes(draw, SCENES.trip);
   eyebrow(draw, "Biggest trip", 560);
   heading(draw, slide.trip.name, 740, 120, pose.stamp(draw.t, 200));
   big(draw, tickAt(slide.trip.climbingDays, draw.t, 600), 1200, 600);
@@ -478,7 +481,7 @@ function initials(name: string) {
 
 function drawPartner(draw: Draw, slide: Extract<StorySlide, { kind: "partner" }>) {
   const { ctx, t, ink } = draw;
-  shapes(draw);
+  shapes(draw, SCENES.partner);
   eyebrow(draw, "Favourite partner", 560);
   // Initials only: the file can travel anywhere, so no one's photo goes in it.
   const p = pose.pop(t, 200);
@@ -582,7 +585,7 @@ function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grade
     });
     let baseline = y + 40 + size * 0.95 + (one ? 110 : 76);
     ctx.font = `600 54px ${BODY}`;
-    text(draw, fit(ctx, `${top.climbName} · ${formatDate(top.date)}`, CONTENT), PAD, baseline, {
+    text(draw, fit(ctx, `${top.climbName} · ${storyDate(top.date)}`, CONTENT), PAD, baseline, {
       size: 54,
       weight: 600,
       pose: pose.up(t, 600 + wait),

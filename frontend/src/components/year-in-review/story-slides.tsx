@@ -4,20 +4,20 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { DISCIPLINE_LABELS } from "@/components/climbing/discipline-chip";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { formatDate } from "@/lib/format-date";
 import { SITE_LOCKUP_ALT } from "@/lib/site";
 import {
   busiestMonthLine,
   disciplineBreakdown,
   hardestHeadline,
   monthName,
+  storyDate,
   tripLines,
   voiceOf,
   type DayHighlight,
   type StorySlide,
   type Voice,
 } from "@/lib/year-in-review";
-import { GEAR, GEAR_SPOTS } from "@/lib/year-in-review/story-gear";
+import { PIECES, SCENES, type ArtMotion, type Placement } from "@/lib/year-in-review/story-art";
 
 import styles from "./story-player.module.css";
 
@@ -107,20 +107,26 @@ function Tagline({ children, wait }: { children: ReactNode; wait: number }) {
   );
 }
 
-const GEAR_MOTION = { float: styles.float, swing: styles.swing };
+const ART_MOTION: Record<ArtMotion, string | undefined> = {
+  still: undefined,
+  float: styles.float,
+  swing: styles.swing,
+  "bump-right": styles.bumpRight,
+  "bump-left": styles.bumpLeft,
+  flash: styles.flash,
+  burst: styles.burst,
+};
 
-/** Climbing gear moving behind a card: a shoe bobbing, a quickdraw swinging,
- * a nut floating, a cam rocking and a brush bobbing. `spots` places each piece; a piece with
- * no spot is left out. */
-export function GearLayer({ spots = GEAR_SPOTS }: { spots?: Partial<typeof GEAR_SPOTS> }) {
+/** The art moving behind a card: climbing gear on most, travel pieces on the
+ * exploring and trip cards, fists bumping on the partner card. */
+export function StoryArt({ art }: { art: Placement[] }) {
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-      {GEAR.map((gear, position) => {
-        const spot = spots[gear.name];
-        if (!spot) return null;
+      {art.map((spot) => {
+        const piece = PIECES[spot.piece];
         return (
           <span
-            key={gear.name}
+            key={spot.piece}
             className="absolute block"
             style={{
               left: `${spot.x * 100}%`,
@@ -130,11 +136,11 @@ export function GearLayer({ spots = GEAR_SPOTS }: { spots?: Partial<typeof GEAR_
             }}
           >
             <svg
-              viewBox={`0 0 ${gear.width} ${gear.height}`}
-              className={clsx(GEAR_MOTION[gear.motion], "block h-auto w-full opacity-15")}
-              style={delay(position * -1700)}
+              viewBox={`0 0 ${piece.width} ${piece.height}`}
+              className={clsx(styles.art, ART_MOTION[spot.motion], "block h-auto w-full")}
+              style={{ ...delay(-spot.phase), "--o": spot.opacity } as CSSProperties}
             >
-              {gear.parts.map((part) => (
+              {piece.parts.map((part) => (
                 <path key={part} d={part} fill="currentColor" fillRule="evenodd" />
               ))}
             </svg>
@@ -233,7 +239,7 @@ function TitleSlide({ year, whose }: { year: number; whose: string }) {
   );
   return (
     <>
-      <GearLayer />
+      <StoryArt art={SCENES.gear} />
       <Eyebrow>Year in review</Eyebrow>
       <p
         className="font-display text-[7.5rem] leading-none font-semibold"
@@ -264,7 +270,7 @@ function OutroSlide({
 }) {
   return (
     <>
-      <GearLayer />
+      <StoryArt art={SCENES.gear} />
       <Eyebrow>Year in review</Eyebrow>
       <p
         className={clsx(styles.pop, "font-display text-6xl leading-tight font-semibold")}
@@ -316,7 +322,7 @@ function DaysSlide({
 }) {
   return (
     <>
-      <GearLayer />
+      <StoryArt art={SCENES.gear} />
       <Eyebrow>Days outside</Eyebrow>
       <Big>
         <Ticker value={daysOut} />
@@ -395,7 +401,7 @@ function HardestSlide({
   const one = sends.length === 1;
   return (
     <>
-      <GearLayer />
+      <StoryArt art={SCENES.gear} />
       <Eyebrow>
         {one ? `Hardest send · ${DISCIPLINE_LABELS[sends[0].type]}` : "Hardest sends"}
       </Eyebrow>
@@ -429,7 +435,7 @@ function HardestSlide({
               style={delay(600 + index * 450)}
             >
               {top.climbName}
-              <span className="font-normal opacity-80"> · {formatDate(top.dateSent)}</span>
+              <span className="font-normal opacity-80"> · {storyDate(top.dateSent)}</span>
             </span>
           </li>
         ))}
@@ -443,7 +449,7 @@ function HardestSlide({
 function RampageSlide({ day, voice }: { day: DayHighlight; voice: Voice }) {
   return (
     <>
-      <GearLayer />
+      <StoryArt art={SCENES.rampage} />
       <Eyebrow>Boulder rampage</Eyebrow>
       <div className="flex flex-wrap gap-x-10 gap-y-4">
         <div>
@@ -462,7 +468,7 @@ function RampageSlide({ day, voice }: { day: DayHighlight; voice: Voice }) {
         )}
       </div>
       <Line wait={800} className="text-base opacity-80">
-        {formatDate(day.date)}
+        {storyDate(day.date)}
         {day.place ? ` at ${day.place.name}` : ""}
       </Line>
       <ul className="flex flex-wrap gap-1.5 text-sm">
@@ -491,7 +497,7 @@ function NewGradesSlide({
   const one = disciplines.length === 1;
   return (
     <>
-      <GearLayer />
+      <StoryArt art={SCENES.gear} />
       <Eyebrow>New grade unlocked</Eyebrow>
       <ul className="flex flex-col gap-6">
         {disciplines.map((discipline, index) => {
@@ -521,7 +527,7 @@ function NewGradesSlide({
               </span>
               <span className={clsx(styles.up, "text-lg font-semibold")} style={delay(600 + wait)}>
                 {top.climbName}
-                <span className="font-normal opacity-80"> · {formatDate(top.date)}</span>
+                <span className="font-normal opacity-80"> · {storyDate(top.date)}</span>
               </span>
               {top.comment && (
                 <blockquote
@@ -595,7 +601,7 @@ export function SlideContent({
     case "totals":
       return (
         <>
-          <GearLayer />
+          <StoryArt art={SCENES.gear} />
           <Eyebrow>The year at a glance</Eyebrow>
           <div className="flex flex-col gap-6">
             <div>
@@ -628,7 +634,7 @@ export function SlideContent({
     case "new-ground":
       return (
         <>
-          <GearLayer />
+          <StoryArt art={SCENES.explore} />
           <Eyebrow>Exploring new areas</Eyebrow>
           <Big>
             <Ticker value={slide.areas} />
@@ -657,7 +663,7 @@ export function SlideContent({
     case "trip":
       return (
         <>
-          <GearLayer />
+          <StoryArt art={SCENES.trip} />
           <Eyebrow>Biggest trip</Eyebrow>
           <p
             className={clsx(styles.stamp, "font-display text-5xl leading-tight font-semibold")}
@@ -684,7 +690,7 @@ export function SlideContent({
     case "partner":
       return (
         <>
-          <GearLayer />
+          <StoryArt art={SCENES.partner} />
           <Eyebrow>Favourite partner</Eyebrow>
           <span className={clsx(styles.pop, "block w-fit")} style={delay(200)}>
             <UserAvatar

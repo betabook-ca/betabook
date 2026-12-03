@@ -4,8 +4,9 @@ import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import type { StorySlide } from "@/lib/year-in-review";
+import { COVER_ART } from "@/lib/year-in-review/story-art";
 
-import { GearLayer, SlideContent, slideTheme } from "./story-slides";
+import { SlideContent, slideTheme, StoryArt } from "./story-slides";
 import { StoryVideoDownload, useStoryVideo } from "./story-video-download";
 
 import styles from "./story-player.module.css";
@@ -131,13 +132,6 @@ export function StoryStage({
   );
 }
 
-/** The cover is a short strip, so it keeps two small pieces in its corners,
- * clear of the title. */
-const COVER_GEAR = {
-  cam: { x: 0.95, y: 0.22, size: 0.09, turn: 18 },
-  nut: { x: 0.55, y: 0.95, size: 0.035, turn: -14 },
-};
-
 /**
  * The playable recap: a cover card at the top of the page, and the story in
  * a dialog once Play is pressed, never on its own. Full screen on phones, a
@@ -168,7 +162,7 @@ export function YearReviewStoryPlayer({
           "relative flex items-center justify-between gap-4 overflow-hidden rounded-panel px-6 py-6",
         )}
       >
-        <GearLayer spots={COVER_GEAR} />
+        <StoryArt art={COVER_ART} />
         <div className="relative flex min-w-0 flex-col gap-1">
           <span className="text-xs font-semibold tracking-widest uppercase opacity-80">
             Year in review

@@ -4,7 +4,7 @@ import { BOULDER_HUECO, DEFAULT_GRADE_PREFERENCES } from "@/lib/grades";
 
 import { buildYearInReview } from "./build";
 import { commonAncestor, homeArea } from "./places";
-import { busiestMonthLine, hardestHeadline, storySlides, voiceOf } from "./story";
+import { busiestMonthLine, hardestHeadline, storyDate, storySlides, voiceOf } from "./story";
 import type { YearAreaMap, YearReviewInput, YearSendRow, YearSessionRow } from "./types";
 
 /** Canada(1) › BC(2) › Squamish(3) › Grand Wall(4) / Chief(5); Ontario(6) › Lion's Head(7). */
@@ -521,4 +521,9 @@ describe("story wording", () => {
     );
     expect(hardestHeadline(1, 2026, you)).toBe("Laser-focused—your hardest tick of 2026.");
   });
+});
+
+it("writes story-card dates short enough to sit beside a climb's name", () => {
+  expect(storyDate("2026-06-25")).toBe("Jun 25, '26");
+  expect(storyDate("2027-01-01")).toBe("Jan 1, '27");
 });

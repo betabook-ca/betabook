@@ -3,6 +3,7 @@ export {
   busiestMonthLine,
   disciplineBreakdown,
   hardestHeadline,
+  storyDate,
   storySlides,
   tripLines,
   voiceOf,

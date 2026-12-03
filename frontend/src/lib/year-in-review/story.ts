@@ -193,6 +193,20 @@ export function tripLines(trip: TripCard): [string, string] {
 /** Who the story talks to: "you" on the owner's page, the owner by name on
  * a link. `whose` is the player's "Your" or "Sam's". */
 export type Voice = { you: string; You: string; your: string; Your: string };
+const STORY_DATE = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** "2026-06-25" → "Jun 25, '26": short enough to sit beside a climb's name
+ * on a story card. Through UTC, so the day never shifts with the viewer. */
+export function storyDate(isoDate: string): string {
+  const parsed = new Date(isoDate);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return `${STORY_DATE.format(parsed)}, '${isoDate.slice(2, 4)}`;
+}
+
 export function voiceOf(whose: string): Voice {
   if (whose === "Your") return { you: "you", You: "You", your: "your", Your: "Your" };
   const name = whose.replace(/['’]s$/, "");
