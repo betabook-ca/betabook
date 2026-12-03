@@ -1,15 +1,7 @@
 import { Button, Modal, useOverlayState } from "@heroui/react";
 import { clsx } from "clsx";
-import { Pause, Play, X } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent,
-  type ReactNode,
-} from "react";
+import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import type { StorySlide } from "@/lib/year-in-review";
 
@@ -18,18 +10,10 @@ import { StoryVideoDownload, useStoryVideo } from "./story-video-download";
 
 import styles from "./story-player.module.css";
 
-/** How long each card plays before the next one. */
-export const SLIDE_MS = 5000;
-/** A press shorter than this is a tap; longer holds the story. */
-const HOLD_MS = 250;
-
 /**
- * The cards, one at a time, with Instagram-style progress segments. The
- * current segment's fill is a CSS animation; its end moves on, so pausing it
- * pauses the story and reduced motion (no animation) leaves the reader to
- * tap through. Tapping the left third goes back, anywhere else forward, and
- * holding pauses. Arrow keys and space work too, and Back, Next and Pause
- * are real buttons.
+ * The cards, one at a time; the reader moves on, nothing advances by
+ * itself. Arrow strips on the left and right edges (and the arrow keys) go
+ * back and forward; segments along the top show where the reader is.
  */
 export function StoryStage({
   slides,
@@ -46,40 +30,22 @@ export function StoryStage({
   const [index, setIndex] = useState(0);
   // Bumped by "Watch again", so the first card remounts and replays.
   const [round, setRound] = useState(0);
-  const [held, setHeld] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const pressedAt = useRef(0);
   const slide = slides[index];
+  const first = index === 0;
   const last = index === slides.length - 1;
 
   function go(step: number) {
     const next = index + step;
-    if (next < 0) return;
-    if (next >= slides.length) onClose();
-    else setIndex(next);
+    if (next >= 0 && next < slides.length) setIndex(next);
   }
   function replay() {
     setIndex(0);
     setRound(round + 1);
-    setPaused(false);
-  }
-  function press(event: PointerEvent) {
-    if ((event.target as HTMLElement).closest("button")) return;
-    pressedAt.current = performance.now();
-    setHeld(true);
-  }
-  function release(event: PointerEvent<HTMLDivElement>) {
-    if (!held) return;
-    setHeld(false);
-    if (performance.now() - pressedAt.current > HOLD_MS) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    go(event.clientX - bounds.left < bounds.width / 3 ? -1 : 1);
   }
   // The dialog owns focus, so the story listens on the window while open.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "ArrowRight") go(1);
     else if (event.key === "ArrowLeft") go(-1);
-    else if (event.key === " ") setPaused(!paused);
     else return;
     event.preventDefault();
   });
@@ -90,48 +56,31 @@ export function StoryStage({
   }, []);
   if (!slide) return null;
 
+  const edge =
+    "absolute inset-y-0 z-10 flex h-full w-14 min-w-0 items-center justify-center rounded-none bg-transparent text-current opacity-60 hover:opacity-100 data-[hovered=true]:bg-transparent data-[pressed=true]:bg-transparent data-[focus-visible=true]:opacity-100";
   return (
     <div
       role="group"
       aria-roledescription="story"
       aria-label={`${whose} year in climbing, card ${index + 1} of ${slides.length}`}
       className={clsx(
-        "relative flex h-full w-full touch-none flex-col overflow-hidden select-none",
+        "relative flex h-full w-full flex-col overflow-hidden select-none",
         slideTheme(slide),
-        (held || paused || last) && styles.paused,
       )}
     >
       <div className="relative z-20 flex gap-1 px-3 pt-3" aria-hidden="true">
         {slides.map((each, position) => (
           // Each kind of card appears once in a story.
-          <span key={each.kind} className="h-1 flex-1 overflow-hidden rounded-full bg-current/30">
-            {position < index && <span className="block h-full w-full bg-current" />}
-            {position === index && !last && (
-              <span
-                key={`${round}-${each.kind}`}
-                className={clsx(styles.progress, "block h-full bg-current")}
-                style={{ "--ms": `${SLIDE_MS}ms` } as CSSProperties}
-                onAnimationEnd={() => go(1)}
-              />
+          <span
+            key={each.kind}
+            className={clsx(
+              "h-1 flex-1 rounded-full bg-current",
+              position <= index ? "opacity-100" : "opacity-30",
             )}
-            {position === index && last && <span className="block h-full w-full bg-current" />}
-          </span>
+          />
         ))}
       </div>
-      <div className="relative z-20 flex justify-end gap-1 px-2 pt-2">
-        <Button
-          isIconOnly
-          variant="ghost"
-          aria-label={paused ? "Play" : "Pause"}
-          onPress={() => setPaused(!paused)}
-          className="text-current"
-        >
-          {paused ? (
-            <Play aria-hidden className="size-5" />
-          ) : (
-            <Pause aria-hidden className="size-5" />
-          )}
-        </Button>
+      <div className="relative z-20 flex justify-end px-2 pt-2">
         <Button
           isIconOnly
           variant="ghost"
@@ -142,16 +91,7 @@ export function StoryStage({
           <X aria-hidden className="size-5" />
         </Button>
       </div>
-      {/* Taps and holds are a pointer shortcut; Back, Next and Pause below
-       * are the same actions for keyboard and screen readers. */}
-      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
-      <div
-        className="relative flex flex-1 flex-col justify-center gap-5 px-7 pb-14"
-        onPointerDown={press}
-        onPointerUp={release}
-        onPointerCancel={() => setHeld(false)}
-        onPointerLeave={() => setHeld(false)}
-      >
+      <div className="relative flex flex-1 flex-col justify-center gap-5 px-16 pb-14">
         <div key={`${round}-${slide.kind}`} className="contents">
           <SlideContent
             slide={slide}
@@ -165,22 +105,28 @@ export function StoryStage({
       <div className="sr-only" aria-live="polite">
         Card {index + 1} of {slides.length}
       </div>
-      <div className="absolute right-3 bottom-3 z-20 flex gap-1">
+      {!first && (
         <Button
-          size="sm"
+          isIconOnly
           variant="ghost"
-          isDisabled={index === 0}
+          aria-label="Previous card"
           onPress={() => go(-1)}
-          className="text-current"
+          className={clsx(edge, "left-0")}
         >
-          Back
+          <ChevronLeft aria-hidden className="size-8" />
         </Button>
-        {!last && (
-          <Button size="sm" variant="ghost" onPress={() => go(1)} className="text-current">
-            Next
-          </Button>
-        )}
-      </div>
+      )}
+      {!last && (
+        <Button
+          isIconOnly
+          variant="ghost"
+          aria-label="Next card"
+          onPress={() => go(1)}
+          className={clsx(edge, "right-0")}
+        >
+          <ChevronRight aria-hidden className="size-8" />
+        </Button>
+      )}
     </div>
   );
 }

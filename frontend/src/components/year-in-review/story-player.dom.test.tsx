@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 
 import type { StorySlide } from "@/lib/year-in-review";
 
-import { SLIDE_MS, StoryStage, YearReviewStoryPlayer } from "./story-player";
+import { StoryStage, YearReviewStoryPlayer } from "./story-player";
 
 const SLIDES: StorySlide[] = [
   { kind: "title", year: 2026 },
@@ -14,43 +14,33 @@ const SLIDES: StorySlide[] = [
 
 const card = () => screen.getByRole("group").getAttribute("aria-label");
 
-it("steps through the cards by button, key and the end of each card's time", async () => {
+it("moves only when the reader asks, by edge arrow or arrow key", async () => {
   const user = userEvent.setup();
   const close = vi.fn<() => void>();
   render(<StoryStage slides={SLIDES} whose="Your" onClose={close} />);
   expect(card()).toBe("Your year in climbing, card 1 of 3");
   expect(screen.getByText("Your 2026 logbook, unpacked.")).toBeInTheDocument();
+  // Nothing plays by itself: no pause control, nothing timed to advance.
+  expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
+  expect(document.querySelector("[style*='--ms']")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Previous card" })).not.toBeInTheDocument();
 
-  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Next card" }));
   expect(card()).toMatch(/card 2 of 3/);
-  await user.click(screen.getByRole("button", { name: "Back" }));
+  await user.click(screen.getByRole("button", { name: "Previous card" }));
   expect(card()).toMatch(/card 1 of 3/);
+  await user.keyboard("{ArrowRight}{ArrowRight}");
+  expect(card()).toMatch(/card 3 of 3/);
   await user.keyboard("{ArrowRight}");
-  expect(card()).toMatch(/card 2 of 3/);
-
-  // A card moves on when its progress segment finishes filling.
-  const segment = document.querySelector("[style*='--ms']");
-  expect(segment?.getAttribute("style")).toContain(`${SLIDE_MS}ms`);
-  // jsdom has no CSS animation, so React listens for the WebKit-prefixed name.
-  if (segment) fireEvent(segment, new Event("webkitAnimationEnd", { bubbles: true }));
   expect(card()).toMatch(/card 3 of 3/);
 
-  // The last card waits for the reader: no Next, and its buttons replay or close.
-  expect(screen.queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+  // The last card has no forward arrow; its buttons replay or close.
+  expect(screen.queryByRole("button", { name: "Next card" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Watch again" }));
   expect(card()).toMatch(/card 1 of 3/);
   await user.keyboard("{ArrowRight}{ArrowRight}");
   await user.click(screen.getByRole("button", { name: "See the full recap" }));
   expect(close).toHaveBeenCalledOnce();
-});
-
-it("pauses and resumes from its button", async () => {
-  const user = userEvent.setup();
-  render(<StoryStage slides={SLIDES} whose="Ada's" onClose={() => {}} />);
-  await user.click(screen.getByRole("button", { name: "Pause" }));
-  expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
-  await user.keyboard(" ");
-  expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
 });
 
 it("plays nothing until Play is pressed, and shows nothing for an empty year", async () => {

@@ -123,26 +123,7 @@
   }
 }
 
-/* The current slide's progress segment fills over the slide's duration; its
- * animationend advances the story. Holding the story pauses it. */
-.progress {
-  animation: fill var(--ms, 5000ms) linear forwards;
-}
-.paused .progress,
-.paused .drift {
-  animation-play-state: paused;
-}
-@keyframes fill {
-  from {
-    width: 0%;
-  }
-  to {
-    width: 100%;
-  }
-}
-
-/* Reduced motion: every slide shows its final state at once, and nothing
- * advances on its own; the reader taps through. */
+/* Reduced motion: every slide shows its final state at once. */
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .grow,
@@ -154,9 +135,5 @@
   .stamp {
     animation: none;
     transform: none;
-  }
-  .progress {
-    animation: none;
-    width: 100%;
   }
 }
