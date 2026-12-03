@@ -653,18 +653,19 @@ export function YearReviewStory({ review, ownerId, ownerName, mode }: StoryProps
         "Send breakdown",
         <div className="flex flex-col gap-4">
           {c.styles.disciplines.map((entry) => {
-            // The ascent-style colours of the Progress charts: onsight green,
-            // flash blue, redpoint the neutral bar.
+            // Onsight green, flash blue, redpoint the neutral bar, as in the
+            // Progress charts. Flash keeps the full support blue, which stays
+            // apart from the pale onsight green in the dark theme too.
             const segments = [
               { label: "Onsight", value: entry.onsight, className: "bg-(--chart-onsight)" },
-              { label: "Flash", value: entry.flash, className: "bg-(--chart-flash)" },
+              { label: "Flash", value: entry.flash, className: "bg-(--color-palette-support)" },
               { label: "Redpoint", value: entry.redpoint, className: "bg-(--muted)/40" },
             ].filter((segment) => segment.value > 0);
             const total = segments.reduce((sum, segment) => sum + segment.value, 0);
             return (
               <div key={entry.type} className="flex flex-col gap-2">
                 <DisciplineChip type={entry.type} />
-                <div className="flex h-4 overflow-hidden rounded-full" aria-hidden="true">
+                <div className="flex h-4 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
                   {segments.map((segment) => (
                     <div
                       key={segment.label}
