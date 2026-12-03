@@ -165,9 +165,7 @@ export function StoryVideoDownload({
         <Download aria-hidden className="size-5" />
         Download video
       </Button>
-      <p className="max-w-xs text-xs opacity-80">
-        {video.status === "error" ? ERROR_NOTE : KEEP_NOTE}
-      </p>
+      {video.status === "error" && <p className="max-w-xs text-xs opacity-80">{ERROR_NOTE}</p>}
     </div>
   );
 }

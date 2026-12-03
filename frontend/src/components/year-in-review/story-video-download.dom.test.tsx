@@ -7,6 +7,7 @@ import type { StorySlide } from "@/lib/year-in-review";
 import { YearReviewStoryPlayer } from "./story-player";
 import * as Video from "./story-video";
 import { canMakeStoryVideo, renderStoryVideo, saveStoryVideo } from "./story-video";
+import { StoryVideoDownload, type StoryVideo } from "./story-video-download";
 
 vi.mock("./story-video", () => ({
   canMakeStoryVideo: vi.fn<typeof Video.canMakeStoryVideo>(),
@@ -65,4 +66,17 @@ it("shows progress while it renders, saves the file, and can be cancelled", asyn
     expect(saveStoryVideo).toHaveBeenCalledWith(blob, "betabook-2026-year-in-review.mp4"),
   );
   expect(screen.getByRole("button", { name: "Download video" })).toBeInTheDocument();
+});
+
+it("keeps the closing card's download to the button alone", () => {
+  const video: StoryVideo = {
+    supported: true,
+    status: "idle",
+    progress: 0,
+    start: vi.fn<() => void>(),
+    cancel: vi.fn<() => void>(),
+  };
+  render(<StoryVideoDownload video={video} />);
+  expect(screen.getByRole("button", { name: "Download video" })).toBeInTheDocument();
+  expect(screen.queryByText(/can keep it/)).not.toBeInTheDocument();
 });
