@@ -1,7 +1,7 @@
 import { CLIMB_TYPES, type ClimbType } from "@/lib/grades";
 import { formatTripDates } from "@/lib/trips";
 
-import type { DayHighlight, TripCard, YearReview } from "./types";
+import type { DayHighlight, TripCard, YearPlace, YearReview } from "./types";
 
 /** One card of the playable recap. Each draws on a chapter the page already
  * has, and a chapter the year didn't earn has no card. */
@@ -27,7 +27,14 @@ export type StorySlide =
        * trad: its steps up, oldest first, the last the highest. */
       disciplines: {
         type: ClimbType;
-        steps: { label: string; climbName: string; date: string; comment: string | null }[];
+        steps: {
+          label: string;
+          climbName: string;
+          date: string;
+          /** The climb's area under its parent, "Squamish › Grand Wall". */
+          where: string | null;
+          comment: string | null;
+        }[];
         firstYear: { from: string; to: string } | null;
       }[];
     }
@@ -43,6 +50,8 @@ export type StorySlide =
       kind: "pump";
       climbName: string;
       label: string;
+      /** The climb's area under its parent, "Squamish › Grand Wall". */
+      where: string | null;
       rating: number;
       /** The climber's own words about it, when a low-rated send has some. */
       comment: string | null;
@@ -67,6 +76,11 @@ function hardestSlide(c: Chapters, year: number): StorySlide | null {
 }
 
 /** Each discipline's steps up to a new grade, its last few kept. */
+/** A climb's area and the one above it, for a card's small print. */
+function where(place: YearPlace | null): string | null {
+  return place?.trail.slice(-2).join(" › ") || null;
+}
+
 function newGradesSlide(c: Chapters): StorySlide | null {
   const disciplines = CLIMB_TYPES.flatMap((type) => {
     const entry = c.newGrades?.disciplines.find((discipline) => discipline.type === type);
@@ -76,7 +90,13 @@ function newGradesSlide(c: Chapters): StorySlide | null {
             type,
             steps: entry.steps
               .slice(-NEW_GRADE_STEPS)
-              .map(({ label, climbName, date, comment }) => ({ label, climbName, date, comment })),
+              .map(({ label, climbName, date, place, comment }) => ({
+                label,
+                climbName,
+                date,
+                where: where(place),
+                comment,
+              })),
             firstYear: entry.firstYear,
           },
         ]
@@ -94,6 +114,7 @@ function pumpSlide(c: Chapters): StorySlide | null {
         kind: "pump",
         climbName: pump.climbName,
         label: pump.label,
+        where: where(pump.place),
         rating: pump.rating,
         comment: pump.comment?.trim() || null,
       }

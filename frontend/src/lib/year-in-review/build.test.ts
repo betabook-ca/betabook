@@ -447,16 +447,17 @@ describe("story slides", () => {
   it("quotes a low-rated send the climber wrote about, beside an unfinished project", () => {
     const sends = [
       send("2026-06-01", 3, { rating: 1 }),
-      send("2026-06-02", 3, { rating: 2, comment: "  Sandbagged and wet.  " }),
+      send("2026-06-02", 3, { rating: 2, comment: "  Sandbagged and wet.  ", areaId: 4 }),
       ...[3, 4, 5, 6, 7].map((day) => send(`2026-06-0${day}`, 3)),
     ];
     const project = [8, 9].map((day) => session(`2026-07-0${day}`, { climbId: 900 }));
     const slides = storySlides(build({ sends, sessions: project }));
     expect(slides.map((slide) => slide.kind)).toEqual(expect.arrayContaining(["project", "pump"]));
     const pump = slides.find((slide) => slide.kind === "pump");
-    expect(pump?.kind === "pump" && [pump.rating, pump.comment]).toEqual([
+    expect(pump?.kind === "pump" && [pump.rating, pump.comment, pump.where]).toEqual([
       2,
       "Sandbagged and wet.",
+      "Squamish › Grand Wall",
     ]);
   });
 
@@ -464,7 +465,7 @@ describe("story slides", () => {
     const sends = [
       send("2025-05-01", 3),
       send("2026-04-01", 4, { climbName: "Step one" }),
-      send("2026-06-01", 6, { climbName: "Step two", comment: " Finally! " }),
+      send("2026-06-01", 6, { climbName: "Step two", comment: " Finally! ", areaId: 5 }),
     ];
     const slides = storySlides(build({ sends }));
     const unlocked = slides.find((slide) => slide.kind === "new-grades");
@@ -472,9 +473,8 @@ describe("story slides", () => {
       unlocked?.kind === "new-grades" &&
         unlocked.disciplines.map((entry) => [entry.type, entry.steps.map((step) => step.label)]),
     ).toEqual([["boulder", [V(4), V(6)]]]);
-    expect(unlocked?.kind === "new-grades" && unlocked.disciplines[0].steps.at(-1)?.comment).toBe(
-      "Finally!",
-    );
+    const top = unlocked?.kind === "new-grades" ? unlocked.disciplines[0].steps.at(-1) : null;
+    expect([top?.comment, top?.where]).toEqual(["Finally!", "Squamish › Chief"]);
     expect(slides.map((slide) => slide.kind).indexOf("new-grades")).toBe(
       slides.map((slide) => slide.kind).indexOf("hardest") + 1,
     );

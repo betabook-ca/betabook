@@ -538,15 +538,18 @@ function drawPump(draw: Draw, slide: Extract<StorySlide, { kind: "pump" }>) {
   eyebrow(draw, "Not worth the pump", 560);
   const next = heading(draw, slide.climbName, 740, 120, pose.up(draw.t, 200));
   line(draw, slide.label, next, 400, 66, 0.8);
+  draw.ctx.font = `400 46px ${BODY}`;
+  if (slide.where) line(draw, fit(draw.ctx, slide.where, CONTENT), next + 72, 500, 46, 0.8);
+  const stars = next + (slide.where ? 72 : 0);
   // Only the stars it earned: dimmed empty ones read as full.
   for (let star = 1; star <= slide.rating; star += 1) {
-    text(draw, "★", PAD + (star - 1) * 150, next + 230, {
+    text(draw, "★", PAD + (star - 1) * 150, stars + 230, {
       size: 140,
       pose: pose.pop(draw.t, 700 + star * 150),
     });
   }
   // The climber's own words, quoted under the stars.
-  if (slide.comment) quote(draw, slide.comment, next + 330, 52, 10, 1600);
+  if (slide.comment) quote(draw, slide.comment, stars + 330, 52, 10, 1600);
 }
 
 /** A climber's own words, italic beside a bar, from baseline `top`.
@@ -601,6 +604,11 @@ function drawNewGrades(draw: Draw, slide: Extract<StorySlide, { kind: "new-grade
       weight: 600,
       pose: pose.up(t, 600 + wait),
     });
+    if (top.where) {
+      baseline += one ? 62 : 52;
+      ctx.font = `400 ${one ? 42 : 36}px ${BODY}`;
+      line(draw, fit(ctx, top.where, CONTENT), baseline, 650 + wait, one ? 42 : 36, 0.8);
+    }
     if (top.comment)
       baseline = quote(draw, top.comment, baseline + 70, one ? 48 : 40, one ? 10 : 4, 700 + wait);
     if (discipline.steps.length > 1) {

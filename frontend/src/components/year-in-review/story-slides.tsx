@@ -340,11 +340,13 @@ function DaysSlide({
 function PumpSlide({
   climbName,
   label,
+  where,
   rating,
   comment,
 }: {
   climbName: string;
   label: string;
+  where: string | null;
   rating: number;
   comment: string | null;
 }) {
@@ -361,6 +363,11 @@ function PumpSlide({
       <Line wait={400} className="text-2xl opacity-80">
         {label}
       </Line>
+      {where && (
+        <p className={clsx(styles.up, "-mt-3 text-base opacity-80")} style={delay(500)}>
+          {where}
+        </p>
+      )}
       <p className="text-5xl" aria-label={`${rating} of 5 stars`}>
         {/* Only the stars it earned: dimmed empty ones read as full on a phone. */}
         {Array.from({ length: rating }, (_, index) => index + 1).map((star) => (
@@ -530,6 +537,11 @@ function NewGradesSlide({
                 {top.climbName}
                 <span className="font-normal opacity-80"> · {storyDate(top.date)}</span>
               </span>
+              {top.where && (
+                <span className={clsx(styles.up, "text-sm opacity-80")} style={delay(650 + wait)}>
+                  {top.where}
+                </span>
+              )}
               {top.comment && (
                 <blockquote
                   className={clsx(
@@ -744,6 +756,7 @@ export function SlideContent({
         <PumpSlide
           climbName={slide.climbName}
           label={slide.label}
+          where={slide.where}
           rating={slide.rating}
           comment={slide.comment}
         />
