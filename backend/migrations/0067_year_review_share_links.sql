@@ -1,7 +1,7 @@
 -- Year-in-review share links: one row per climber and recap year. The token
 -- is the whole URL (/year/{token}). backend/db/src/year_review.rs also
--- refuses an expired link, a private owner and a year that is no longer the
--- recap year.
+-- refuses an expired link and a year that is no longer the recap year. A
+-- private profile keeps its links: a link shares what its owner sees.
 CREATE TABLE `year_review_share_links` (
 	`token` text PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))) NOT NULL,
 	`user_id` text NOT NULL,
@@ -14,12 +14,3 @@ CREATE TABLE `year_review_share_links` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `year_review_share_links_year_idx` ON `year_review_share_links` (`user_id`,`year`);
---> statement-breakpoint
--- Going private revokes every year-in-review link, as it does project, trip
--- and list links. Keep the body flat: the D1 parser and the local statement
--- splitter disagree on nested CASE.
-CREATE TRIGGER year_review_share_revoke_on_private AFTER UPDATE OF is_private ON user
-WHEN NEW.is_private AND NOT OLD.is_private
-BEGIN
-  DELETE FROM year_review_share_links WHERE user_id = NEW.id;
-END;

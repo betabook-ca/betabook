@@ -12,17 +12,15 @@ use crate::sends::MutationError;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-/// The recap year as of now, in UTC: last year until March 1, then this year.
-/// The same rollover as `betabook_domain::year_review::recap_year`, read from
-/// the database clock so every viewer agrees on it.
-const RECAP_YEAR: &str =
-    "(CAST(strftime('%Y','now') AS INTEGER) - (CAST(strftime('%m','now') AS INTEGER) < 3))";
 const LIVE: &str = "(link.expires_at IS NULL OR link.expires_at>datetime('now'))";
 
-/// A link is readable while it is live, its owner is public and its year is
-/// still the recap year: every link stops when the year changes over.
-fn readable() -> String {
-    format!("{LIVE} AND owner.is_private=0 AND link.year={RECAP_YEAR}")
+/// A link is readable while it is live and its year is still `recap_year`,
+/// the reader's recap year in the request's timezone: every link stops when
+/// the year changes over. The owner's privacy doesn't enter into it: a link
+/// shares what its owner sees.
+fn readable(recap_year: i32, p: &mut Vec<DbParam>) -> String {
+    p.push(i64::from(recap_year).into());
+    format!("{LIVE} AND link.year=?")
 }
 
 #[cfg_attr(feature = "api-spec", derive(schemars::JsonSchema))]
@@ -106,37 +104,44 @@ pub struct YearReviewData {
 /// Who reads the rows. Each read puts the reader's check in its own WHERE.
 pub enum YearReader<'a> {
     Owner,
-    Link { token: &'a str },
+    /// `recap_year` is the reader's, in the request's timezone.
+    Link {
+        token: &'a str,
+        recap_year: i32,
+    },
 }
 
 impl YearReader<'_> {
     fn covers(&self, owner_column: &str, p: &mut Vec<DbParam>) -> String {
         match self {
             Self::Owner => "1".to_owned(),
-            Self::Link { token } => {
+            Self::Link { token, recap_year } => {
                 p.push((*token).into());
+                let readable = readable(*recap_year, p);
                 format!(
-                    "EXISTS(SELECT 1 FROM year_review_share_links link JOIN user owner ON owner.id=link.user_id
-                     WHERE link.token=? AND link.user_id={owner_column} AND {})",
-                    readable()
+                    "EXISTS(SELECT 1 FROM year_review_share_links link
+                     WHERE link.token=? AND link.user_id={owner_column} AND {readable})"
                 )
             }
         }
     }
 }
 
-/// Everything the recap builder reads: all-time sends and sessions (new
-/// grades, new areas and trips look back before the year), trips and the
-/// area paths. A link gets positions in place of trip and entry ids.
+/// Everything the recap builder reads, and nothing the recap doesn't show:
+/// all-time sends and sessions (new grades, new areas and return trips look
+/// back before the year) with comments and companions only for the year,
+/// trips that have started by `today` with names only for the year's, and
+/// the area paths. A link gets positions in place of trip and entry ids.
 pub async fn data<D: DbExecutor>(
     db: &D,
     owner: &str,
     reader: &YearReader<'_>,
     year: i32,
+    today: &str,
 ) -> Result<YearReviewData, DbError> {
-    let sends = sends(db, owner, reader).await?;
+    let sends = sends(db, owner, reader, year).await?;
     let mut sessions = sessions(db, owner, reader, year).await?;
-    let mut trips = trips(db, owner, reader).await?;
+    let mut trips = trips(db, owner, reader, year, today).await?;
     let areas = areas(db, owner, reader).await?;
     if matches!(reader, YearReader::Link { .. }) {
         for (position, session) in sessions.iter_mut().enumerate() {
@@ -158,12 +163,15 @@ async fn sends<D: DbExecutor>(
     db: &D,
     owner: &str,
     reader: &YearReader<'_>,
+    year: i32,
 ) -> Result<Vec<YearSend>, DbError> {
-    let mut p = vec![owner.into()];
+    // Earlier sends set the bar for new grades; only the year's are quoted.
+    let mut p = vec![year.to_string().into(), owner.into()];
     let covered = reader.covers("s.user_id", &mut p);
     let sql = format!(
         "SELECT s.climb_id, c.name, c.type, s.suggested_grade, c.area_id, s.ascent_style,
-           s.date_sent, s.rating, s.comment, c.rating_sum, c.rating_count
+           s.date_sent, s.rating, CASE WHEN substr(s.date_sent,1,4)=? THEN s.comment END comment,
+           c.rating_sum, c.rating_count
          FROM sends s JOIN climbs c ON c.id=s.climb_id
          WHERE s.user_id=? AND {covered} ORDER BY s.date_sent, s.id"
     );
@@ -232,12 +240,17 @@ async fn trips<D: DbExecutor>(
     db: &D,
     owner: &str,
     reader: &YearReader<'_>,
+    year: i32,
+    today: &str,
 ) -> Result<Vec<YearTrip>, DbError> {
-    let mut p = vec![owner.into()];
+    // Earlier trips only count return visits, so they go out unnamed; a trip
+    // that hasn't started isn't part of any recap.
+    let mut p = vec![year.to_string().into(), owner.into(), today.into()];
     let covered = reader.covers("t.user_id", &mut p);
     let sql = format!(
-        "SELECT t.id, t.name, t.start_date, t.end_date FROM trips t
-         WHERE t.user_id=? AND {covered} ORDER BY t.start_date, t.id"
+        "SELECT t.id, CASE WHEN substr(t.start_date,1,4)=? THEN t.name ELSE '' END name,
+           t.start_date, t.end_date FROM trips t
+         WHERE t.user_id=? AND t.start_date<=? AND {covered} ORDER BY t.start_date, t.id"
     );
     db.query_all(&sql, &p)
         .await?
@@ -380,9 +393,9 @@ pub async fn status<D: DbExecutor>(
     })
 }
 
-/// What a token resolves to. `Hidden` covers "no such token" and "the owner
-/// went private" alike. An expired link (its deadline passed, or its year is
-/// no longer the recap year) names its owner, so the owner can be sent on.
+/// What a token resolves to. `Hidden` is no such token. An expired link (its
+/// deadline passed, or its year is no longer the recap year) names its
+/// owner, so the owner can be sent on.
 pub enum ShareAccess {
     Hidden,
     Expired {
@@ -397,14 +410,21 @@ pub enum ShareAccess {
     },
 }
 
-pub async fn shared<D: DbExecutor>(db: &D, token: &str) -> Result<ShareAccess, DbError> {
+/// `recap_year` is the reader's, in the request's timezone.
+pub async fn shared<D: DbExecutor>(
+    db: &D,
+    token: &str,
+    recap_year: i32,
+) -> Result<ShareAccess, DbError> {
+    let mut p = Vec::new();
+    let readable = readable(recap_year, &mut p);
+    p.push(token.into());
     let sql = format!(
-        "SELECT owner.id owner, owner.name, owner.image, link.year, ({}) readable
+        "SELECT owner.id owner, owner.name, owner.image, link.year, ({readable}) readable
          FROM year_review_share_links link JOIN user owner ON owner.id=link.user_id
-         WHERE link.token=? AND owner.is_private=0",
-        readable()
+         WHERE link.token=?"
     );
-    let Some(r) = db.query_one(&sql, &[token.into()]).await? else {
+    let Some(r) = db.query_one(&sql, &p).await? else {
         return Ok(ShareAccess::Hidden);
     };
     let owner = r.get_string("owner")?;
@@ -429,8 +449,8 @@ pub struct ShareLink {
     pub expires_at: Option<String>,
 }
 
-/// The owner's live link for the recap year, for the Share dialog. A link
-/// that stopped reads as none, on the same comparison as `readable`.
+/// The owner's live link for `year`, their recap year, for the Share dialog.
+/// A link that stopped reads as none.
 pub async fn owner_share<D: DbExecutor>(
     db: &D,
     owner: &str,
@@ -438,7 +458,7 @@ pub async fn owner_share<D: DbExecutor>(
 ) -> Result<Option<ShareLink>, DbError> {
     let sql = format!(
         "SELECT token, expires_at FROM year_review_share_links link
-         WHERE user_id=? AND year=? AND {LIVE} AND link.year={RECAP_YEAR}"
+         WHERE user_id=? AND year=? AND {LIVE}"
     );
     db.query_one(&sql, &[owner.into(), i64::from(year).into()])
         .await?
@@ -452,20 +472,21 @@ pub async fn owner_share<D: DbExecutor>(
 }
 
 /// Publishes the recap year behind a link, or resets the clock on a live one.
-/// Every link stops by the rollover, so the stored deadline is never later
-/// and the dialog shows the real one. Renewing a live link keeps its token;
-/// sharing again after it lapsed makes a new one. The private-profile check
-/// is a condition on the INSERT, as for trips.
+/// Every link stops by `rollover`, the instant the owner's recap moves on,
+/// so the stored deadline is never later and the dialog shows the real one.
+/// Renewing a live link keeps its token; sharing again after it lapsed makes
+/// a new one. A private profile can share too: the link shows what its owner
+/// sees.
 pub async fn share<D: DbExecutor>(
     db: &D,
     owner: &str,
     year: i32,
     modifier: Option<&str>,
+    rollover: &str,
 ) -> Result<ShareLink, MutationError> {
-    let rollover = betabook_domain::year_review::link_rollover(year);
     let sql = "INSERT INTO year_review_share_links (user_id, year, expires_at)
         SELECT u.id, ?, CASE WHEN ? IS NULL THEN datetime(?) ELSE min(datetime('now', ?), datetime(?)) END
-        FROM user u WHERE u.id=? AND u.is_private=0
+        FROM user u WHERE u.id=?
         ON CONFLICT (user_id, year) DO UPDATE SET
           token = CASE WHEN year_review_share_links.expires_at IS NOT NULL
                     AND year_review_share_links.expires_at <= datetime('now')
@@ -478,30 +499,18 @@ pub async fn share<D: DbExecutor>(
             &[
                 i64::from(year).into(),
                 modifier.into(),
-                rollover.as_str().into(),
+                rollover.into(),
                 modifier.into(),
-                rollover.as_str().into(),
+                rollover.into(),
                 owner.into(),
             ],
         )
         .await?
-        .ok_or_else(|| {
-            MutationError::Validation(
-                "Sharing is off while your profile is private — change it in Account settings."
-                    .into(),
-            )
-        })?;
+        .ok_or_else(|| MutationError::Validation("Choose a year to share".into()))?;
     Ok(ShareLink {
         token: row.get_string("token")?,
         expires_at: row.get_opt_string("expires_at")?,
     })
-}
-
-/// Whether the owner's profile is private, which turns sharing off.
-pub async fn owner_is_private<D: DbExecutor>(db: &D, owner: &str) -> Result<bool, DbError> {
-    db.query_one("SELECT is_private FROM user WHERE id=?", &[owner.into()])
-        .await?
-        .map_or(Ok(false), |r| r.get_bool("is_private"))
 }
 
 /// Withdraws a year's link. Any stored year can be revoked.

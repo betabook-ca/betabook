@@ -8337,7 +8337,6 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["YearReviewData"];
-                        isPrivate: boolean;
                         ownerName: string;
                         share: components["schemas"]["YearReviewShareLink"] | null;
                         /** Format: date */

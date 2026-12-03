@@ -53,7 +53,6 @@ function OwnerRecap({ data, ownerId }: { data: OwnerPage; ownerId: string }) {
           year={data.year}
           share={data.share}
           shareOrigin={window.location.origin}
-          isPrivate={data.isPrivate}
         />
       </header>
       <YearReviewStoryPlayer

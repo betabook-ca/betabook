@@ -6,7 +6,7 @@ use super::{
     goal_refresh,
 };
 use crate::auth::session::{require_member_session, resolve_optional_session};
-use crate::state::{ApiError, AppState, no_store_json};
+use crate::state::{ApiError, AppState, no_store_json, now_iso_from_ms};
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
@@ -34,6 +34,18 @@ fn today(state: &AppState) -> Result<(String, i32), ApiError> {
     Ok((today, year))
 }
 
+/// When links to `year` stop: midnight starting March 1 after it, on the
+/// request's clock, as a UTC instant. It is the moment the owner's recap moves
+/// on, so a link made late on Feb 28 isn't already past its cap.
+fn rollover_instant(state: &AppState, year: i32) -> Result<String, ApiError> {
+    let zone = state.cf_timezone.as_deref().unwrap_or("UTC");
+    let offset = goal_refresh::utc_offset_ms(zone, state.now_ms())?;
+    let date = time::Date::from_calendar_date(year + 1, time::Month::March, 1)
+        .map_err(ApiError::internal)?;
+    let midnight = date.midnight().assume_utc().unix_timestamp() * 1000 - offset;
+    Ok(now_iso_from_ms(midnight))
+}
+
 fn owner_path(owner: &str, year: i32) -> String {
     let owner = url::form_urlencoded::byte_serialize(owner.as_bytes()).collect::<String>();
     format!("/users/{owner}/year/{year}")
@@ -53,12 +65,11 @@ pub async fn page(
     }
     let (today, year) = today(&state)?;
     let db = state.db();
-    let data = year_review::data(db, &owner, &YearReader::Owner, year).await?;
+    let data = year_review::data(db, &owner, &YearReader::Owner, year, &today).await?;
     let share = year_review::owner_share(db, &owner, year).await?;
-    let is_private = year_review::owner_is_private(db, &owner).await?;
     Ok(no_store_json(
         StatusCode::OK,
-        json!({"year":year,"today":today,"ownerName":session.user.name,"isPrivate":is_private,"share":share,"data":data}),
+        json!({"year":year,"today":today,"ownerName":session.user.name,"share":share,"data":data}),
     ))
 }
 
@@ -70,7 +81,8 @@ pub async fn shared(
     Path(raw): Path<String>,
 ) -> Result<Response, ApiError> {
     let token = parse_share_token(&raw).ok_or_else(not_found)?;
-    let access = year_review::shared(state.db(), token).await?;
+    let (today, recap_year) = today(&state)?;
+    let access = year_review::shared(state.db(), token, recap_year).await?;
     let owner = match &access {
         ShareAccess::Hidden => return Err(not_found()),
         ShareAccess::Expired { owner, .. } | ShareAccess::Visible { owner, .. } => owner,
@@ -79,10 +91,9 @@ pub async fn shared(
         .await?
         .is_some_and(|s| s.user.id == *owner)
     {
-        let (_, year) = today(&state)?;
         return Ok(no_store_json(
             StatusCode::OK,
-            json!({"redirectTo":owner_path(owner, year)}),
+            json!({"redirectTo":owner_path(owner, recap_year)}),
         ));
     }
     let ShareAccess::Visible {
@@ -94,8 +105,8 @@ pub async fn shared(
     else {
         return Ok(no_store_json(StatusCode::OK, json!({"expired":true})));
     };
-    let (today, _) = today(&state)?;
-    let data = year_review::data(state.db(), &owner, &YearReader::Link { token }, year).await?;
+    let reader = YearReader::Link { token, recap_year };
+    let data = year_review::data(state.db(), &owner, &reader, year, &today).await?;
     Ok(no_store_json(
         StatusCode::OK,
         json!({"owner":{"id":owner,"name":name,"image":image},"year":year,"today":today,"data":data}),
@@ -163,8 +174,9 @@ pub(super) async fn action(
     if !allow_rate_limit(state, "JOURNAL_RATE_LIMITER", owner).await {
         return Ok(action_err("Too many changes — try again in a minute"));
     }
+    let rollover = rollover_instant(state, year)?;
     map_mutation_result(
-        year_review::share(state.db(), owner, year, modifier).await,
+        year_review::share(state.db(), owner, year, modifier, &rollover).await,
         action_value,
     )
 }
@@ -202,8 +214,9 @@ pub async fn shared_html(
     headers: HeaderMap,
     Path(raw): Path<String>,
 ) -> Result<Response, ApiError> {
+    let (_, recap_year) = today(&state)?;
     let access = match parse_share_token(&raw) {
-        Some(token) => year_review::shared(state.db(), token).await?,
+        Some(token) => year_review::shared(state.db(), token, recap_year).await?,
         None => ShareAccess::Hidden,
     };
     let mut status = StatusCode::OK;
@@ -215,10 +228,9 @@ pub async fn shared_html(
                 .await?
                 .is_some_and(|s| s.user.id == *owner)
             {
-                let (_, year) = today(&state)?;
                 return Response::builder()
                     .status(StatusCode::TEMPORARY_REDIRECT)
-                    .header(http::header::LOCATION, owner_path(owner, year))
+                    .header(http::header::LOCATION, owner_path(owner, recap_year))
                     .header(http::header::CACHE_CONTROL, "private, no-store")
                     .body(axum::body::Body::empty())
                     .map_err(ApiError::internal);

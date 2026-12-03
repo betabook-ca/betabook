@@ -25,7 +25,7 @@ pub fn register(api: &mut ApiSpec) {
         "getYearReview",
         object(json!({
             "year": year, "today": date, "ownerName": {"type":"string"},
-            "isPrivate": {"type":"boolean"}, "share": share, "data": data
+            "share": share, "data": data
         })),
     );
     let owner = object(

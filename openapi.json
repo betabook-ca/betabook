@@ -17447,9 +17447,6 @@
                     "data": {
                       "$ref": "#/components/schemas/YearReviewData"
                     },
-                    "isPrivate": {
-                      "type": "boolean"
-                    },
                     "ownerName": {
                       "type": "string"
                     },
@@ -17473,7 +17470,6 @@
                   },
                   "required": [
                     "data",
-                    "isPrivate",
                     "ownerName",
                     "share",
                     "today",

@@ -43,7 +43,26 @@ type ShareLinkDialogProps = {
   /** Whether to say that tagged climbers aren't named. Off for things that
    * can't tag anyone, such as a list. */
   showTaggedNote?: boolean;
+  /** A limit every link has whatever expiry is picked, said beside the
+   * choice and beside renewing. */
+  expiryNote?: string;
 };
+
+/** A limit every link has whatever expiry is picked, under the choice. */
+function ExpiryLimit({ note }: { note?: string }) {
+  if (!note) return null;
+  return <p className="-mt-2 text-sm text-muted">{note}</p>;
+}
+
+/** What renewing does, up to the limit when there is one. */
+function RenewNote({ capped }: { capped: boolean }) {
+  return (
+    <p className="text-sm text-muted">
+      Renewing keeps the same link, so anything you have already sent goes on working — it starts
+      the expiry again from now{capped ? ", up to that date" : ""}.
+    </p>
+  );
+}
 
 /** Publishes one thing behind a link, and says plainly what that link is
  * before it exists.
@@ -63,6 +82,7 @@ export function ShareLinkDialog({
   onUnshare,
   stopDescription,
   showTaggedNote = true,
+  expiryNote,
 }: ShareLinkDialogProps) {
   const [expiry, setExpiry] = useState<ShareExpiry>(DEFAULT_SHARE_EXPIRY);
   // The deadline the server computed, shown without waiting for a refresh.
@@ -172,6 +192,7 @@ export function ShareLinkDialog({
               className="w-36"
             />
           </div>
+          <ExpiryLimit note={expiryNote} />
 
           {link ? (
             <ShareLinkField
@@ -191,12 +212,7 @@ export function ShareLinkDialog({
             </>
           )}
 
-          {link && (
-            <p className="text-sm text-muted">
-              Renewing keeps the same link, so anything you have already sent goes on working — it
-              starts the expiry again from now.
-            </p>
-          )}
+          {link && <RenewNote capped={expiryNote !== undefined} />}
         </div>
       </ResponsiveDialog>
 

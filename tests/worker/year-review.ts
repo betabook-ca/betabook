@@ -84,9 +84,13 @@ export async function testYearReview({ server, db, signIn }: SmokeContext) {
   });
   assert.equal(redirect.status, 307);
 
-  // Going private hides the link from everyone.
+  // A link shares what its owner sees: going private keeps it working, and a
+  // private profile can still share.
   await db.prepare("UPDATE user SET is_private=1 WHERE id='year-owner'").run();
-  assert.equal((await server.fetch(link)).status, 404);
-  assert.equal((await server.fetch("/year/" + token)).status, 404);
+  assert.equal((await server.fetch(link)).status, 200);
+  assert.equal((await server.fetch("/year/" + token)).status, 200);
+  const renewed = await postAction(server, owner, "shareYearReview", year, "7d");
+  assert.equal(renewed.ok, true, JSON.stringify(renewed));
+  assert.equal(renewed.value.token, token);
   await db.prepare("UPDATE user SET is_private=0 WHERE id='year-owner'").run();
 }

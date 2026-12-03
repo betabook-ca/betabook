@@ -72,13 +72,6 @@ pub fn parse_year(raw: &str, latest: i32) -> Option<i32> {
         .filter(|year| (FIRST_YEAR..=latest).contains(year))
 }
 
-/// When a year's link stops at the latest: March 1 UTC of the next year,
-/// when the page moves on to that year. A string, because D1 can bind a
-/// number as a real and "2027.0-03-01" is not a date.
-pub fn link_rollover(year: i32) -> String {
-    format!("{}-03-01", year + 1)
-}
-
 /// The dismissal id for one year's banner, stored with feature announcements.
 pub fn banner_feature_id(year: i32) -> String {
     format!("year-in-review-{year}")
@@ -122,7 +115,6 @@ mod tests {
         assert_eq!(parse_year("2027", 2026), None);
         assert_eq!(parse_year("1949", 2026), None);
         assert_eq!(parse_year("26", 2026), None);
-        assert_eq!(link_rollover(2026), "2027-03-01");
         assert!(is_banner_feature_id(&banner_feature_id(2026)));
         assert!(!is_banner_feature_id("year-in-review-x"));
         assert!(!is_banner_feature_id("analytics-customize"));
