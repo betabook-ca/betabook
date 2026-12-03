@@ -21,6 +21,7 @@ pub mod slug;
 pub mod terms;
 pub mod trips;
 pub mod web_push;
+pub mod year_review;
 
 #[cfg(feature = "api-spec")]
 pub mod wire;

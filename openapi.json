@@ -6079,6 +6079,232 @@
           "duration"
         ],
         "type": "object"
+      },
+      "YearArea": {
+        "description": "An area the owner climbed in, or an ancestor of one. `path` is root-first\nand ends with the area itself.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "path"
+        ],
+        "type": "object"
+      },
+      "YearReviewData": {
+        "properties": {
+          "areas": {
+            "items": {
+              "$ref": "#/components/schemas/YearArea"
+            },
+            "type": "array"
+          },
+          "sends": {
+            "items": {
+              "$ref": "#/components/schemas/YearSend"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/YearSession"
+            },
+            "type": "array"
+          },
+          "trips": {
+            "items": {
+              "$ref": "#/components/schemas/YearTrip"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sends",
+          "sessions",
+          "trips",
+          "areas"
+        ],
+        "type": "object"
+      },
+      "YearReviewShareLink": {
+        "properties": {
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "YearSend": {
+        "properties": {
+          "areaId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ascentStyle": {
+            "$ref": "#/components/schemas/AscentStyle"
+          },
+          "climbId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "climbName": {
+            "type": "string"
+          },
+          "climbType": {
+            "$ref": "#/components/schemas/ClimbType"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dateSent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grade": {
+            "description": "The send's suggested grade, the one grade every analytics chart uses.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rating": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ratingCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ratingSum": {
+            "description": "The climb's community rating aggregate, including this send's rating.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "climbId",
+          "climbName",
+          "climbType",
+          "grade",
+          "areaId",
+          "ascentStyle",
+          "dateSent",
+          "rating",
+          "comment",
+          "ratingSum",
+          "ratingCount"
+        ],
+        "type": "object"
+      },
+      "YearSession": {
+        "properties": {
+          "areaId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "climbGrade": {
+            "description": "The climb's listed grade, for climbs tried but not sent.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "climbId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "climbName": {
+            "type": "string"
+          },
+          "climbType": {
+            "$ref": "#/components/schemas/ClimbType"
+          },
+          "companions": {
+            "description": "Tagged friends, for the requested year's sessions only.",
+            "items": {
+              "$ref": "#/components/schemas/JournalCompanion"
+            },
+            "type": "array"
+          },
+          "entryDate": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "isAscent": {
+            "type": "boolean"
+          },
+          "sent": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "climbId",
+          "climbName",
+          "climbType",
+          "climbGrade",
+          "areaId",
+          "entryDate",
+          "sent",
+          "isAscent",
+          "companions"
+        ],
+        "type": "object"
+      },
+      "YearTrip": {
+        "properties": {
+          "endDate": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "startDate": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "startDate",
+          "endDate"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -12406,6 +12632,123 @@
         ]
       }
     },
+    "/api/actions/shareYearReview": {
+      "post": {
+        "operationId": "shareYearReview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "args": {
+                    "items": false,
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                      {
+                        "maximum": 9999,
+                        "minimum": 1950,
+                        "title": "year",
+                        "type": "integer"
+                      },
+                      {
+                        "enum": [
+                          "7d",
+                          "30d",
+                          "6mo",
+                          "never"
+                        ],
+                        "title": "expiry",
+                        "type": "string"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "args"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "ok": {
+                          "const": true,
+                          "type": "boolean"
+                        },
+                        "value": {
+                          "properties": {
+                            "expiresAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "token": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "token",
+                            "expiresAt"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Action success or a handled validation or permission error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/actions/submitContactMessage": {
       "post": {
         "operationId": "submitContactMessage",
@@ -12758,6 +13101,90 @@
                         "maximum": 9007199254740991,
                         "minimum": 1,
                         "title": "tripId",
+                        "type": "integer"
+                      }
+                    ],
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "args"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "ok": {
+                          "const": true,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "type": "string"
+                        },
+                        "ok": {
+                          "const": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "ok",
+                        "error"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Action success or a handled validation or permission error"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/actions/unshareYearReview": {
+      "post": {
+        "operationId": "unshareYearReview",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "args": {
+                    "items": false,
+                    "maxItems": 1,
+                    "minItems": 1,
+                    "prefixItems": [
+                      {
+                        "maximum": 9999,
+                        "minimum": 1950,
+                        "title": "year",
                         "type": "integer"
                       }
                     ],
@@ -16998,6 +17425,175 @@
         ]
       }
     },
+    "/api/pages/users/{id}/year": {
+      "get": {
+        "operationId": "getYearReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/YearReviewData"
+                    },
+                    "ownerName": {
+                      "type": "string"
+                    },
+                    "share": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/YearReviewShareLink"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "today": {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    "year": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "ownerName",
+                    "share",
+                    "today",
+                    "year"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/pages/year/{token}": {
+      "get": {
+        "operationId": "getSharedYearReview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/YearReviewData"
+                        },
+                        "owner": {
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "image": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "image",
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        "today": {
+                          "format": "date",
+                          "type": "string"
+                        },
+                        "year": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "data",
+                        "owner",
+                        "today",
+                        "year"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "expired": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "expired"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "redirectTo": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "redirectTo"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/public/areas/{id}": {
       "get": {
         "operationId": "getPublicArea",
@@ -18317,6 +18913,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserSendsExportPage"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/year-review/status": {
+      "get": {
+        "operationId": "getYearReviewStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "userId": {
+                          "type": "string"
+                        },
+                        "year": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "year"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "daysOut": {
+                          "type": "integer"
+                        },
+                        "dismissed": {
+                          "type": "boolean"
+                        },
+                        "featureId": {
+                          "type": "string"
+                        },
+                        "sends": {
+                          "type": "integer"
+                        },
+                        "userId": {
+                          "type": "string"
+                        },
+                        "year": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "active",
+                        "daysOut",
+                        "dismissed",
+                        "featureId",
+                        "sends",
+                        "userId",
+                        "year"
+                      ],
+                      "type": "object"
+                    }
+                  ]
                 }
               }
             },

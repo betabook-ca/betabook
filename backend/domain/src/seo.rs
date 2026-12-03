@@ -37,6 +37,13 @@ pub struct Crumb {
     pub path: String,
 }
 
+/// A preview image other than the site's own, at the same 1200×630 size.
+#[derive(Debug, Clone, Copy)]
+pub struct OgImage {
+    pub path: &'static str,
+    pub alt: &'static str,
+}
+
 #[derive(Debug, Clone)]
 pub struct PageMetadata {
     pub title: String,
@@ -44,6 +51,8 @@ pub struct PageMetadata {
     pub canonical_path: Option<String>,
     pub og_type: &'static str,
     pub index: bool,
+    /// `None` uses the site's preview image.
+    pub image: Option<OgImage>,
 }
 
 impl PageMetadata {
@@ -59,6 +68,7 @@ impl PageMetadata {
             canonical_path: Some(path.into()),
             og_type,
             index: true,
+            image: None,
         }
     }
 
@@ -69,6 +79,7 @@ impl PageMetadata {
             canonical_path: None,
             og_type: "website",
             index: false,
+            image: None,
         }
     }
 
@@ -88,7 +99,10 @@ impl PageMetadata {
         let title = escape_html(&self.full_title());
         let og_title = escape_html(&self.title);
         let desc = escape_html(&self.description);
-        let og_image = format!("{SITE_URL}{OG_IMAGE_URL}");
+        let (image_path, image_alt) = self.image.map_or((OG_IMAGE_URL, OG_IMAGE_ALT), |image| {
+            (image.path, image.alt)
+        });
+        let og_image = format!("{SITE_URL}{image_path}");
         let mut tags = vec![
             format!("<title>{title}</title>"),
             format!("<meta name=\"description\" content=\"{desc}\">"),
@@ -102,7 +116,7 @@ impl PageMetadata {
             format!("<meta property=\"og:image:height\" content=\"{OG_IMAGE_HEIGHT}\">"),
             format!(
                 "<meta property=\"og:image:alt\" content=\"{}\">",
-                escape_html(OG_IMAGE_ALT)
+                escape_html(image_alt)
             ),
             "<meta name=\"twitter:card\" content=\"summary_large_image\">".to_string(),
             format!("<meta name=\"twitter:title\" content=\"{og_title}\">"),

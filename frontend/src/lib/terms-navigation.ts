@@ -29,6 +29,8 @@ export function isTermsExemptPath(path: string, query?: URLSearchParams) {
     path.startsWith("/trips/") ||
     // A shared list link, for the same reason.
     path.startsWith("/lists/") ||
+    // A shared year-in-review link, for the same reason.
+    path.startsWith("/year/") ||
     // The profile endpoint permits only the live owner/token's public preview.
     (query !== undefined && profileShareFromLocation(path, query) !== null) ||
     ["/contact", "/about", "/forgot-password", "/reset-password", ...LANDING_PAGE_PATHS].includes(

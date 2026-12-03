@@ -1,0 +1,268 @@
+/* The playable recap. Slides use the raw palette at full strength, the same
+ * in light and dark, like a printed card; each pairs a fill with a text
+ * colour that keeps contrast. */
+
+.rust {
+  background: var(--palette-primary);
+  color: var(--palette-paper);
+}
+.blue {
+  background: color-mix(in oklab, var(--palette-support) 78%, var(--palette-night));
+  color: var(--palette-paper);
+}
+.ochre {
+  background: color-mix(in oklab, var(--palette-trad) 82%, var(--palette-ink));
+  color: var(--palette-paper);
+}
+.night {
+  background: var(--palette-night);
+  color: var(--palette-paper);
+}
+/* The two playful cards. The coral is the logo's sun; text sits over the
+ * darker end of each gradient. */
+.project {
+  background:
+    radial-gradient(rgb(250 249 245 / 0.13) 2px, transparent 2.5px) 0 0 / 28px 28px,
+    linear-gradient(
+      160deg,
+      var(--palette-night) 35%,
+      color-mix(in oklab, var(--palette-support) 85%, var(--palette-night)) 100%
+    );
+  color: var(--palette-paper);
+}
+.pump {
+  background: linear-gradient(160deg, var(--palette-primary) 45%, #ef846c 115%);
+  color: var(--palette-paper);
+}
+.paper {
+  background: var(--palette-paper);
+  color: var(--palette-ink);
+}
+
+/* Every animated element takes its delay from --d, so a slide can stagger
+ * its parts in markup. Slides remount on change, which restarts them. */
+.rise {
+  transform-origin: bottom;
+  animation: rise 700ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation-delay: var(--d, 0ms);
+}
+.grow {
+  transform-origin: center;
+  animation: grow 650ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+  animation-delay: var(--d, 0ms);
+}
+.up {
+  animation: up 550ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.pop {
+  animation: pop 500ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.stamp {
+  animation: stamp 600ms cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+.drift {
+  animation: drift 6s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0ms);
+}
+
+/* Art behind the cards, at the opacity its placement sets in --o. A
+ * quickdraw hangs from its top carabiner. The bump, flash and burst
+ * keyframes match artPose in story-art.ts, which poses the video. */
+.art {
+  opacity: var(--o, 0.15);
+}
+.float {
+  animation: float 4s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0ms);
+}
+.swing {
+  transform-origin: 50% 0;
+  animation: swing 2.5s ease-in-out infinite alternate;
+  animation-delay: var(--d, 0ms);
+}
+
+.bumpRight {
+  animation: bump-right 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+.bumpLeft {
+  animation: bump-left 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+.flash {
+  animation: flash 3s linear infinite;
+  animation-delay: var(--d, 0ms);
+}
+.burst {
+  animation: burst 1.6s linear infinite;
+  animation-delay: var(--d, 0ms);
+}
+.punch {
+  animation: punch 1.6s ease-in-out infinite;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes rise {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes up {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.6) rotate(-8deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes drift {
+  from {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  to {
+    transform: translate(1.5rem, -1rem) rotate(12deg);
+  }
+}
+
+@keyframes float {
+  from {
+    transform: translateY(6%) rotate(-6deg);
+  }
+  to {
+    transform: translateY(-6%) rotate(6deg);
+  }
+}
+@keyframes swing {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg);
+  }
+}
+
+@keyframes bump-right {
+  0%,
+  100% {
+    transform: translateX(-6%);
+  }
+  40%,
+  50% {
+    transform: translateX(7%);
+  }
+}
+@keyframes bump-left {
+  0%,
+  100% {
+    transform: translateX(6%);
+  }
+  40%,
+  50% {
+    transform: translateX(-7%);
+  }
+}
+@keyframes flash {
+  0%,
+  45%,
+  57%,
+  100% {
+    opacity: var(--o);
+  }
+  47% {
+    opacity: calc(var(--o) * 2.5);
+  }
+  50% {
+    opacity: calc(var(--o) * 0.8);
+  }
+  53% {
+    opacity: calc(var(--o) * 2.2);
+  }
+}
+@keyframes punch {
+  0%,
+  100% {
+    transform: scale(0.85);
+  }
+  40%,
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes burst {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  42% {
+    opacity: var(--o);
+    transform: scale(1.1);
+  }
+  54% {
+    opacity: var(--o);
+    transform: none;
+  }
+  62%,
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+/* Reduced motion: every slide shows its final state at once. */
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .grow,
+  .up,
+  .pop,
+  .drift,
+  .float,
+  .swing,
+  .bumpRight,
+  .bumpLeft,
+  .flash,
+  .burst,
+  .punch {
+    animation: none;
+  }
+  .stamp {
+    animation: none;
+    transform: none;
+  }
+}

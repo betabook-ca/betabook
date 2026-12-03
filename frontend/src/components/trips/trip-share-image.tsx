@@ -10,7 +10,7 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { DialogActions, ResponsiveDialog } from "@/components/ui/responsive-dialog";
 import { SegmentedButtons } from "@/components/ui/segmented-buttons";
 import { Skeleton } from "@/components/ui/skeleton";
-import { openShareSheet, useNativeShare } from "@/hooks/use-native-share";
+import { canShareFiles, openShareSheet, useNativeShare } from "@/hooks/use-native-share";
 import type { AnalyticsCardId } from "@/lib/analytics-layout";
 import { downloadBlob } from "@/lib/download";
 import {
@@ -54,12 +54,6 @@ type Preview = { blob: Blob; url: string };
 
 function canCopyImage() {
   return typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function";
-}
-
-function canShareFiles() {
-  if (typeof navigator.canShare !== "function") return false;
-  const probe = new File([new Uint8Array()], "probe.png", { type: "image/png" });
-  return navigator.canShare({ files: [probe] });
 }
 
 function readSaved(order: readonly AnalyticsCardId[]) {

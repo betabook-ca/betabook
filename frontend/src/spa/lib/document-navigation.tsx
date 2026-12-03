@@ -38,6 +38,7 @@ const PROFILE_TABS: Record<string, string> = {
   lists: "Lists",
   trips: "Trips",
   analytics: "Analytics",
+  year: "Year in review",
 };
 
 function fullTitle(label: string) {
@@ -61,6 +62,7 @@ function routeLabel(path: string, viewer?: { id: string; name: string } | null) 
   if (group === "projects") return "Shared project";
   if (group === "lists") return "Shared list";
   if (group === "trips") return "Shared trip";
+  if (group === "year") return "Shared year in review";
   return "Page not found";
 }
 

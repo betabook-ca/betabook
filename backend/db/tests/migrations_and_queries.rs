@@ -1114,6 +1114,8 @@ mod moderation;
 #[path = "features/journal_races.rs"]
 mod journal_races;
 
+#[path = "features/year_review.rs"]
+mod year_review;
 #[test]
 fn member_trip_rows_recheck_journal_and_trip_visibility_at_the_query_limit() {
     use betabook_db::trips::{TripReader, day_rows, member_trips};

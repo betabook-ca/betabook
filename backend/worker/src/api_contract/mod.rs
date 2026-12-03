@@ -12,6 +12,7 @@ mod actions;
 mod core;
 mod profiles;
 mod progress;
+mod year_review;
 
 macro_rules! inventory {
     ($( $method:ident $path:literal => $handler:path; )*) => { &[$((stringify!($method), $path)),*] };
@@ -42,6 +43,7 @@ impl ApiSpec {
                     "/api/pages/lists/",
                     "/api/pages/trips/",
                     "/api/pages/projects/",
+                    "/api/pages/year/",
                 ]
                 .iter()
                 .any(|prefix| path.starts_with(prefix));
@@ -171,6 +173,7 @@ pub fn document() -> Result<Value, String> {
     core::register(&mut api);
     profiles::register(&mut api);
     progress::register(&mut api);
+    year_review::register(&mut api);
     let paths = api.paths.as_object().ok_or("missing paths")?;
     let mut ids = BTreeSet::new();
     for (path, methods) in paths {

@@ -44,3 +44,7 @@ VAPID_PRIVATE_KEY=
 # refused; seeded placeholder photos still show on a local origin.
 R2_PHOTO_ACCESS_KEY_ID=
 R2_PHOTO_SECRET_ACCESS_KEY=
+
+# The year-in-review banner and journal card show only Dec 1 – Jan 14. Set to
+# true to show them every day while testing. Leave unset in production.
+YEAR_REVIEW_ALWAYS_OPEN=

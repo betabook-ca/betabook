@@ -27,6 +27,7 @@ pub mod static_pages;
 mod trip_album;
 pub mod trips;
 pub mod usage;
+pub mod year_review;
 
 /// Percent-encode one segment using RFC 3986's unreserved characters.
 fn encode_segment(segment: &str) -> percent_encoding::PercentEncode<'_> {

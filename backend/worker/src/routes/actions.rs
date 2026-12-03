@@ -505,6 +505,9 @@ pub async fn dispatch_action(
         | Action::RemoveMyTripTag
         | Action::ShareTrip
         | Action::UnshareTrip => super::trips::action(&name, &call.args, &state, &session).await,
+        Action::ShareYearReview | Action::UnshareYearReview => {
+            super::year_review::action(&name, &call.args, &state, &session).await
+        }
         Action::UpdateDisplayName => {
             let form = match FormFields::from_arg(call.args.first()) {
                 Ok(f) => f,

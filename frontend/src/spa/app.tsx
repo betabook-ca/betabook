@@ -16,6 +16,8 @@ import { AppLink } from "@/components/ui/app-link";
 import { PAGE_MAX_WIDTH_CLASS } from "@/components/ui/layout";
 import { NavigationProgress } from "@/components/ui/navigation-progress";
 import { Skeleton, SkeletonListRows } from "@/components/ui/skeleton";
+import { YearReviewBanner } from "@/components/year-in-review/year-review-banner";
+import { YearReviewStatusProvider } from "@/components/year-in-review/year-review-status";
 import { authClient } from "@/lib/auth-client";
 import { gradePreferencesFor } from "@/lib/grade-preferences";
 import { COSTS_PAGE, LOGBOOK_PAGE } from "@/lib/landing-pages";
@@ -50,6 +52,7 @@ const InfoRouteView = lazyRoute(() => import("@/spa/routes/info-routes"));
 const GoalsRoute = lazyRoute(() => import("@/spa/routes/goals-route"));
 const ProjectsRoute = lazyRoute(() => import("@/spa/routes/projects-route"));
 const TutorialRoute = lazyRoute(() => import("@/spa/routes/tutorial-route"));
+const YearReviewRoute = lazyRoute(() => import("@/spa/routes/year-review-route"));
 const NotFoundRoute = lazyRoute(() => import("@/spa/routes/not-found-route"));
 
 type TermsCheckState = { viewerId: string; status: ApiResponse<"/api/terms/status"> | null };
@@ -134,171 +137,198 @@ export function App() {
             </header>
             <main id="main" tabIndex={-1} className="flex-1 px-4 py-5 outline-none md:py-6">
               <div className={`mx-auto w-full ${PAGE_MAX_WIDTH_CLASS}`}>
-                <ViewerBoundary key={viewerId ?? "anonymous"} viewerId={viewerId}>
-                  <TermsGate
-                    viewerId={viewerId}
-                    initiallyRequired={activeTerms?.required ?? false}
-                    version={termsPrompt.version}
-                    versionLabel={termsPrompt.versionLabel}
-                    previousVersion={termsPrompt.previousVersion}
-                  >
-                    <GradePreferencesProvider value={gradePreferences}>
-                      <PageErrorBoundary fallback={<RouteFallback />}>
-                        <Routes>
-                          <Route
-                            path="/"
-                            element={<SearchRoute viewerId={termsAcceptedViewerId} home />}
-                          />
-                          <Route path="/search" element={<SearchRoute viewerId={viewerId} />} />
-                          <Route
-                            element={
-                              <MemberWorkspaceRoute viewerId={termsAcceptedViewerId} community />
-                            }
-                          >
-                            <Route path="/feed" element={<FeedRoute viewerId={viewerId} />} />
-                            <Route path="/friends" element={<FriendsRoute viewerId={viewerId} />} />
-                          </Route>
-                          <Route
-                            path="/account/import"
-                            element={<ImportRoute viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/admin/requests"
-                            element={<AdminRequestsRoute viewerId={viewerId} />}
-                          />
-                          <Route path="/account" element={<AccountRoute viewerId={viewerId} />} />
-                          <Route
-                            path="/users/:id"
-                            element={<MemberWorkspaceRoute viewerId={termsAcceptedViewerId} />}
-                          >
+                <YearReviewStatusProvider viewerId={termsAcceptedViewerId}>
+                  <YearReviewBanner />
+                  <ViewerBoundary key={viewerId ?? "anonymous"} viewerId={viewerId}>
+                    <TermsGate
+                      viewerId={viewerId}
+                      initiallyRequired={activeTerms?.required ?? false}
+                      version={termsPrompt.version}
+                      versionLabel={termsPrompt.versionLabel}
+                      previousVersion={termsPrompt.previousVersion}
+                    >
+                      <GradePreferencesProvider value={gradePreferences}>
+                        <PageErrorBoundary fallback={<RouteFallback />}>
+                          <Routes>
                             <Route
-                              element={<VisitorProfileRoute viewerId={termsAcceptedViewerId} />}
+                              path="/"
+                              element={<SearchRoute viewerId={termsAcceptedViewerId} home />}
+                            />
+                            <Route path="/search" element={<SearchRoute viewerId={viewerId} />} />
+                            <Route
+                              element={
+                                <MemberWorkspaceRoute viewerId={termsAcceptedViewerId} community />
+                              }
                             >
-                              <Route index element={<UserProfileRoute viewerId={viewerId} />} />
+                              <Route path="/feed" element={<FeedRoute viewerId={viewerId} />} />
                               <Route
-                                path="journal"
-                                element={<UserJournalRoute viewerId={viewerId} />}
-                              />
-                              <Route
-                                path="sends"
-                                element={<UserSendsRoute viewerId={viewerId} />}
-                              />
-                              <Route path="trips" element={<TripsRoute viewerId={viewerId} />} />
-                              <Route
-                                path="trips/:tripId"
-                                element={<TripsRoute viewerId={viewerId} />}
-                              />
-                              <Route
-                                path="trips/:tripId/analytics"
-                                element={<TripsRoute viewerId={viewerId} />}
-                              />
-                              <Route
-                                path="lists/:listId?"
-                                element={<ListsRoute viewerId={viewerId} />}
-                              />
-                              <Route
-                                path="analytics"
-                                element={<ProfileAnalyticsRoute viewerId={viewerId} />}
+                                path="/friends"
+                                element={<FriendsRoute viewerId={viewerId} />}
                               />
                             </Route>
-                            <Route path="goals" element={<GoalsRoute viewerId={viewerId} />} />
                             <Route
-                              path="projects"
+                              path="/account/import"
+                              element={<ImportRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/admin/requests"
+                              element={<AdminRequestsRoute viewerId={viewerId} />}
+                            />
+                            <Route path="/account" element={<AccountRoute viewerId={viewerId} />} />
+                            <Route
+                              path="/users/:id"
+                              element={<MemberWorkspaceRoute viewerId={termsAcceptedViewerId} />}
+                            >
+                              <Route
+                                element={<VisitorProfileRoute viewerId={termsAcceptedViewerId} />}
+                              >
+                                <Route index element={<UserProfileRoute viewerId={viewerId} />} />
+                                <Route
+                                  path="journal"
+                                  element={<UserJournalRoute viewerId={viewerId} />}
+                                />
+                                <Route
+                                  path="sends"
+                                  element={<UserSendsRoute viewerId={viewerId} />}
+                                />
+                                <Route path="trips" element={<TripsRoute viewerId={viewerId} />} />
+                                <Route
+                                  path="trips/:tripId"
+                                  element={<TripsRoute viewerId={viewerId} />}
+                                />
+                                <Route
+                                  path="trips/:tripId/analytics"
+                                  element={<TripsRoute viewerId={viewerId} />}
+                                />
+                                <Route
+                                  path="lists/:listId?"
+                                  element={<ListsRoute viewerId={viewerId} />}
+                                />
+                                <Route
+                                  path="analytics"
+                                  element={<ProfileAnalyticsRoute viewerId={viewerId} />}
+                                />
+                              </Route>
+                              <Route path="goals" element={<GoalsRoute viewerId={viewerId} />} />
+                              <Route
+                                path="year"
+                                element={<YearReviewRoute viewerId={viewerId} />}
+                              />
+                              <Route
+                                path="year/:year"
+                                element={<YearReviewRoute viewerId={viewerId} />}
+                              />
+                              <Route
+                                path="projects"
+                                element={<ProjectsRoute viewerId={viewerId} />}
+                              />
+                              <Route
+                                path="projects/sent"
+                                element={<ProjectsRoute viewerId={viewerId} sent />}
+                              />
+                            </Route>
+                            <Route
+                              path="/projects/:token"
                               element={<ProjectsRoute viewerId={viewerId} />}
                             />
                             <Route
-                              path="projects/sent"
-                              element={<ProjectsRoute viewerId={viewerId} sent />}
+                              path="/lists/:token"
+                              element={<ListsRoute viewerId={viewerId} />}
                             />
-                          </Route>
-                          <Route
-                            path="/projects/:token"
-                            element={<ProjectsRoute viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/lists/:token"
-                            element={<ListsRoute viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/trips/:token"
-                            element={<TripsRoute viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/trips/:token/analytics"
-                            element={<TripsRoute viewerId={viewerId} />}
-                          />
-                          <Route path="/areas/new" element={<NewAreaRoute viewerId={viewerId} />} />
-                          <Route path="/areas/:id" element={<AreaRoute viewerId={viewerId} />} />
-                          <Route path="/areas/:id/*" element={<AreaRoute viewerId={viewerId} />} />
-                          <Route
-                            path="/climbs/new"
-                            element={<NewClimbRoute viewerId={viewerId} />}
-                          />
-                          <Route path="/climbs/:id" element={<ClimbRoute viewerId={viewerId} />} />
-                          <Route
-                            path="/climbs/:id/*"
-                            element={<ClimbRoute viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/sign-in"
-                            element={<AuthRouteView kind="sign-in" viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/sign-up"
-                            element={<AuthRouteView kind="sign-up" viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/forgot-password"
-                            element={<AuthRouteView kind="forgot-password" viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/reset-password"
-                            element={<AuthRouteView kind="reset-password" viewerId={viewerId} />}
-                          />
-                          <Route
-                            path="/accept-terms"
-                            element={
-                              <AuthRouteView
-                                kind="accept-terms"
-                                viewerId={viewerId}
-                                termsStatus={activeTerms}
-                              />
-                            }
-                          />
-                          <Route path="/about" element={<InfoRouteView kind="about" />} />
-                          <Route path="/terms" element={<InfoRouteView kind="terms" />} />
-                          <Route
-                            path="/terms/:version"
-                            element={<InfoRouteView kind="terms-version" />}
-                          />
-                          <Route path="/contact" element={<InfoRouteView kind="contact" />} />
-                          <Route
-                            path="/climbing-logbook"
-                            element={<InfoRouteView kind="climbing-logbook" />}
-                          />
-                          <Route
-                            path="/kaya-import"
-                            element={<InfoRouteView kind="kaya-import" />}
-                          />
-                          <Route
-                            path="/sendage-import"
-                            element={<InfoRouteView kind="sendage-import" />}
-                          />
-                          <Route
-                            path="/mountain-project-import"
-                            element={<InfoRouteView kind="mountain-project-import" />}
-                          />
-                          <Route path="/costs" element={<InfoRouteView kind="costs" />} />
-                          <Route
-                            path="/tutorial/:tourId/:stepId?"
-                            element={<TutorialRoute viewerId={viewerId} />}
-                          />
-                          <Route path="*" element={<NotFoundRoute />} />
-                        </Routes>
-                      </PageErrorBoundary>
-                    </GradePreferencesProvider>
-                  </TermsGate>
-                </ViewerBoundary>
+                            <Route
+                              path="/trips/:token"
+                              element={<TripsRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/year/:token"
+                              element={<YearReviewRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/trips/:token/analytics"
+                              element={<TripsRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/areas/new"
+                              element={<NewAreaRoute viewerId={viewerId} />}
+                            />
+                            <Route path="/areas/:id" element={<AreaRoute viewerId={viewerId} />} />
+                            <Route
+                              path="/areas/:id/*"
+                              element={<AreaRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/climbs/new"
+                              element={<NewClimbRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/climbs/:id"
+                              element={<ClimbRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/climbs/:id/*"
+                              element={<ClimbRoute viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/sign-in"
+                              element={<AuthRouteView kind="sign-in" viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/sign-up"
+                              element={<AuthRouteView kind="sign-up" viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/forgot-password"
+                              element={<AuthRouteView kind="forgot-password" viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/reset-password"
+                              element={<AuthRouteView kind="reset-password" viewerId={viewerId} />}
+                            />
+                            <Route
+                              path="/accept-terms"
+                              element={
+                                <AuthRouteView
+                                  kind="accept-terms"
+                                  viewerId={viewerId}
+                                  termsStatus={activeTerms}
+                                />
+                              }
+                            />
+                            <Route path="/about" element={<InfoRouteView kind="about" />} />
+                            <Route path="/terms" element={<InfoRouteView kind="terms" />} />
+                            <Route
+                              path="/terms/:version"
+                              element={<InfoRouteView kind="terms-version" />}
+                            />
+                            <Route path="/contact" element={<InfoRouteView kind="contact" />} />
+                            <Route
+                              path="/climbing-logbook"
+                              element={<InfoRouteView kind="climbing-logbook" />}
+                            />
+                            <Route
+                              path="/kaya-import"
+                              element={<InfoRouteView kind="kaya-import" />}
+                            />
+                            <Route
+                              path="/sendage-import"
+                              element={<InfoRouteView kind="sendage-import" />}
+                            />
+                            <Route
+                              path="/mountain-project-import"
+                              element={<InfoRouteView kind="mountain-project-import" />}
+                            />
+                            <Route path="/costs" element={<InfoRouteView kind="costs" />} />
+                            <Route
+                              path="/tutorial/:tourId/:stepId?"
+                              element={<TutorialRoute viewerId={viewerId} />}
+                            />
+                            <Route path="*" element={<NotFoundRoute />} />
+                          </Routes>
+                        </PageErrorBoundary>
+                      </GradePreferencesProvider>
+                    </TermsGate>
+                  </ViewerBoundary>
+                </YearReviewStatusProvider>
               </div>
             </main>
             <footer className="border-t border-separator px-4 py-4 text-sm text-muted">

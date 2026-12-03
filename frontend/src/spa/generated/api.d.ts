@@ -944,6 +944,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/actions/shareYearReview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["shareYearReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/actions/submitContactMessage": {
         parameters: {
             query?: never;
@@ -1018,6 +1034,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["unshareTrip"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/actions/unshareYearReview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unshareYearReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1984,6 +2016,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pages/users/{id}/year": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getYearReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/pages/year/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSharedYearReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/areas/{id}": {
         parameters: {
             query?: never;
@@ -2216,6 +2280,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["exportUserSends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/year-review/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getYearReviewStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3638,6 +3718,78 @@ export interface components {
         Video: {
             /** Format: uint32 */
             duration: number;
+        };
+        /**
+         * @description An area the owner climbed in, or an ancestor of one. `path` is root-first
+         *     and ends with the area itself.
+         */
+        YearArea: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            path: number[];
+        };
+        YearReviewData: {
+            areas: components["schemas"]["YearArea"][];
+            sends: components["schemas"]["YearSend"][];
+            sessions: components["schemas"]["YearSession"][];
+            trips: components["schemas"]["YearTrip"][];
+        };
+        YearReviewShareLink: {
+            expiresAt: string | null;
+            token: string;
+        };
+        YearSend: {
+            /** Format: int64 */
+            areaId: number;
+            ascentStyle: components["schemas"]["AscentStyle"];
+            /** Format: int64 */
+            climbId: number;
+            climbName: string;
+            climbType: components["schemas"]["ClimbType"];
+            comment: string | null;
+            dateSent: string | null;
+            /**
+             * Format: int64
+             * @description The send's suggested grade, the one grade every analytics chart uses.
+             */
+            grade: number;
+            /** Format: int64 */
+            rating: number | null;
+            /** Format: int64 */
+            ratingCount: number;
+            /**
+             * Format: int64
+             * @description The climb's community rating aggregate, including this send's rating.
+             */
+            ratingSum: number;
+        };
+        YearSession: {
+            /** Format: int64 */
+            areaId: number;
+            /**
+             * Format: int64
+             * @description The climb's listed grade, for climbs tried but not sent.
+             */
+            climbGrade: number;
+            /** Format: int64 */
+            climbId: number;
+            climbName: string;
+            climbType: components["schemas"]["ClimbType"];
+            /** @description Tagged friends, for the requested year's sessions only. */
+            companions: components["schemas"]["JournalCompanion"][];
+            entryDate: string;
+            /** Format: int64 */
+            id: number;
+            isAscent: boolean;
+            sent: boolean;
+        };
+        YearTrip: {
+            endDate: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            startDate: string;
         };
     };
     responses: {
@@ -6042,6 +6194,47 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    shareYearReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    args: [
+                        number,
+                        "7d" | "30d" | "6mo" | "never"
+                    ];
+                };
+            };
+        };
+        responses: {
+            /** @description Action success or a handled validation or permission error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                        value: {
+                            expiresAt: string | null;
+                            token: string;
+                        };
+                    } | {
+                        error: string;
+                        /** @constant */
+                        ok: false;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     submitContactMessage: {
         parameters: {
             query?: never;
@@ -6187,6 +6380,42 @@ export interface operations {
         };
     };
     unshareTrip: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    args: [
+                        number
+                    ];
+                };
+            };
+        };
+        responses: {
+            /** @description Action success or a handled validation or permission error */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        ok: true;
+                    } | {
+                        error: string;
+                        /** @constant */
+                        ok: false;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    unshareYearReview: {
         parameters: {
             query?: never;
             header?: never;
@@ -8089,6 +8318,74 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getYearReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["YearReviewData"];
+                        ownerName: string;
+                        share: components["schemas"]["YearReviewShareLink"] | null;
+                        /** Format: date */
+                        today: string;
+                        year: number;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSharedYearReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["YearReviewData"];
+                        owner: {
+                            id: string;
+                            image: string | null;
+                            name: string;
+                        };
+                        /** Format: date */
+                        today: string;
+                        year: number;
+                    } | {
+                        /** @constant */
+                        expired: true;
+                    } | {
+                        redirectTo: string;
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getPublicArea: {
         parameters: {
             query?: never;
@@ -8525,6 +8822,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserSendsExportPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getYearReviewStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        userId: string;
+                        year: null;
+                    } | {
+                        active: boolean;
+                        daysOut: number;
+                        dismissed: boolean;
+                        featureId: string;
+                        sends: number;
+                        userId: string;
+                        year: number;
+                    };
                 };
             };
             default: components["responses"]["Error"];
