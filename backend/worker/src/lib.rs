@@ -1,4 +1,5 @@
 mod auth;
+mod mail;
 mod middleware;
 mod observability;
 mod routes;

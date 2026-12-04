@@ -104,6 +104,15 @@
   "images": {
     "binding": "IMAGES",
   },
+  // Cloudflare Email Sending (infra/cloudflare/email_sending.tf). Local runs
+  // keep logging emails instead: the simulated binding writes bodies to temp
+  // files, which would hide verification links from the dev console.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["noreply@betabook.ca"],
+    },
+  ],
   "d1_databases": [
     {
       "binding": "DB",

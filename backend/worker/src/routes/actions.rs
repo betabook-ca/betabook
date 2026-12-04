@@ -20,16 +20,15 @@ use betabook_domain::display_name::{DISPLAY_NAME_TAKEN_MESSAGE, display_name_pro
 use betabook_domain::sends::MAX_JOURNAL_COMPANIONS;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use url::Url;
 
 use crate::auth::session::{require_member_session, resolve_optional_session};
+use crate::mail::{Mail, send_mail};
 use crate::state::{ApiError, AppState, now_iso_from_ms};
 
 const MAX_ERROR_BODY_BYTES: usize = 4096;
 const MAX_JSON_ACTION_BYTES: usize = 512 * 1024;
 const MAX_MULTIPART_ACTION_BYTES: usize = 4 * 1024 * 1024;
 const CONTACT_TO_EMAIL: &str = "hello@betabook.ca";
-const CONTACT_FROM_EMAIL: &str = "Betabook <noreply@betabook.ca>";
 const MIN_CONTACT_FILL_MS: f64 = 2000.0;
 pub(super) const JOURNAL_RATE_LIMIT_MESSAGE: &str =
     "You're logging entries quickly — take a breather and try again in a minute.";
@@ -320,27 +319,17 @@ async fn handle_contact(
         name.unwrap_or("(no name given)")
     );
 
-    if let Some(api_key) = state.env_var("RESEND_API_KEY") {
-        let body = json!({
-            "from": CONTACT_FROM_EMAIL,
-            "to": [CONTACT_TO_EMAIL],
-            "reply_to": email,
-            "subject": subject,
-            "text": text,
-        });
-        crate::auth::email::post_resend_email(&api_key, &body).await?;
-    } else {
-        let base_url = state.auth_url();
-        let parsed_url = Url::parse(&base_url).map_err(ApiError::internal)?;
-        let is_local = matches!(
-            parsed_url.host_str(),
-            Some("localhost" | "127.0.0.1" | "[::1]")
-        );
-        if !is_local {
-            return Err(ApiError::internal("Email delivery is not configured"));
-        }
-        worker::console_log!("[dev] {subject} to {CONTACT_TO_EMAIL}, reply to {email}:\n{text}");
-    }
+    send_mail(
+        state,
+        &Mail {
+            to: CONTACT_TO_EMAIL,
+            subject: &subject,
+            text: &text,
+            html: None,
+            reply_to: Some(email),
+        },
+    )
+    .await?;
 
     Ok(action_ok())
 }
