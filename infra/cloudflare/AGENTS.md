@@ -1,8 +1,8 @@
 # Cloudflare infrastructure
 
-OpenTofu stack for the `betabook.ca` zone, DNS records, managed robots.txt, the `hello@betabook.ca` and `support@betabook.ca` Email Routing rules, the `betabook-db` D1 database, the `betabook-exports` R2 bucket that holds the weekly catalog snapshot, the `betabook-avatars` R2 bucket that holds uploaded profile photos, the `betabook-journal-photos` R2 bucket that holds journal photos with the read-only token the Worker signs their URLs with, and the Turnstile widget that guards the auth forms. Spacelift plans pull requests and applies merges to `main`.
+OpenTofu stack for the `betabook.ca` zone, DNS records, managed robots.txt, the `hello@betabook.ca` and `support@betabook.ca` Email Routing rules, Email Sending for `noreply@betabook.ca`, the `betabook-db` D1 database, the `betabook-exports` R2 bucket that holds the weekly catalog snapshot, the `betabook-avatars` R2 bucket that holds uploaded profile photos, the `betabook-journal-photos` R2 bucket that holds journal photos with the read-only token the Worker signs their URLs with, and the Turnstile widget that guards the auth forms. Spacelift plans pull requests and applies merges to `main`.
 
-Wrangler owns the Worker: code, bindings, observability, the custom domain and its apex records, secrets, and D1 migrations. `wrangler deploy` overwrites Worker settings, routes, and custom domains, so do not manage them here. Email Routing and its DNS records are configured in the dashboard.
+Wrangler owns the Worker: code, bindings, observability, the custom domain and its apex records, secrets, and D1 migrations. `wrangler deploy` overwrites Worker settings, routes, and custom domains, so do not manage them here. Email Routing and its DNS records are configured in the dashboard. Email Sending is managed here instead: `email_sending.tf` enables it, and its `cf-bounce` MX, SPF and DKIM records go in `dns.tf`. The provider does not expose the DKIM key, so copy it from the domain's Email Sending page after the first apply. If the dashboard already created the records, adopt them with `import` blocks rather than adding duplicates.
 
 Store both Turnstile outputs as Worker secrets so they persist across Wrangler deployments. Copy the public `turnstile_sitekey` output to `TURNSTILE_SITE_KEY` and the sensitive `turnstile_secret` output to `TURNSTILE_SECRET_KEY` with `wrangler secret put`. Its `VAPID_PRIVATE_KEY` secret is the sensitive `vapid_private_key` output (a PKCS#8 PEM), set once with `tofu output -raw vapid_private_key | pnpm exec wrangler secret put VAPID_PRIVATE_KEY`. Every push subscription is bound to that key, so replacing it ends push on every subscribed device. The `journal_photos_r2_access_key_id` and sensitive `journal_photos_r2_secret_access_key` outputs, from the bucket-scoped read-only token in `r2.tf`, become the `R2_PHOTO_ACCESS_KEY_ID` and `R2_PHOTO_SECRET_ACCESS_KEY` secrets the same way. The provider has no standalone Worker secret resource: secrets are bindings of `cloudflare_workers_script`, which would take the Worker away from Wrangler, so outputs are copied rather than applied.
 
@@ -24,6 +24,7 @@ Store both Turnstile outputs as Worker secrets so they persist across Wrangler d
 | Zone    | DNS                 | Edit  |
 | Zone    | Bot Management      | Edit  |
 | Zone    | Email Routing Rules | Edit  |
+| Zone    | Email Sending       | Edit  |
 
 ## Local checks
 
