@@ -1,5 +1,6 @@
 import { Button, Tooltip } from "@heroui/react";
-import { Download, Share, X } from "lucide-react";
+import { clsx } from "clsx";
+import { Download, Share } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { openShareSheet } from "@/hooks/use-native-share";
@@ -12,24 +13,31 @@ import {
   saveStoryVideo,
 } from "./story-video";
 
-/** `ready`: made on a phone, waiting for a tap to open the share sheet. */
-type Status = "idle" | "rendering" | "ready" | "error";
+/** `ready`: made, and kept for every later tap. */
+type Status = "idle" | "preparing" | "ready" | "error";
 
 export type StoryVideo = {
   /** Null until the browser has been asked; false hides the option. */
   supported: boolean | null;
   status: Status;
   progress: number;
-  start: () => void;
-  cancel: () => void;
-  /** Opens the share sheet with the made video, from its own tap. */
-  share: () => void;
+  /** Phones hand the file to the share sheet and never offer a download. */
+  shares: boolean;
+  /** Made on a phone and not shared yet. The tap that started it can't
+   * open the share sheet, so the next one does, and the page says so. */
+  waiting: boolean;
+  /** Makes the video on the first tap (or after a failure); later taps
+   * share or save the one already made. Does nothing while it's made. */
+  press: () => void;
 };
 
+const FILE_TYPE = "video/mp4";
+
 /**
- * Makes and saves the story as an MP4, for the owner only. One instance per
- * player, so the cover and the closing card show the same progress and a
- * render keeps going if the story is closed.
+ * Makes the story as an MP4 for the owner only, once per visit, when they
+ * first ask for it. The file is kept, so sharing it again or saving it
+ * after the share sheet closes doesn't make it again. One instance per
+ * player, so the cover and the closing card show the same state.
  */
 export function useStoryVideo({
   slides,
@@ -46,7 +54,9 @@ export function useStoryVideo({
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState(0);
   const [file, setFile] = useState<File | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const controller = useRef<AbortController | null>(null);
+  const name = `betabook-${year}-year-in-review.mp4`;
 
   useEffect(() => {
     if (!enabled) return;
@@ -61,12 +71,20 @@ export function useStoryVideo({
     };
   }, [enabled]);
 
+  // A render still running when the page closes is thrown away.
   useEffect(() => () => controller.current?.abort(), []);
+
+  // Asked with an empty file, so a phone shows Share before the video exists.
+  const [shares] = useState(() =>
+    typeof window === "undefined"
+      ? false
+      : canShareStoryVideo(new File([], name, { type: FILE_TYPE })),
+  );
 
   async function make() {
     const abort = new AbortController();
     controller.current = abort;
-    setStatus("rendering");
+    setStatus("preparing");
     setProgress(0);
     try {
       const blob = await renderStoryVideo({
@@ -75,19 +93,19 @@ export function useStoryVideo({
         onProgress: setProgress,
         signal: abort.signal,
       });
-      const name = `betabook-${year}-year-in-review.mp4`;
-      const made = new File([blob], name, { type: "video/mp4" });
-      // Safari opens the share sheet only during a tap, and the render takes
-      // seconds, so a phone waits for one more tap on Share.
-      if (canShareStoryVideo(made)) {
-        setFile(made);
-        setStatus("ready");
-      } else {
-        saveStoryVideo(blob, name);
-        setStatus("idle");
-      }
-    } catch (error) {
-      setStatus(error instanceof DOMException && error.name === "AbortError" ? "idle" : "error");
+      // The render may finish after the page closed: its last steps don't
+      // check the signal. Nothing is kept or saved then.
+      if (abort.signal.aborted) return;
+      const made = new File([blob], name, { type: FILE_TYPE });
+      setFile(made);
+      setStatus("ready");
+      // A computer saves it at once. A phone waits for the next tap: Safari
+      // opens the share sheet only while a tap is being handled, and the
+      // render outlasts the first one.
+      if (shares) setWaiting(true);
+      else saveStoryVideo(made, made.name);
+    } catch {
+      if (!abort.signal.aborted) setStatus("error");
     }
     if (controller.current === abort) controller.current = null;
   }
@@ -96,78 +114,80 @@ export function useStoryVideo({
     supported: enabled ? supported : false,
     status,
     progress,
-    start: () => {
-      if (status !== "rendering") make().catch(() => setStatus("error"));
-    },
-    cancel: () => controller.current?.abort(),
-    share: () => {
-      if (!file) return;
-      setStatus("idle");
-      setFile(null);
-      openShareSheet({ files: [file] }).catch(() => saveStoryVideo(file, file.name));
+    shares,
+    waiting,
+    press: () => {
+      if (status === "preparing") return;
+      if (!file) {
+        void make();
+        return;
+      }
+      if (shares) {
+        setWaiting(false);
+        openShareSheet({ files: [file] }).catch(() => saveStoryVideo(file, file.name));
+      } else saveStoryVideo(file, file.name);
     },
   };
 }
 
-/** The download control. Hidden where the browser can't make an MP4. */
 const ERROR_NOTE = "Couldn't make the video. Try again.";
+/** The closing card names its button; the cover's is an icon. */
+const READY_NOTE = "Your video is ready. Tap Share video.";
+const READY_TOOLTIP = "Your video is ready. Tap to share it.";
 
-/** Beside Play on the cover: the icon alone, named in a tooltip. */
+function preparingNote(video: StoryVideo) {
+  return `Preparing video… ${Math.round(video.progress * 100)}%`;
+}
+
+/** Beside Play on the cover: the icon alone, named in a tooltip. Greyed out
+ * while the video is made; a tap shows why, since phones have no hover. */
 function CompactDownload({ video }: { video: StoryVideo }) {
   const noteId = useId();
-  if (video.status === "rendering")
-    return (
-      <span className="flex items-center gap-1">
-        <span role="status" className="text-sm font-semibold tabular-nums">
-          <span className="sr-only">Making your video… </span>
-          {Math.round(video.progress * 100)}%
-        </span>
-        <Button
-          isIconOnly
-          variant="ghost"
-          aria-label="Cancel the video"
-          onPress={video.cancel}
-          className="text-current"
-        >
-          <X aria-hidden className="size-5" />
-        </Button>
-      </span>
-    );
-  if (video.status === "ready")
-    return (
-      <Tooltip.Root delay={200}>
-        <Button
-          isIconOnly
-          size="lg"
-          aria-label="Share video"
-          onPress={video.share}
-          className="size-14 rounded-full bg-current/15 text-current"
-        >
-          <Share aria-hidden className="size-6" />
-        </Button>
-        <Tooltip.Content placement="bottom end">Share</Tooltip.Content>
-      </Tooltip.Root>
-    );
+  const [open, setOpen] = useState(false);
+  const preparing = video.status === "preparing";
   const failed = video.status === "error";
+  const Icon = video.shares ? Share : Download;
+  const label = video.shares ? "Share video" : "Download video";
+  // Read out with the button; the tooltip adds the progress.
+  const description = preparing
+    ? "Preparing video"
+    : failed
+      ? ERROR_NOTE
+      : video.waiting
+        ? READY_TOOLTIP
+        : null;
+  const note = preparing
+    ? preparingNote(video)
+    : (description ?? (video.shares ? "Share" : "Download"));
   return (
-    <Tooltip.Root delay={200}>
-      {failed && (
+    <Tooltip.Root delay={200} isOpen={open} onOpenChange={setOpen}>
+      {description && (
         <span id={noteId} className="sr-only">
-          {ERROR_NOTE}
+          {description}
         </span>
       )}
+      {/* Greyed by hand, not aria-disabled: HeroUI turns off pointer events
+       * on a disabled button, so a tap could never open the tooltip. */}
       <Button
         isIconOnly
         size="lg"
-        aria-label="Download video"
-        aria-describedby={failed ? noteId : undefined}
-        onPress={video.start}
-        className="size-14 rounded-full bg-current/15 text-current"
+        aria-label={label}
+        aria-describedby={description ? noteId : undefined}
+        onPress={() => {
+          // The tap that starts the video keeps the tooltip up, so its
+          // progress shows; later taps while it's made bring it back.
+          if (video.status !== "ready") setOpen(true);
+          video.press();
+        }}
+        className={clsx(
+          "size-14 rounded-full bg-current/15 text-current transition-opacity",
+          preparing && "cursor-default opacity-50",
+        )}
       >
-        <Download aria-hidden className="size-6" />
+        <Icon aria-hidden className="size-6" />
       </Button>
-      <Tooltip.Content placement="bottom end" className="max-w-xs break-normal">
-        {failed ? ERROR_NOTE : "Download"}
+      <Tooltip.Content placement="bottom end" className="max-w-xs break-normal tabular-nums">
+        {note}
       </Tooltip.Content>
     </Tooltip.Root>
   );
@@ -183,40 +203,26 @@ export function StoryVideoDownload({
 }) {
   if (!video.supported) return null;
   if (compact) return <CompactDownload video={video} />;
-  if (video.status === "rendering")
-    return (
-      <div className="flex flex-wrap items-center gap-3">
-        <span role="status" className="text-sm font-medium tabular-nums">
-          Making your video… {Math.round(video.progress * 100)}%
-        </span>
-        <Button size="sm" variant="ghost" onPress={video.cancel} className="text-current">
-          Cancel
-        </Button>
-      </div>
-    );
-  if (video.status === "ready")
-    return (
-      <Button
-        size="lg"
-        variant="ghost"
-        onPress={video.share}
-        className="w-fit rounded-full bg-current/15 text-current"
-      >
-        <Share aria-hidden className="size-5" />
-        Share video
-      </Button>
-    );
+  const preparing = video.status === "preparing";
+  const Icon = video.shares ? Share : Download;
+  const status = preparing ? preparingNote(video) : video.waiting ? READY_NOTE : null;
   return (
     <div className="flex flex-col gap-1.5">
       <Button
         size="lg"
         variant="ghost"
-        onPress={video.start}
+        isDisabled={preparing}
+        onPress={video.press}
         className="w-fit rounded-full bg-current/15 text-current"
       >
-        <Download aria-hidden className="size-5" />
-        Download video
+        <Icon aria-hidden className="size-5" />
+        {video.shares ? "Share video" : "Download video"}
       </Button>
+      {/* One live region for progress and then "ready", so the change is
+       * read out where the progress was; hidden while it's empty. */}
+      <p role="status" className="max-w-xs text-xs tabular-nums opacity-80 empty:hidden">
+        {status}
+      </p>
       {video.status === "error" && <p className="max-w-xs text-xs opacity-80">{ERROR_NOTE}</p>}
     </div>
   );
