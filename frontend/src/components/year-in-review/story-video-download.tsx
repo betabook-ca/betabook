@@ -93,6 +93,9 @@ export function useStoryVideo({
         onProgress: setProgress,
         signal: abort.signal,
       });
+      // The render may finish after the page closed: its last steps don't
+      // check the signal. Nothing is kept or saved then.
+      if (abort.signal.aborted) return;
       const made = new File([blob], name, { type: FILE_TYPE });
       setFile(made);
       setStatus("ready");

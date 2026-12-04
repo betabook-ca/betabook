@@ -188,6 +188,22 @@ it("makes the video again from a tap after it fails", async () => {
   expect(download).toHaveAccessibleDescription("Download");
 });
 
+it("saves nothing when the video finishes after the page has closed", async () => {
+  const held = holdRender();
+  const user = userEvent.setup();
+  const { unmount } = render(
+    <YearReviewStoryPlayer slides={SLIDES} year={2026} whose="Your" canDownload />,
+  );
+  await user.click(await screen.findByRole("button", { name: "Download video" }));
+  const [[{ signal }]] = vi.mocked(renderStoryVideo).mock.calls;
+
+  unmount();
+  expect(signal.aborted).toBe(true);
+  // The render's last steps don't check the signal, so it can still finish.
+  await act(async () => held.finish(BLOB));
+  expect(saveStoryVideo).not.toHaveBeenCalled();
+});
+
 it("keeps the closing card's download to the button and its progress", () => {
   const video: StoryVideo = {
     supported: true,
