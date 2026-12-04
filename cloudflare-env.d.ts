@@ -9,6 +9,7 @@ interface CloudflareEnv {
   JOURNAL_PHOTOS: R2Bucket;
   IMAGES: ImagesBinding;
   CATALOG_RATE_LIMITER: RateLimit;
+  EMAIL: SendEmail;
   CONTACT_RATE_LIMITER: RateLimit;
   JOURNAL_RATE_LIMITER: RateLimit;
   FRIENDSHIP_RATE_LIMITER: RateLimit;

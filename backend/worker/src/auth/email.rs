@@ -1,26 +1,9 @@
 use betabook_db::auth::{claim_welcome_email_once, get_referrer_for_user, insert_friend_request};
 use betabook_db::social::friend_request_email_address;
 use betabook_domain::email_template::{EmailLink, render_email};
-use serde_json::json;
-use url::Url;
 
-use crate::state::{ApiError, AppState, http_post_json};
-
-const FROM_EMAIL: &str = "Betabook <noreply@betabook.ca>";
-
-pub(crate) async fn post_resend_email(
-    api_key: &str,
-    payload: &serde_json::Value,
-) -> Result<(), ApiError> {
-    let (status, _) =
-        http_post_json("https://api.resend.com/emails", Some(api_key), payload).await?;
-    if !(200..300).contains(&status) {
-        return Err(ApiError::internal(format!(
-            "Resend rejected email: {status}"
-        )));
-    }
-    Ok(())
-}
+use crate::mail::{Mail, send_mail};
+use crate::state::{ApiError, AppState};
 
 async fn deliver_email(
     state: &AppState,
@@ -31,27 +14,18 @@ async fn deliver_email(
     links: &[EmailLink<'_>],
     show_link_urls: bool,
 ) -> Result<(), ApiError> {
-    let base_url = state.auth_url();
-    if let Some(api_key) = state.env_var("RESEND_API_KEY") {
-        let rendered = render_email(&base_url, title, text, links, show_link_urls);
-        let payload = json!({
-            "from": FROM_EMAIL,
-            "to": [to],
-            "subject": subject,
-            "text": rendered.text,
-            "html": rendered.html,
-        });
-        post_resend_email(&api_key, &payload).await?;
-        return Ok(());
-    }
-
-    let parsed = Url::parse(&base_url).map_err(ApiError::internal)?;
-    let is_local_host = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    if !is_local_host {
-        return Err(ApiError::internal("Email delivery is not configured"));
-    }
-    worker::console_log!("[dev] {subject} to {to}:\n{text}");
-    Ok(())
+    let rendered = render_email(&state.auth_url(), title, text, links, show_link_urls);
+    send_mail(
+        state,
+        &Mail {
+            to,
+            subject,
+            text: &rendered.text,
+            html: Some(&rendered.html),
+            reply_to: None,
+        },
+    )
+    .await
 }
 
 pub async fn send_verification_email(

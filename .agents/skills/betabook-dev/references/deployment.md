@@ -30,9 +30,14 @@ request `/cdn-cgi/handler/scheduled?cron=0+6+*+*+1`.
 - CI uses repository secrets `CLOUDFLARE_API_TOKEN` (also needs **Workers R2 Storage: Edit**) and
   `CLOUDFLARE_ACCOUNT_ID`.
 - Worker secrets, set with `pnpm exec wrangler secret put <NAME>`: `BETTER_AUTH_SECRET`,
-  `RESEND_API_KEY`, `TURNSTILE_SECRET_KEY`, optional Google OAuth credentials, and optional
+  `TURNSTILE_SECRET_KEY`, optional `RESEND_API_KEY`, optional Google OAuth credentials, and optional
   `CLOUDFLARE_USAGE_ACCOUNT_ID` / `CLOUDFLARE_USAGE_API_TOKEN` (Account Analytics Read only) for
   live usage on `/costs`.
+- Email goes out through the `EMAIL` send_email binding, from `noreply@betabook.ca`. OpenTofu enables
+  Email Sending for the domain (`infra/cloudflare/email_sending.tf`). While `RESEND_API_KEY` is set,
+  Resend takes over when the binding is missing or Cloudflare reports a daily or rate limit, but never
+  for a suppressed recipient. Delete the secret once Cloudflare sending is proven. If a deploy fails
+  on the binding's permissions, add **Email Sending: Edit** to the CI token.
 - Journal photos load straight from R2 through presigned URLs signed with a read-only token for the
   `betabook-journal-photos` bucket. OpenTofu creates the token (`infra/cloudflare/r2.tf`); after the
   Spacelift apply, copy its two outputs into Worker secrets, as with the VAPID key:
