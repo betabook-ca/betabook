@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use super::{
     climb_lists::shared_viewer,
-    seo::{member_shell, render_not_found},
+    seo::{member_not_found, member_shell},
 };
 use crate::state::{ApiError, AppState};
 
@@ -39,11 +39,11 @@ pub async fn profile(
             .await?
             .filter(|p| !p.is_private || viewer == owner)
         else {
-            return render_not_found(&state).await;
+            return member_not_found(&state).await;
         };
         if suffix == Some("journal") && !can_read_journal(state.db(), &owner, Some(&viewer)).await?
         {
-            return render_not_found(&state).await;
+            return member_not_found(&state).await;
         }
         meta.title = format!("{}{label}", user.name);
     } else if suffix.is_none()
@@ -79,11 +79,11 @@ pub async fn tutorial(
                 .map_err(ApiError::internal)?;
         let tour = params.get("tour").map_or("", String::as_str);
         let Some(steps) = catalog.get(tour) else {
-            return render_not_found(&state).await;
+            return member_not_found(&state).await;
         };
         if let Some(step) = params.get("step") {
             if !steps.iter().any(|s| s.id == step) {
-                return render_not_found(&state).await;
+                return member_not_found(&state).await;
             }
         } else if let Some(first) = steps.first() {
             let pairs: Vec<_> =
