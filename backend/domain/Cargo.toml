@@ -28,7 +28,7 @@ thiserror.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
 time.workspace = true
-linkify = "0.11"
+linkify = "0.12"
 
 [features]
 api-spec = ["dep:schemars"]
