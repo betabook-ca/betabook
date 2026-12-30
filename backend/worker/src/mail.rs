@@ -1,6 +1,6 @@
 //! Outbound email. Production sends through the Cloudflare `EMAIL` binding.
 //! Resend stays as a fallback while `RESEND_API_KEY` is set, for a missing
-//! binding or a Cloudflare sending limit. Local origins keep the old behavior:
+//! binding or a failure on Cloudflare's side. Local origins keep the old behavior:
 //! Resend when a key is set, otherwise the message is logged so the
 //! verification link stays readable in the dev console.
 
@@ -40,13 +40,25 @@ fn transport(is_local: bool, has_binding: bool, has_resend_key: bool) -> Transpo
     }
 }
 
-/// Cloudflare limits are temporary and say nothing about the recipient, so
-/// Resend can take the message. A suppressed recipient bounced or complained:
-/// sending it elsewhere would only hurt the domain's reputation.
+/// These failures are on Cloudflare's side: a limit, an outage, or a domain or
+/// plan that cannot send yet. They say nothing about the recipient, so Resend
+/// can take the message. After an outage error the first copy may still arrive,
+/// and a duplicate beats a lost verification or reset link. A suppressed
+/// recipient bounced or complained: sending it elsewhere would only hurt the
+/// domain's reputation, as would working around a suspended account.
 fn falls_back_to_resend(code: Option<&str>) -> bool {
     matches!(
         code,
-        Some("E_DAILY_LIMIT_EXCEEDED" | "E_RATE_LIMIT_EXCEEDED")
+        Some(
+            "E_DAILY_LIMIT_EXCEEDED"
+                | "E_RATE_LIMIT_EXCEEDED"
+                | "E_INTERNAL_SERVER_ERROR"
+                | "E_EMAIL_SENDING_NOT_READY"
+                | "E_SENDER_DOMAIN_NOT_AVAILABLE"
+                | "E_SENDER_DOMAIN_NOT_CONFIGURED"
+                | "E_RECIPIENT_NOT_ALLOWED"
+                | "E_RECIPIENT_PLAN_RESTRICTED"
+        )
     )
 }
 
@@ -56,6 +68,12 @@ fn is_local_origin(base_url: &str) -> Result<bool, ApiError> {
         parsed.host_str(),
         Some("localhost" | "127.0.0.1" | "[::1]")
     ))
+}
+
+/// Dev servers opened from a phone use a plain http LAN address. Their binding
+/// is Wrangler's simulation, which reports success without sending anything.
+fn uses_binding(base_url: &str) -> Result<bool, ApiError> {
+    Ok(base_url.starts_with("https://") && !is_local_origin(base_url)?)
 }
 
 fn resend_payload(mail: &Mail<'_>) -> Value {
@@ -75,12 +93,13 @@ fn resend_payload(mail: &Mail<'_>) -> Value {
 }
 
 pub async fn send_mail(state: &AppState, mail: &Mail<'_>) -> Result<(), ApiError> {
-    let is_local = is_local_origin(&state.auth_url())?;
+    let base_url = state.auth_url();
+    let is_local = is_local_origin(&base_url)?;
     let resend_key = state.env_var("RESEND_API_KEY");
-    let binding = if is_local {
-        None
-    } else {
+    let binding = if uses_binding(&base_url)? {
         state.env().send_email(BINDING).ok()
+    } else {
+        None
     };
 
     match transport(is_local, binding.is_some(), resend_key.is_some()) {
@@ -188,12 +207,41 @@ mod tests {
     }
 
     #[test]
-    fn only_sending_limits_fall_back_to_resend() {
-        assert!(falls_back_to_resend(Some("E_DAILY_LIMIT_EXCEEDED")));
-        assert!(falls_back_to_resend(Some("E_RATE_LIMIT_EXCEEDED")));
-        assert!(!falls_back_to_resend(Some("E_RECIPIENT_SUPPRESSED")));
-        assert!(!falls_back_to_resend(Some("E_SENDER_NOT_VERIFIED")));
+    fn cloudflare_side_failures_fall_back_to_resend() {
+        for code in [
+            "E_DAILY_LIMIT_EXCEEDED",
+            "E_RATE_LIMIT_EXCEEDED",
+            "E_INTERNAL_SERVER_ERROR",
+            "E_EMAIL_SENDING_NOT_READY",
+            "E_SENDER_DOMAIN_NOT_AVAILABLE",
+            "E_SENDER_DOMAIN_NOT_CONFIGURED",
+            "E_RECIPIENT_NOT_ALLOWED",
+            "E_RECIPIENT_PLAN_RESTRICTED",
+        ] {
+            assert!(falls_back_to_resend(Some(code)), "{code}");
+        }
+    }
+
+    #[test]
+    fn recipient_and_reputation_failures_do_not_fall_back() {
+        for code in [
+            "E_RECIPIENT_SUPPRESSED",
+            "E_DELIVERY_FAILED",
+            "E_ACCOUNT_SUSPENDED",
+            "E_SENDER_NOT_VERIFIED",
+            "E_VALIDATION_ERROR",
+        ] {
+            assert!(!falls_back_to_resend(Some(code)), "{code}");
+        }
         assert!(!falls_back_to_resend(None));
+    }
+
+    #[test]
+    fn only_deployed_https_origins_use_the_binding() {
+        assert!(uses_binding("https://betabook.ca").unwrap());
+        assert!(!uses_binding("http://192.168.1.20:3000").unwrap());
+        assert!(!uses_binding("http://localhost:3000").unwrap());
+        assert!(!uses_binding("https://localhost:3000").unwrap());
     }
 
     #[test]

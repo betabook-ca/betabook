@@ -35,8 +35,8 @@ request `/cdn-cgi/handler/scheduled?cron=0+6+*+*+1`.
   live usage on `/costs`.
 - Email goes out through the `EMAIL` send_email binding, from `noreply@betabook.ca`. OpenTofu enables
   Email Sending for the domain (`infra/cloudflare/email_sending.tf`). While `RESEND_API_KEY` is set,
-  Resend takes over when the binding is missing or Cloudflare reports a daily or rate limit, but never
-  for a suppressed recipient. Delete the secret once Cloudflare sending is proven. If a deploy fails
+  Resend takes over when the binding is missing or the failure is on Cloudflare's side (a limit, an
+  outage, or a domain or plan that cannot send yet), but never for a suppressed recipient. Delete the secret once Cloudflare sending is proven. If a deploy fails
   on the binding's permissions, add **Email Sending: Edit** to the CI token.
 - Journal photos load straight from R2 through presigned URLs signed with a read-only token for the
   `betabook-journal-photos` bucket. OpenTofu creates the token (`infra/cloudflare/r2.tf`); after the

@@ -13,9 +13,10 @@ BETTER_AUTH_URL=http://localhost:3000
 BETTER_AUTH_SECRET=local-development-only-secret-not-for-production
 
 # Leave empty to log emails locally, including verification/reset links, when
-# BETTER_AUTH_URL uses localhost, 127.0.0.1, or [::1]. Local runs never use the
-# EMAIL binding. Elsewhere the binding sends, and this key is a temporary fallback
-# for a missing binding or a Cloudflare sending limit.
+# BETTER_AUTH_URL uses localhost, 127.0.0.1, or [::1]. Only https
+# origins use the EMAIL binding. There, this key is a temporary fallback for a
+# missing binding or a failure on Cloudflare's side. Other http origins, such as
+# a LAN address, need this key to send.
 RESEND_API_KEY=
 
 # Google OAuth (optional for local dev, https://console.cloud.google.com/apis/credentials)
