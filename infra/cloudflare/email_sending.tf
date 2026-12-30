@@ -1,6 +1,6 @@
 # Outbound mail from noreply@betabook.ca. Unlike Email Routing, sending is
-# managed here. Its cf-bounce MX, SPF and DKIM records belong in dns.tf once
-# the subdomain exists and its DKIM key can be read from the dashboard.
+# managed here. Cloudflare creates and locks its cf-bounce MX, SPF and DKIM
+# records, so they do not belong in dns.tf.
 #
 # Cloudflare turns Email preview on for new sending domains, which keeps sent
 # messages, including verification and reset links, readable in the dashboard
