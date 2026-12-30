@@ -1,5 +1,6 @@
 # The apex A/AAAA records belong to the Worker custom domain in wrangler.jsonc,
-# and the MX, SPF and cf2024-1 DKIM records to Email Routing.
+# the MX, SPF and cf2024-1 DKIM records to Email Routing, and the cf-bounce
+# records to Email Sending.
 locals {
   dns_records = {
     google_site_verification = {
