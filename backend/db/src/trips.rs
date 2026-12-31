@@ -275,9 +275,9 @@ pub async fn save<D: DbExecutor>(
                 "t.id=last_insert_rowid() AND changes()>0"
             };
             p.extend([owner.into(), owner.into(), selected.into()]);
-            stmts.push((format!("INSERT INTO trip_companions(trip_id,user_id,friendship_user_id,friendship_friend_id,suppressed)
+            stmts.push((format!("INSERT INTO trip_companions(trip_id,user_id,friendship_user_id,friendship_friend_id,suppressed,emailed_at)
                 WITH tagged AS MATERIALIZED (SELECT t.id FROM trips t WHERE t.user_id=? AND {target})
-                SELECT tagged.id,s.value,min(?,s.value),max(?,s.value),0 FROM tagged CROSS JOIN json_each(?) s WHERE true ON CONFLICT DO NOTHING"),p));
+                SELECT tagged.id,s.value,min(?,s.value),max(?,s.value),0,NULL FROM tagged CROSS JOIN json_each(?) s WHERE true ON CONFLICT DO NOTHING"),p));
         }
     }
     let rows = db.batch_rows(stmts).await.map_err(|err| {

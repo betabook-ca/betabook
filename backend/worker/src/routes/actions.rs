@@ -320,7 +320,8 @@ async fn handle_contact(
     );
 
     send_mail(
-        state,
+        state.env(),
+        &state.auth_url(),
         &Mail {
             to: CONTACT_TO_EMAIL,
             subject: &subject,

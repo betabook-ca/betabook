@@ -72,8 +72,10 @@
   // /account. Mondays 06:00 UTC; see backend/worker/src/routes/catalog_export.rs. Daily at 07:00
   // UTC, journal photos never attached to a saved entry are deleted and the
   // objects of deleted photos removed from R2 (DAILY_CLEANUP_CRON in lib.rs).
+  // Daily at 15:00 UTC, morning in North America, tagged friends and admins
+  // with requests to review are emailed (DAILY_EMAIL_CRON in lib.rs).
   "triggers": {
-    "crons": ["0 6 * * 1", "0 7 * * *"],
+    "crons": ["0 6 * * 1", "0 7 * * *", "0 15 * * *"],
   },
   // The buckets are created by OpenTofu (infra/cloudflare/r2.tf) and bound
   // here by name; `wrangler deploy` validates the binding, so the Spacelift

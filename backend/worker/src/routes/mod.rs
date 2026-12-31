@@ -3,6 +3,7 @@ pub mod avatars;
 pub mod catalog_export;
 pub(crate) mod catalog_payloads;
 pub mod climb_lists;
+pub mod email_digests;
 pub mod entry_pages;
 pub mod goal_refresh;
 pub mod goals;

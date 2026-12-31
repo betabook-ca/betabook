@@ -3152,6 +3152,8 @@ export interface components {
             selectedArea: components["schemas"]["AreaChoice"] | null;
         };
         NotificationPreferences: {
+            changeRequestEmails: boolean;
+            companionTagEmails: boolean;
             friendRequestEmails: boolean;
             friendRequestPush: boolean;
             friendSendPush: boolean;
@@ -5934,6 +5936,8 @@ export interface operations {
                 "application/json": {
                     args: [
                         {
+                            changeRequestEmails?: boolean;
+                            companionTagEmails?: boolean;
                             endpoint?: string;
                             friendRequestEmails?: boolean;
                             friendRequestPush?: boolean;

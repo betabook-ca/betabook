@@ -17,6 +17,8 @@ const meta = {
     gradePreferences: { boulder: "hueco", rope: "yds" },
     notifications: {
       friendRequestEmails: true,
+      companionTagEmails: true,
+      changeRequestEmails: true,
       friendRequestPush: false,
       friendSendPush: false,
     },

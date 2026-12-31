@@ -6,7 +6,9 @@ use betabook_db::{
         forget_push_endpoint, friend_request_push_targets, mark_read, push_summary,
         save_push_subscription, send_push_targets, unread_count, update_push_choices,
     },
-    social::{friend_request_email_address, get_account_user, update_notification_email},
+    social::{
+        EmailChoices, friend_request_email_address, get_account_user, update_notification_emails,
+    },
     sqlite::SqliteDb,
 };
 
@@ -350,12 +352,17 @@ fn friend_request_emails_follow_the_recipient_setting() -> Result<(), DbError> {
                 .as_deref(),
             Some("friend@example.test")
         );
-        update_notification_email(&db, "friend", false, 2).await?;
+        let choices = EmailChoices {
+            friend_requests: Some(false),
+            ..Default::default()
+        };
+        update_notification_emails(&db, "friend", choices, 2).await?;
         assert_eq!(friend_request_email_address(&db, "friend").await?, None);
         let account = get_account_user(&db, "friend")
             .await?
             .ok_or(DbError::Query("missing account".into()))?;
         assert!(!account.email_friend_requests);
+        assert!(account.email_companion_tags && account.email_change_requests);
         assert_eq!(
             friend_request_email_address(&db, "stranger")
                 .await?

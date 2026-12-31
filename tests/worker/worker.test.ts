@@ -20,6 +20,7 @@ import { testImports } from "./imports.ts";
 import { testJournalPhotos } from "./journal-photos.ts";
 import { testLists } from "./lists.ts";
 import { testModeration } from "./moderation.ts";
+import { type SentEmail, testNotificationEmails } from "./notification-emails.ts";
 import { testPlatform } from "./platform.ts";
 import { testProjects } from "./projects.ts";
 import { testPublicSearch } from "./public-search.ts";
@@ -63,7 +64,7 @@ void test("Rust Worker HTTP flows", async (t) => {
       {
         configPath: "./tests/worker/fixtures/wrangler.jsonc",
         vars: { BETTER_AUTH_URL: "http://localhost" },
-        secrets: { BETTER_AUTH_SECRET: authSecret },
+        secrets: { BETTER_AUTH_SECRET: authSecret, RESEND_API_KEY: "fixture-resend-key" },
       },
     ],
   });
@@ -206,16 +207,29 @@ void test("Rust Worker HTTP flows", async (t) => {
   await t.test("goals", () => testGoals({ server, db: DB, signIn }));
   await t.test("profile analytics", () => testProfileAnalytics({ server, db: DB, signIn }));
   await t.test("imports", () => testImports({ server, db: DB, signIn }));
-  await t.test("upstream imports and album previews", async () => {
+  await t.test("upstream imports, album previews and notification emails", async () => {
     const fixture = harness.getWorker<Pick<CloudflareEnv, "DB">>("provider-fixture");
     const fetch = await checkedTransport(fixture.fetch.bind(fixture));
     await fixture.applyD1Migrations("DB");
     const { DB: db } = await fixture.getEnv();
     const provider = { fetch };
-    await testUpstreamImports({
+    const context = {
       server: provider,
       db,
-      signIn: (id) => signIn(id, db, provider, "http://localhost"),
+      signIn: (id: string) => signIn(id, db, provider, "http://localhost"),
+    };
+    await testUpstreamImports(context);
+    await testNotificationEmails({
+      ...context,
+      sentEmails: async () => {
+        const response = await fixture.fetch("http://localhost/__fixture/emails");
+        return (await response.json()) as SentEmail[];
+      },
+      runDailyEmails: () =>
+        fixture.scheduled({ cron: "0 15 * * *" }).then(
+          (run) => run.outcome,
+          () => "exception",
+        ),
     });
   });
 

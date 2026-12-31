@@ -6,9 +6,10 @@
 
 use serde_json::{Value, json};
 use url::Url;
+use worker::Env;
 use worker::email::{EmailAddress, SendEmailBuilder};
 
-use crate::state::{ApiError, AppState, http_post_json};
+use crate::state::{ApiError, env_var, http_post_json};
 
 const FROM_NAME: &str = "Betabook";
 const FROM_ADDRESS: &str = "noreply@betabook.ca";
@@ -20,6 +21,49 @@ pub struct Mail<'a> {
     pub text: &'a str,
     pub html: Option<&'a str>,
     pub reply_to: Option<&'a str>,
+}
+
+#[derive(Debug)]
+pub enum MailError {
+    /// The address bounced or complained before, so retrying can't succeed.
+    RecipientSuppressed,
+    Failed(ApiError),
+}
+
+impl std::fmt::Display for MailError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RecipientSuppressed => {
+                f.write_str("Cloudflare rejected email: E_RECIPIENT_SUPPRESSED")
+            }
+            Self::Failed(error) => error.fmt(f),
+        }
+    }
+}
+
+impl From<ApiError> for MailError {
+    fn from(error: ApiError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<MailError> for ApiError {
+    fn from(error: MailError) -> Self {
+        match error {
+            MailError::RecipientSuppressed => Self::internal(error),
+            MailError::Failed(error) => error,
+        }
+    }
+}
+
+fn cloudflare_error(code: Option<&str>) -> MailError {
+    match code {
+        Some("E_RECIPIENT_SUPPRESSED") => MailError::RecipientSuppressed,
+        code => MailError::Failed(ApiError::internal(format!(
+            "Cloudflare rejected email: {}",
+            code.unwrap_or("unknown")
+        ))),
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -92,12 +136,11 @@ fn resend_payload(mail: &Mail<'_>) -> Value {
     payload
 }
 
-pub async fn send_mail(state: &AppState, mail: &Mail<'_>) -> Result<(), ApiError> {
-    let base_url = state.auth_url();
-    let is_local = is_local_origin(&base_url)?;
-    let resend_key = state.env_var("RESEND_API_KEY");
-    let binding = if uses_binding(&base_url)? {
-        state.env().send_email(BINDING).ok()
+pub async fn send_mail(env: &Env, base_url: &str, mail: &Mail<'_>) -> Result<(), MailError> {
+    let is_local = is_local_origin(base_url)?;
+    let resend_key = env_var(env, "RESEND_API_KEY");
+    let binding = if uses_binding(base_url)? {
+        env.send_email(BINDING).ok()
     } else {
         None
     };
@@ -105,7 +148,7 @@ pub async fn send_mail(state: &AppState, mail: &Mail<'_>) -> Result<(), ApiError
     match transport(is_local, binding.is_some(), resend_key.is_some()) {
         Transport::Cloudflare => {
             let Some(binding) = binding else {
-                return Err(ApiError::internal("Email binding is not configured"));
+                return Err(ApiError::internal("Email binding is not configured").into());
             };
             match send_with_cloudflare(&binding, mail).await {
                 Ok(()) => Ok(()),
@@ -115,18 +158,15 @@ pub async fn send_mail(state: &AppState, mail: &Mail<'_>) -> Result<(), ApiError
                             "email_resend_fallback",
                             code.as_deref().unwrap_or("unknown"),
                         );
-                        send_with_resend(&key, mail).await
+                        Ok(send_with_resend(&key, mail).await?)
                     }
-                    _ => Err(ApiError::internal(format!(
-                        "Cloudflare rejected email: {}",
-                        code.as_deref().unwrap_or("unknown")
-                    ))),
+                    _ => Err(cloudflare_error(code.as_deref())),
                 },
             }
         }
         Transport::Resend => match resend_key {
-            Some(key) => send_with_resend(&key, mail).await,
-            None => Err(ApiError::internal("Email delivery is not configured")),
+            Some(key) => Ok(send_with_resend(&key, mail).await?),
+            None => Err(ApiError::internal("Email delivery is not configured").into()),
         },
         Transport::DevLog => {
             let reply = mail
@@ -141,7 +181,9 @@ pub async fn send_mail(state: &AppState, mail: &Mail<'_>) -> Result<(), ApiError
             );
             Ok(())
         }
-        Transport::Unconfigured => Err(ApiError::internal("Email delivery is not configured")),
+        Transport::Unconfigured => {
+            Err(ApiError::internal("Email delivery is not configured").into())
+        }
     }
 }
 
@@ -234,6 +276,17 @@ mod tests {
             assert!(!falls_back_to_resend(Some(code)), "{code}");
         }
         assert!(!falls_back_to_resend(None));
+    }
+
+    #[test]
+    fn only_a_suppressed_recipient_is_reported_as_unreachable() {
+        assert!(matches!(
+            cloudflare_error(Some("E_RECIPIENT_SUPPRESSED")),
+            MailError::RecipientSuppressed
+        ));
+        for code in [Some("E_DELIVERY_FAILED"), Some("E_ACCOUNT_SUSPENDED"), None] {
+            assert!(matches!(cloudflare_error(code), MailError::Failed(_)));
+        }
     }
 
     #[test]

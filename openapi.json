@@ -3646,6 +3646,12 @@
       },
       "NotificationPreferences": {
         "properties": {
+          "changeRequestEmails": {
+            "type": "boolean"
+          },
+          "companionTagEmails": {
+            "type": "boolean"
+          },
           "friendRequestEmails": {
             "type": "boolean"
           },
@@ -3658,6 +3664,8 @@
         },
         "required": [
           "friendRequestEmails",
+          "companionTagEmails",
+          "changeRequestEmails",
           "friendRequestPush",
           "friendSendPush"
         ],
@@ -11943,6 +11951,12 @@
                     "prefixItems": [
                       {
                         "properties": {
+                          "changeRequestEmails": {
+                            "type": "boolean"
+                          },
+                          "companionTagEmails": {
+                            "type": "boolean"
+                          },
                           "endpoint": {
                             "type": "string"
                           },

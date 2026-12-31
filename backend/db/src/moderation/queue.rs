@@ -44,6 +44,61 @@ pub struct ReviewQueue {
     pub has_previous: bool,
 }
 
+/// Pending requests the admin bound to ?1 may review.
+fn reviewable_sql(columns: &str, condition: &str) -> String {
+    format!(
+        "WITH RECURSIVE managed(id) AS (
+ SELECT s.area_id FROM admin_area_scopes s JOIN user u ON u.id=s.user_id AND u.role='admin' WHERE u.id=?1
+ UNION SELECT a.id FROM areas a JOIN managed m ON m.id=a.parent_id),
+ requests AS (SELECT * FROM change_requests WHERE status='pending' AND requested_by IS NOT ?1 AND {condition}),
+ described AS ({FACTS})
+ SELECT {columns} FROM described WHERE facts->>'sourceArea' IS NOT NULL
+ AND (type NOT IN ('area_reparent','climb_merge','climb_move') OR facts->>'destinationArea' IS NOT NULL)
+ AND (facts->>'sourceArea' IN managed OR facts->>'destinationArea' IN managed)"
+    )
+}
+
+/// What one admin's daily email reports.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ReviewDigest {
+    pub email: String,
+    pub waiting: i64,
+    pub oldest_requested_at: i64,
+}
+
+/// One digest per admin with the email switched on and a request in their
+/// queue that still needs their vote.
+pub async fn review_digests(
+    db: &impl DbExecutor,
+) -> std::result::Result<Vec<ReviewDigest>, DbError> {
+    let admins = db
+        .query_all(
+            "SELECT id,email FROM user u WHERE role='admin' AND email_change_requests=1
+             AND EXISTS(SELECT 1 FROM admin_area_scopes s WHERE s.user_id=u.id) ORDER BY id",
+            &[],
+        )
+        .await?;
+    let sql = reviewable_sql(
+        "count(*) AS waiting, min(requested_at) AS oldest",
+        "NOT EXISTS(SELECT 1 FROM change_request_approvals v WHERE v.request_id=change_requests.id AND v.user_id=?1)",
+    );
+    let mut digests = Vec::new();
+    for admin in admins {
+        let row = db
+            .query_one(&sql, &[admin.get_string("id")?.into()])
+            .await?
+            .ok_or(DbError::Column("waiting"))?;
+        if let Some(oldest_requested_at) = row.get_opt_i64("oldest")? {
+            digests.push(ReviewDigest {
+                email: admin.get_string("email")?,
+                waiting: row.get_i64("waiting")?,
+                oldest_requested_at,
+            });
+        }
+    }
+    Ok(digests)
+}
+
 pub async fn review_queue(
     db: &impl DbExecutor,
     user: &str,
@@ -59,15 +114,10 @@ pub async fn review_queue(
             })
         })
         .collect::<std::result::Result<_, DbError>>()?;
-    let sql=format!("WITH RECURSIVE managed(id) AS (
- SELECT s.area_id FROM admin_area_scopes s JOIN user u ON u.id=s.user_id AND u.role='admin' WHERE u.id=?1
- UNION SELECT a.id FROM areas a JOIN managed m ON m.id=a.parent_id),
- requests AS (SELECT * FROM change_requests WHERE status='pending' AND requested_by IS NOT ?1 AND (?2 IS NULL OR (requested_at,id)>(?2,?3))),
- described AS ({FACTS})
- SELECT * FROM described WHERE facts->>'sourceArea' IS NOT NULL
- AND (type NOT IN ('area_reparent','climb_merge','climb_move') OR facts->>'destinationArea' IS NOT NULL)
- AND (facts->>'sourceArea' IN managed OR facts->>'destinationArea' IN managed)
- ORDER BY requested_at,id LIMIT 26");
+    let sql = format!(
+        "{} ORDER BY requested_at,id LIMIT 26",
+        reviewable_sql("*", "(?2 IS NULL OR (requested_at,id)>(?2,?3))")
+    );
     let mut requests = db
         .query_all(
             &sql,

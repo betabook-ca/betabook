@@ -133,6 +133,8 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
     await notifications(),
     {
       friendRequestEmails: true,
+      companionTagEmails: true,
+      changeRequestEmails: true,
       friendRequestPush: false,
       friendSendPush: false,
     },
@@ -148,6 +150,8 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   );
   assert.deepEqual(await notifications(), {
     friendRequestEmails: true,
+    companionTagEmails: true,
+    changeRequestEmails: true,
     friendRequestPush: false,
     friendSendPush: false,
   });
@@ -158,6 +162,8 @@ export async function testSendAlerts({ server, db, signIn }: SmokeContext) {
   assert.equal(await unreadCount(), 2, "the badge counts both climb dates");
   assert.deepEqual(await notifications(), {
     friendRequestEmails: false,
+    companionTagEmails: true,
+    changeRequestEmails: true,
     friendRequestPush: false,
     friendSendPush: false,
   });

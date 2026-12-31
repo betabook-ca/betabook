@@ -368,6 +368,8 @@ fn input(api: &mut ApiSpec, action: Action) -> Value {
             object(
                 [
                     ("friendRequestEmails", boolean()),
+                    ("companionTagEmails", boolean()),
+                    ("changeRequestEmails", boolean()),
                     ("friendRequestPush", boolean()),
                     ("friendSendPush", boolean()),
                     ("endpoint", string()),

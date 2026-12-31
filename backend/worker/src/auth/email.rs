@@ -1,9 +1,65 @@
-use betabook_db::auth::{claim_welcome_email_once, get_referrer_for_user, insert_friend_request};
+use betabook_db::auth::{
+    claim_welcome_email_once, get_referrer_for_user, get_user_by_id, insert_friend_request,
+};
 use betabook_db::social::friend_request_email_address;
 use betabook_domain::email_template::{EmailLink, render_email};
 
-use crate::mail::{Mail, send_mail};
-use crate::state::{ApiError, AppState};
+use worker::Env;
+
+use crate::mail::{Mail, MailError, send_mail};
+use crate::state::{ApiError, AppState, env_var};
+
+/// Renders and sends one email. Requests build it from their state and the
+/// daily cron from its environment.
+pub(crate) struct Mailer<'a> {
+    env: &'a Env,
+    base_url: String,
+}
+
+impl<'a> Mailer<'a> {
+    fn from_state(state: &'a AppState) -> Self {
+        Self {
+            env: state.env(),
+            base_url: state.auth_url(),
+        }
+    }
+
+    pub(crate) fn from_env(env: &'a Env) -> Result<Self, ApiError> {
+        Ok(Self {
+            env,
+            base_url: env_var(env, "BETTER_AUTH_URL")
+                .ok_or_else(|| ApiError::internal("BETTER_AUTH_URL is not configured"))?,
+        })
+    }
+
+    pub(crate) fn link(&self, path: &str) -> String {
+        format!("{}{path}", self.base_url.trim_end_matches('/'))
+    }
+
+    pub(crate) async fn deliver(
+        &self,
+        to: &str,
+        subject: &str,
+        title: &str,
+        text: &str,
+        links: &[EmailLink<'_>],
+        show_link_urls: bool,
+    ) -> Result<(), MailError> {
+        let rendered = render_email(&self.base_url, title, text, links, show_link_urls);
+        send_mail(
+            self.env,
+            &self.base_url,
+            &Mail {
+                to,
+                subject,
+                text: &rendered.text,
+                html: Some(&rendered.html),
+                reply_to: None,
+            },
+        )
+        .await
+    }
+}
 
 async fn deliver_email(
     state: &AppState,
@@ -14,18 +70,9 @@ async fn deliver_email(
     links: &[EmailLink<'_>],
     show_link_urls: bool,
 ) -> Result<(), ApiError> {
-    let rendered = render_email(&state.auth_url(), title, text, links, show_link_urls);
-    send_mail(
-        state,
-        &Mail {
-            to,
-            subject,
-            text: &rendered.text,
-            html: Some(&rendered.html),
-            reply_to: None,
-        },
-    )
-    .await
+    Ok(Mailer::from_state(state)
+        .deliver(to, subject, title, text, links, show_link_urls)
+        .await?)
 }
 
 pub async fn send_verification_email(
@@ -70,6 +117,69 @@ pub async fn send_reset_password_email(
         true,
     )
     .await
+}
+
+/// Tells the account holder after the response that a reset changed their password.
+pub fn password_changed(state: &AppState, user_id: &str) {
+    let background = state.clone();
+    let user_id = user_id.to_owned();
+    state.ctx().wait_until(async move {
+        crate::observability::report_failure(
+            "password_changed_email",
+            send_password_changed_email(&background, &user_id).await,
+        );
+    });
+}
+
+async fn send_password_changed_email(state: &AppState, user_id: &str) -> Result<(), ApiError> {
+    let Some(user) = get_user_by_id(state.db(), user_id).await? else {
+        return Ok(());
+    };
+    let mailer = Mailer::from_state(state);
+    let reset_url = mailer.link("/forgot-password");
+    let text = format!(
+        "Your Betabook password was just changed, and every device was signed out.\n\nIf this wasn't you, reset your password now:\n{reset_url}"
+    );
+    Ok(mailer
+        .deliver(
+            &user.email,
+            "Your Betabook password was changed",
+            "Your password was changed",
+            &text,
+            &[EmailLink {
+                href: &reset_url,
+                label: "Reset password",
+            }],
+            true,
+        )
+        .await?)
+}
+
+/// Confirms a deletion after the response. The account is already gone, so the
+/// caller passes the address it had.
+pub fn account_deleted(state: &AppState, to: String) {
+    let background = state.clone();
+    state.ctx().wait_until(async move {
+        let mailer = Mailer::from_state(&background);
+        let contact_url = mailer.link("/contact");
+        let text = format!(
+            "Your Betabook account and climbing history have been permanently deleted.\n\nIf you didn't ask for this, get in touch:\n{contact_url}"
+        );
+        let sent = mailer
+            .deliver(
+                &to,
+                "Your Betabook account was deleted",
+                "Your account was deleted",
+                &text,
+                &[EmailLink {
+                    href: &contact_url,
+                    label: "Get in touch",
+                }],
+                true,
+            )
+            .await;
+        crate::observability::report_failure("account_deleted_email", sent);
+    });
 }
 
 async fn send_welcome_email(state: &AppState, to: &str, name: &str) -> Result<(), ApiError> {

@@ -24,6 +24,8 @@ function markup(image: string | null) {
       gradePreferences={{ boulder: "hueco", rope: "yds" }}
       notifications={{
         friendRequestEmails: true,
+        companionTagEmails: true,
+        changeRequestEmails: true,
         friendRequestPush: false,
         friendSendPush: false,
       }}

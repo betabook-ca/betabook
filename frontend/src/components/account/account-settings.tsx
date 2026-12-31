@@ -89,7 +89,11 @@ export function AccountSettings({
       </SettingsSection>
 
       <SettingsSection id="notifications" title="Notifications">
-        <NotificationControls initial={notifications} pushPublicKey={pushPublicKey} />
+        <NotificationControls
+          initial={notifications}
+          isAdmin={isAdmin}
+          pushPublicKey={pushPublicKey}
+        />
       </SettingsSection>
 
       <SettingsSection id="sends" title="Sends">
