@@ -226,9 +226,10 @@ async fn fetch(
     Ok(apply_security_headers(&path, response))
 }
 
-/// Matches the second cron in wrangler.jsonc; every other trigger runs the
+/// These match the daily crons in wrangler.jsonc; every other trigger runs the
 /// catalog export.
 const DAILY_CLEANUP_CRON: &str = "0 7 * * *";
+const DAILY_EMAIL_CRON: &str = "0 15 * * *";
 
 // workers-rs' #[event(scheduled)] discards the handler result. Return the
 // promise directly so Cloudflare records an export failure as a failed run.
@@ -247,6 +248,16 @@ pub fn scheduled(
                 .map_err(|error| {
                     observability::background_error("journal_photo_cleanup", error);
                     worker::js_sys::Error::new("Journal photo cleanup failed")
+                })?;
+            return Ok(wasm_bindgen::JsValue::UNDEFINED);
+        }
+        if cron == DAILY_EMAIL_CRON {
+            let now = worker::Date::now().as_millis() as i64;
+            routes::email_digests::run(&env, now)
+                .await
+                .map_err(|error| {
+                    observability::background_error("email_digests", error);
+                    worker::js_sys::Error::new("Daily emails failed")
                 })?;
             return Ok(wasm_bindgen::JsValue::UNDEFINED);
         }

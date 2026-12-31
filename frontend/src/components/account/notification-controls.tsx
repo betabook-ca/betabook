@@ -11,6 +11,8 @@ import { setNotificationPreferences } from "@/spa/lib/actions-client";
 
 export type NotificationPreferences = components["schemas"]["NotificationPreferences"];
 
+type EmailPreference = "friendRequestEmails" | "companionTagEmails" | "changeRequestEmails";
+
 const SAVE_ERROR = "Couldn't save notification settings. Try again.";
 const CHANNEL_CLASS = "w-16 text-center sm:w-20";
 
@@ -71,9 +73,11 @@ function NotApplicable({ label }: { label: string }) {
 
 export function NotificationControls({
   initial,
+  isAdmin,
   pushPublicKey,
 }: {
   initial: NotificationPreferences;
+  isAdmin: boolean;
   pushPublicKey: string | null;
 }) {
   const [preferences, setPreferences] = useState(initial);
@@ -82,14 +86,14 @@ export function NotificationControls({
   const device = usePushDevice(pushPublicKey);
   const hasPush = device.state !== "unconfigured";
 
-  function changeEmail(value: boolean) {
+  function changeEmail(key: EmailPreference, value: boolean) {
     const previous = preferences;
-    const next = { ...preferences, friendRequestEmails: value };
+    const next = { ...preferences, [key]: value };
     setPreferences(next);
     setError(null);
     startTransition(async () => {
       try {
-        const result = await setNotificationPreferences({ friendRequestEmails: value });
+        const result = await setNotificationPreferences({ [key]: value });
         if (!result.ok) {
           setPreferences(previous);
           setError(result.error);
@@ -99,6 +103,19 @@ export function NotificationControls({
         setError(SAVE_ERROR);
       }
     });
+  }
+
+  function emailSwitch(key: EmailPreference, label: string) {
+    return (
+      <td className={`py-3 align-top ${CHANNEL_CLASS}`}>
+        <ChannelSwitch
+          label={label}
+          isSelected={preferences[key]}
+          isDisabled={isPending}
+          onChange={(value) => changeEmail(key, value)}
+        />
+      </td>
+    );
   }
 
   function turnOnDevice() {
@@ -197,21 +214,32 @@ export function NotificationControls({
         <tbody className="divide-y divide-border">
           <tr>
             <EventHeader title="Friend requests" />
-            <td className={`py-3 align-top ${CHANNEL_CLASS}`}>
-              <ChannelSwitch
-                label="Email me about friend requests"
-                isSelected={preferences.friendRequestEmails}
-                isDisabled={isPending}
-                onChange={changeEmail}
-              />
-            </td>
+            {emailSwitch("friendRequestEmails", "Email me about friend requests")}
             {hasPush && pushSwitch("friendRequestPush", "Push me about friend requests")}
+          </tr>
+          <tr>
+            <EventHeader
+              title="Tags"
+              description="When a friend tags you in their journal or a trip. At most one email a day."
+            />
+            {emailSwitch("companionTagEmails", "Email me when friends tag me")}
+            {hasPush && <NotApplicable label="No push" />}
           </tr>
           <tr>
             <EventHeader title="Friends' sends" description="When a friend logs a new send." />
             <NotApplicable label="No email" />
             {hasPush && pushSwitch("friendSendPush", "Push me when friends send")}
           </tr>
+          {isAdmin && (
+            <tr>
+              <EventHeader
+                title="Change requests"
+                description="A daily email while requests are waiting for your review."
+              />
+              {emailSwitch("changeRequestEmails", "Email me about change requests")}
+              {hasPush && <NotApplicable label="No push" />}
+            </tr>
+          )}
         </tbody>
       </table>
       {error && <InlineAlert>{error}</InlineAlert>}

@@ -38,7 +38,8 @@ use crate::auth::cookies::{
     clear_oauth_state_cookie, clear_session_cookies, read_session_token, read_signed_cookie,
 };
 use crate::auth::email::{
-    send_reset_password_email, send_verification_email, welcome_new_account_once,
+    account_deleted, password_changed, send_reset_password_email, send_verification_email,
+    welcome_new_account_once,
 };
 use crate::auth::session::resolve_optional_session;
 use crate::state::{ApiError, AppState, http_get_bearer_json, http_post_form};
@@ -713,6 +714,7 @@ pub async fn reset_password(
             "Invalid or expired token",
         ));
     }
+    password_changed(&state, &ver.value);
 
     Ok(no_store_json(StatusCode::OK, AuthStatus { status: true }))
 }
@@ -1087,6 +1089,7 @@ pub async fn delete_user(
         }
     }
     delete_account_and_cleanup(state.db(), user_id).await?;
+    account_deleted(&state, auth_session.user.email);
     let mut resp = no_store_json(StatusCode::OK, AuthSuccess { success: true });
     clear_session_cookies(resp.headers_mut());
     Ok(resp)

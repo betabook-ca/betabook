@@ -41,12 +41,20 @@ const sendPush = () => screen.getByRole("switch", { name: "Push me when friends 
 
 const DEFAULTS: NotificationPreferences = {
   friendRequestEmails: true,
+  companionTagEmails: true,
+  changeRequestEmails: true,
   friendRequestPush: false,
   friendSendPush: false,
 };
 
-function renderControls(initial = DEFAULTS, pushPublicKey: string | null = "server-key") {
-  return render(<NotificationControls initial={initial} pushPublicKey={pushPublicKey} />);
+function renderControls(
+  initial = DEFAULTS,
+  pushPublicKey: string | null = "server-key",
+  isAdmin = false,
+) {
+  return render(
+    <NotificationControls initial={initial} isAdmin={isAdmin} pushPublicKey={pushPublicKey} />,
+  );
 }
 
 beforeEach(() => {
@@ -241,8 +249,26 @@ it("lists only the email and push channels, since in-app badges have no setting"
   ).toEqual([
     "Email me about friend requests",
     "Push me about friend requests",
+    "Email me when friends tag me",
     "Push me when friends send",
   ]);
+});
+
+it("saves each email switch on its own, with change requests only for admins", async () => {
+  const user = userEvent.setup();
+  renderControls(DEFAULTS, null, true);
+
+  await user.click(screen.getByRole("switch", { name: "Email me when friends tag me" }));
+  expect(save).toHaveBeenLastCalledWith({ companionTagEmails: false });
+  const requests = screen.getByRole("switch", { name: "Email me about change requests" });
+  await waitFor(() => expect(requests).toBeEnabled());
+  await user.click(requests);
+
+  expect(save).toHaveBeenLastCalledWith({ changeRequestEmails: false });
+  await waitFor(() => expect(requests).toBeEnabled());
+  expect(requests).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "Email me when friends tag me" })).not.toBeChecked();
+  expect(emails()).toBeChecked();
 });
 
 it("saves email independently of device choices", async () => {

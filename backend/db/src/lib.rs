@@ -26,6 +26,7 @@ pub mod sends;
 pub mod social;
 #[cfg(feature = "sqlite")]
 pub mod sqlite;
+pub mod tag_emails;
 
 pub use executor::{DbError, DbExecutor, DbParam, DbRow, DbValue};
 pub mod trips;

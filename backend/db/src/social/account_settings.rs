@@ -49,6 +49,8 @@ pub struct AccountUserRow {
     pub boulder_grade_scale: String,
     pub rope_grade_scale: String,
     pub email_friend_requests: bool,
+    pub email_companion_tags: bool,
+    pub email_change_requests: bool,
     pub push_friend_requests: bool,
     pub push_friend_sends: bool,
 }
@@ -67,6 +69,8 @@ pub async fn get_account_user<D: DbExecutor>(
                     boulder_grade_scale AS boulderGradeScale,
                     rope_grade_scale AS ropeGradeScale,
                     email_friend_requests AS emailFriendRequests,
+                    email_companion_tags AS emailCompanionTags,
+                    email_change_requests AS emailChangeRequests,
                     push_friend_requests AS pushFriendRequests,
                     push_friend_sends AS pushFriendSends
              FROM user WHERE id = ? LIMIT 1",
@@ -90,21 +94,36 @@ pub async fn get_account_user<D: DbExecutor>(
         boulder_grade_scale: row.get_string("boulderGradeScale")?,
         rope_grade_scale: row.get_string("ropeGradeScale")?,
         email_friend_requests: row.get_bool("emailFriendRequests")?,
+        email_companion_tags: row.get_bool("emailCompanionTags")?,
+        email_change_requests: row.get_bool("emailChangeRequests")?,
         push_friend_requests: row.get_bool("pushFriendRequests")?,
         push_friend_sends: row.get_bool("pushFriendSends")?,
     }))
 }
 
-pub async fn update_notification_email<D: DbExecutor>(
+/// The account's email switches. `None` leaves a switch as it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EmailChoices {
+    pub friend_requests: Option<bool>,
+    pub companion_tags: Option<bool>,
+    pub change_requests: Option<bool>,
+}
+
+pub async fn update_notification_emails<D: DbExecutor>(
     db: &D,
     user: &str,
-    email: bool,
+    choices: EmailChoices,
     now: i64,
 ) -> Result<(), DbError> {
     db.execute(
-        "UPDATE user SET email_friend_requests = ?, updated_at = ? WHERE id = ?",
+        "UPDATE user SET email_friend_requests = coalesce(?, email_friend_requests),
+                email_companion_tags = coalesce(?, email_companion_tags),
+                email_change_requests = coalesce(?, email_change_requests),
+                updated_at = ? WHERE id = ?",
         &[
-            DbParam::Int(i64::from(email)),
+            choices.friend_requests.into(),
+            choices.companion_tags.into(),
+            choices.change_requests.into(),
             DbParam::Int(now),
             DbParam::Text(user.to_owned()),
         ],

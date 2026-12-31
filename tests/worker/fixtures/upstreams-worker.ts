@@ -1,10 +1,20 @@
 // Only this secondary workerd isolate has fixture HTTP responses. The primary
 // smoke Worker still loads its release entry point and its original fetch.
 // oxlint-disable-next-line import/no-relative-parent-imports -- bundle the actual release artifact.
-export { default } from "../../../backend/worker/build";
+import Worker from "../../../backend/worker/build";
 
 const photo = "https://lh3.googleusercontent.com/pw/abcdefghijklmnopqrst";
 let albumReads = 0;
+// Emails the Worker handed to Resend, which the tests read back.
+const emails: unknown[] = [];
+
+export default class ProviderFixture extends Worker {
+  public override async fetch(request: Request) {
+    if (new URL(request.url).pathname === "/__fixture/emails") return Response.json(emails);
+    return super.fetch(request);
+  }
+}
+
 globalThis.fetch = async function fixtureFetch(input) {
   const request = new Request(input);
   const url = new URL(request.url);
@@ -53,6 +63,12 @@ globalThis.fetch = async function fixtureFetch(input) {
       default:
         throw new Error("Unexpected Mountain Project path");
     }
+  }
+  if (url.origin === "https://api.resend.com" && request.method === "POST") {
+    const email = await request.json<{ to: string[] }>();
+    if (email.to[0].startsWith("bounce-")) return new Response(null, { status: 422 });
+    emails.push(email);
+    return Response.json({ id: "fixture" });
   }
   if (url.href === "https://photos.app.goo.gl/FixtureAlbum") {
     return Response.redirect("https://photos.google.com/share/FixtureAlbum?key=abcd");

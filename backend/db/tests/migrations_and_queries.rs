@@ -1105,6 +1105,9 @@ mod goals;
 #[path = "features/send_alerts.rs"]
 mod send_alerts;
 
+#[path = "features/notification_emails.rs"]
+mod notification_emails;
+
 #[path = "features/imports.rs"]
 mod imports;
 

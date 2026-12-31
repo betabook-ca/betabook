@@ -70,8 +70,14 @@ Web push delivers the same news to devices in `push_subscriptions` (migration 00
 Account › Notifications shows account-wide email preferences and push preferences for the current browser. Email defaults to on and new devices start with both push events off.
 
 - **Email me about friend requests** (`user.email_friend_requests`). `friend_request_email_address` returns an address only while it is on. Both senders check it: a direct request and the request a share link's owner gets from a new account. Each email links to `/account#notifications`.
+- **Email me when friends tag me** (`user.email_companion_tags`, migration 0068). A new companion tag on a journal entry or trip waits with `emailed_at` NULL for the daily email. `pending_tag_digests` rechecks the setting, the friendship, the tag and the audience at send time, so a tag that was removed, or that the friend can't open, is settled without an email. A trip tag needs both the trip and the journal audience, because a trip shows its tags only to journal readers. Entries by one author on one day are one line, since they share a link. The email names the author, the date or trip name, and never the note.
+- **Email me about change requests** (`user.email_change_requests`, migration 0068), shown only to admins. `review_digests` counts the requests in the admin's queue that they haven't voted on, and no email goes out while there are none.
 - **Push me about friend requests** (`user.push_friend_requests`, migrations 0059 and 0060). The same two senders call `push::friend_request`, which runs in `waitUntil`. `friend_request_push_targets` returns devices only while this is on. The push opens Friends › Requests, and its `friend-request:{requester}` tag keeps repeat requests from stacking.
 - **Push me when friends send** (`user.push_friend_sends`, migration 0060), described above.
+
+The `DAILY_EMAIL_CRON` run at 15:00 UTC (`backend/worker/src/routes/email_digests.rs`) sends at most one tag email and one change request email per account. A tag is settled once its email is accepted, so a failed one is retried the next day and fails the cron run. A suppressed address (an earlier bounce or complaint) is settled too, because retrying it can't succeed.
+
+Password reset and account deletion confirmations have no switch, because they tell the account holder about a change they may not have made. They are sent right after the response.
 
 The pending request badge has no switch, because it is how a climber finds requests waiting for an answer, and it clears once they're answered.
 

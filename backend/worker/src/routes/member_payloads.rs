@@ -42,6 +42,8 @@ pub(crate) struct CatalogExportInfo {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NotificationPreferences {
     pub friend_request_emails: bool,
+    pub companion_tag_emails: bool,
+    pub change_request_emails: bool,
     pub friend_request_push: bool,
     pub friend_send_push: bool,
 }

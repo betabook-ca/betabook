@@ -3,7 +3,7 @@ mod describe;
 mod queue;
 mod validate;
 
-pub use queue::{ReviewQueue, review_queue};
+pub use queue::{ReviewDigest, ReviewQueue, review_digests, review_queue};
 
 use crate::{DbError, DbExecutor, DbParam, DbRow, sends::MutationError};
 use describe::Description;

@@ -4,9 +4,9 @@ use axum::response::Response;
 use betabook_db::auth::AuthSession;
 use betabook_db::send_alerts;
 use betabook_db::social::{
-    VisibilityColumn, dismiss_feature_announcement, replace_user_image, reset_profile_share_link,
-    update_user_grade_preferences, update_user_private, update_user_visibility,
-    upsert_product_tour_status,
+    EmailChoices, VisibilityColumn, dismiss_feature_announcement, replace_user_image,
+    reset_profile_share_link, update_user_grade_preferences, update_user_private,
+    update_user_visibility, upsert_product_tour_status,
 };
 use betabook_domain::profile_photo::profile_photo_key_owned_by;
 use betabook_domain::sends::{
@@ -130,8 +130,18 @@ pub(super) async fn set_notification_preferences(
 ) -> Result<Response, ApiError> {
     let obj = args.first().and_then(Value::as_object);
     let flag = |name: &str| obj.and_then(|o| o.get(name)).and_then(Value::as_bool);
+    let has_any = |names: &[&str]| obj.is_some_and(|o| names.iter().any(|n| o.contains_key(*n)));
+    let emails = EmailChoices {
+        friend_requests: flag("friendRequestEmails"),
+        companion_tags: flag("companionTagEmails"),
+        change_requests: flag("changeRequestEmails"),
+    };
     if let Some(endpoint) = obj.and_then(|o| o.get("endpoint")).and_then(Value::as_str) {
-        if obj.is_some_and(|o| o.contains_key("friendRequestEmails")) {
+        if has_any(&[
+            "friendRequestEmails",
+            "companionTagEmails",
+            "changeRequestEmails",
+        ]) {
             return Ok(action_err("Reload the page and try again."));
         }
         let (Some(requests), Some(sends)) = (flag("friendRequestPush"), flag("friendSendPush"))
@@ -151,18 +161,14 @@ pub(super) async fn set_notification_preferences(
                 "Turn on push notifications on this device first.",
             ));
         }
-    } else if let Some(email) = flag("friendRequestEmails") {
-        if obj.is_some_and(|o| {
-            o.contains_key("endpoint")
-                || o.contains_key("friendRequestPush")
-                || o.contains_key("friendSendPush")
-        }) {
+    } else if emails != EmailChoices::default() {
+        if has_any(&["endpoint", "friendRequestPush", "friendSendPush"]) {
             return Ok(action_err("Reload the page and try again."));
         }
-        betabook_db::social::update_notification_email(
+        betabook_db::social::update_notification_emails(
             state.db(),
             &session.user.id,
-            email,
+            emails,
             state.now_ms(),
         )
         .await?;

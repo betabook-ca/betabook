@@ -15,6 +15,16 @@ use worker::{
     send::SendWrapper,
 };
 
+/// A secret or variable, or `None` while it is unset or blank.
+pub(crate) fn env_var(env: &Env, name: &str) -> Option<String> {
+    env.secret(name)
+        .ok()
+        .map(|s| s.to_string())
+        .or_else(|| env.var(name).ok().map(|v| v.to_string()))
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+}
+
 #[derive(Clone)]
 pub struct AppState {
     env: Arc<SendWrapper<Env>>,
@@ -77,13 +87,7 @@ impl AppState {
     }
 
     pub fn env_var(&self, name: &str) -> Option<String> {
-        self.env
-            .secret(name)
-            .ok()
-            .map(|s| s.to_string())
-            .or_else(|| self.env.var(name).ok().map(|v| v.to_string()))
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
+        env_var(&self.env, name)
     }
 
     pub fn auth_url(&self) -> String {

@@ -769,6 +769,8 @@ pub async fn account_page_loader(
             ),
             notifications: NotificationPreferences {
                 friend_request_emails: user.as_ref().is_none_or(|u| u.email_friend_requests),
+                companion_tag_emails: user.as_ref().is_none_or(|u| u.email_companion_tags),
+                change_request_emails: user.as_ref().is_none_or(|u| u.email_change_requests),
                 friend_request_push: user.as_ref().is_some_and(|u| u.push_friend_requests),
                 friend_send_push: user.as_ref().is_some_and(|u| u.push_friend_sends),
             },

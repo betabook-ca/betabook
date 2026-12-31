@@ -827,9 +827,9 @@ pub fn build_companion_insert_stmt(
     params.push(DbParam::Text(owner_id.to_string()));
     params.push(DbParam::Text(ids_json));
     let sql = format!(
-        "INSERT INTO journal_companions (entry_id, user_id, friendship_user_id, friendship_friend_id, suppressed)
+        "INSERT INTO journal_companions (entry_id, user_id, friendship_user_id, friendship_friend_id, suppressed, emailed_at)
          WITH entry AS MATERIALIZED (SELECT {entry_id_sql} AS id)
-         SELECT entry.id, selection.value, min(?, selection.value), max(?, selection.value), 0
+         SELECT entry.id, selection.value, min(?, selection.value), max(?, selection.value), 0, NULL
          FROM entry CROSS JOIN json_each(?) selection WHERE true
          ON CONFLICT DO NOTHING"
     );
